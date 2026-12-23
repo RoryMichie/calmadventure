@@ -1,0 +1,35 @@
+// Kernel.cai alone: numbers, lists, say and if, but no rooms, no things and
+// no commands. What the player types is matched by the patterns in root, so
+// the game is what those say.
+
+use kernel.cai
+
+secret starts at 0
+guesses starts at 0
+
+def in root: #meta-play-start {
+  secret is a random number from 1 to 100
+  say "I'm thinking of a number from 1 to 100. What is it?"
+}
+
+def in root: #meta-command-start (guess: digits) #meta-command-end {
+  @begin-turn()
+  guesses += 1
+  let n be @number(guess)
+  if n < secret {
+    say "Higher."
+  } else if n > secret {
+    say "Lower."
+  } else {
+    say "That's it! Guesses: [guesses]."
+    @quit()
+  }
+}
+
+def in root: #meta-command-start undo #meta-command-end = @undo()
+def in root: #meta-command-start quit #meta-command-end = @quit()
+
+// Anything else the player types
+def in root: #meta-misunderstood (report: symbol) = say "That isn't a number."
+
+def in root: #meta-status = say "Guesses: [guesses]" without a new line

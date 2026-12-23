@@ -127,7 +127,15 @@ Anything that would change a snapshot is an error while a line is being matched:
 
 ## Snapshots
 
-The world is one value: things, variables, patterns, metacharacters, and the state of the dice. Undo is the world before the last turn, restart is the world the compiler left, and save writes the world to a file. All three belong to the host; the VM can only ask. A line that wasn't understood, or that came after the end, is not a turn.
+The world is one value: things, variables, patterns, metacharacters, and the state of the dice. Undo is the world before the last turn, restart is the world the compiler left, and save writes the world to a file. All three belong to the host; the VM can only ask. A line that wasn't understood, or that came after the end, is not a turn. A saved game can only be restored in the story it was saved in, and changing the source makes it another story.
+
+`the dice are fixed` at the top level of a story makes its random numbers the same each time it is played, for testing. `ca build --release` leaves that out.
+
+## Playing for another program
+
+`ca glk story.cax` plays over the part of RemGlk's JSON protocol that a game of lines needs (`glk.rs`), which is how Intfic runs it. There is a window for the story and one for the status line, and the other program is asked which file to save in or restore.
+
+The status line is what the root pattern `#meta-status` says. A story changes it with `replace def status line = "[location of player]"`.
 
 ## Rules
 

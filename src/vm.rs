@@ -61,14 +61,14 @@ pub const HOST_CALLS: &[&str] = &[
     // The past
     "turn", "did", "recall", "freshly", "was-so", "past-of",
     // The host
-    "print", "print-on", "begin-turn", "undo", "restart", "quit", "save", "restore",
+    "print", "print-on", "begin-turn", "fix-dice", "undo", "restart", "quit", "save", "restore",
 ];
 
 /// The host calls that would change a snapshot, so can't happen while
 /// matching.
 const WRITES: &[&str] = &[
     "variable", "property", "object", "create", "become", "set", "move", "set-it", "rename", "alias", "random", "shuffle", "command",
-    "use", "verb", "watch", "watch-each", "begin-watching", "did", "past-of", "undo", "restart", "quit", "save", "restore",
+    "use", "verb", "watch", "watch-each", "begin-watching", "did", "past-of", "fix-dice", "undo", "restart", "quit", "save", "restore",
 ];
 
 /// The host calls that depend on nothing but what they are given.
@@ -292,6 +292,22 @@ impl Vm {
         self.world.random = seed;
         let stream = vec![self.world.meta("play-start")];
         self.execute(stream)
+    }
+
+    /// What the root pattern `#meta-status` says, for a line that is always
+    /// in view. Nothing, if there isn't one or it goes wrong.
+    pub fn status(&mut self) -> String {
+        let asked = self.world.meta("status");
+        let root = self.world.groups.get("root").cloned().unwrap_or_default();
+        if !root.iter().any(|i| self.world.defs[*i].elems.first() == Some(&Elem::Meta(asked))) {
+            return String::new();
+        }
+        let outer = std::mem::take(&mut self.out);
+        self.matching += 1;
+        let result = self.execute(vec![asked]);
+        self.matching -= 1;
+        let said = std::mem::replace(&mut self.out, outer);
+        if result.is_ok() { said } else { String::new() }
     }
 
     /// Match a whole stream against the root patterns and run it.
@@ -1477,6 +1493,10 @@ impl Vm {
                 if name == "print" {
                     self.out.push('\n');
                 }
+                Ok(Value::Nothing)
+            }
+            "fix-dice" => {
+                self.world.fixed_dice = true;
                 Ok(Value::Nothing)
             }
             "begin-turn" => {

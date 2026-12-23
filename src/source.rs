@@ -29,6 +29,15 @@ const LIBRARY: &[(&str, &str)] = &[
 
 const FILE_LIMIT: usize = 20;
 
+/// Write the standard library's files into a folder, for reading.
+pub fn write_library(folder: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(folder)?;
+    for (name, text) in LIBRARY.iter().chain([&("boot.cai", BOOT)]) {
+        std::fs::write(folder.join(name), text)?;
+    }
+    Ok(())
+}
+
 impl Vm {
     /// Compile a story: everything at its top level runs now, and the
     /// world left behind is the story.
@@ -42,6 +51,7 @@ impl Vm {
     pub fn compile_text(&mut self, text: &str, name: &str) -> Result<(), Vec<String>> {
         self.run_source(BOOT, "boot.cai");
         self.run_source(text, name);
+        self.world.story = self.world.seen.iter().fold(0xcbf2_9ce4_8422_2325, |hash: u64, file| (hash ^ file).wrapping_mul(0x0000_0100_0000_01b3));
         // Bodies are matched as they are wanted, so match the rest now to
         // find their mistakes
         for index in 0..self.world.defs.len() {

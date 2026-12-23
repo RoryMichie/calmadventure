@@ -1,0 +1,21 @@
+name: Release
+
+# Pushing a tag such as v0.1.0 tests that commit, builds ca.exe from it, and
+# makes a release of it. Intfic downloads a release by its tag and hash.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --locked
+      - run: cargo build --release --bins --locked
+      - run: gh release create $env:GITHUB_REF_NAME target/release/ca.exe --prerelease --title "CalmAdventure $env:GITHUB_REF_NAME" --notes "Very early pre-alpha. Stories and saved games from other versions may not work with this one."
+        env:
+          GH_TOKEN: ${{ github.token }}

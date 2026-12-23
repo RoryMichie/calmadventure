@@ -1,5 +1,7 @@
 # CalmAdventure
 
+**This is a very early pre-alpha.** The language changes from week to week, and stories and saved games made with one version often don't work with the next.
+
 A language and player for interactive fiction, somewhere between Inform 7 and WolfMOO. Everything in it, punctuation included, is a pattern, and the player's commands are read by the same matcher as the source.
 
 ```
@@ -16,7 +18,10 @@ when typing "prepare", player.prepare
 ```
 
 * `cargo run -- play games/bedroom.cas` compiles a story and plays it. `--seed 1` makes its dice repeatable, and commands can be piped in.
-* `cargo run -- build games/bedroom.cas` writes `bedroom.cab`, which plays without compiling.
+* `cargo run -- build games/bedroom.cas` writes `bedroom.cax`, which plays without compiling. `--release` leaves out what is only for testing.
 * `cargo run -- check games/bedroom.cas` only looks for mistakes.
+* `cargo run -- library <folder>` writes out the standard library, to read.
 
-`docs/design.md` is how it works. `games/house.cas` uses most of the standard library, which is in `stdlib/`, and `games/blackjack.cas` is a game made of lists, `let` and cards.
+Intfic, in [Lightspeed](https://github.com/CalmComputers/lscs), plays `.cax` files and has an editor for writing them. It uses the `ca.exe` from this repository's releases.
+
+`docs/design.md` is how it works. `games/house.cas` uses most of the standard library, which is in `stdlib/`, and `games/blackjack.cas` is a game made of lists, `let` and cards. `games/guess.cas` does without the library.

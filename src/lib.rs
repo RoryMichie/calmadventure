@@ -3,6 +3,7 @@
 
 mod article;
 pub mod english;
+pub mod glk;
 pub mod logic;
 pub mod matcher;
 pub mod pattern;

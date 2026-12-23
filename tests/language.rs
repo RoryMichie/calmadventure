@@ -644,6 +644,86 @@ fn a_story_file_plays_as_its_source_does() {
     });
 }
 
+/// Play over the JSON protocol, giving every message sent back.
+fn glk(source: &str, messages: &[serde_json::Value]) -> Vec<serde_json::Value> {
+    let source = format!("{ROOM}{source}");
+    let input: String = messages.iter().map(|m| format!("{m}\n")).collect();
+    let output = with_stack(move || {
+        let (world, _) = compile(&source).unwrap_or_else(|e| panic!("{e}"));
+        let mut output = Vec::new();
+        calmadventure::glk::play(world, 1, input.as_bytes(), &mut output).unwrap();
+        output
+    });
+    serde_json::Deserializer::from_slice(&output).into_iter().map(|m| m.unwrap()).collect()
+}
+
+#[test]
+fn another_program_can_play_it() {
+    use serde_json::json;
+    let line = |text: &str| json!({"type": "line", "gen": 1, "window": 2, "value": text});
+    let path = std::env::temp_dir().join(format!("ca-test-{}.sav", std::process::id()));
+    let file = |path: Option<&str>| json!({"type": "specialresponse", "response": "fileref_prompt", "value": path});
+    let source = "The cup is an item in the den\nreplace def status line = \"[location of player], [turns]\"";
+    let said = glk(source, &[
+        json!({"type": "init", "gen": 0}), line("take cup"), line("save"), file(path.to_str()), line("drop cup"),
+        line("restore"), file(path.to_str()), line("i"), line("save"), file(None), line("quit"), line("look"),
+    ]);
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(said.len(), 11);
+    assert_eq!(said[0]["windows"][1]["id"], 2);
+    assert_eq!(said[0]["content"][1]["text"][0], json!({"content": [{"style": "normal", "text": "Den"}]}));
+    assert_eq!(said[1]["content"][0]["lines"][0], json!({"line": 0, "content": [{"style": "normal", "text": "Den, 1"}]}));
+    assert_eq!(said[1]["content"][1]["text"], json!([
+        {"append": true, "content": [{"style": "input", "text": "take cup"}]},
+        {"content": [{"style": "normal", "text": "Taken."}]}, {}, {"content": [{"style": "normal", "text": ">"}]},
+    ]));
+    assert_eq!(said[1]["input"], json!([{"id": 2, "gen": 2, "type": "line", "maxlen": 1000}]));
+    assert_eq!(said[2]["specialinput"], json!({"type": "fileref_prompt", "filemode": "write", "filetype": "save"}));
+    assert!(said[2].get("input").is_none());
+    assert_eq!(said[3]["content"][1]["text"][0]["content"][0]["text"], "Saved.");
+    assert_eq!(said[7]["content"][1]["text"][1]["content"][0]["text"], "You are carrying a cup.");
+    assert_eq!(said[9]["content"][1]["text"][0]["content"][0]["text"], "Never mind.");
+    assert!(said[10].get("input").is_none());
+}
+
+#[test]
+fn a_game_can_do_without_the_library() {
+    let (answers, status) = with_stack(|| {
+        let mut vm = Vm::default();
+        vm.compile_text(include_str!("../games/guess.cas"), "guess.cas").unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let (mut game, _) = Game::start(vm.world, 1, "unused.sav".into());
+        let mut answers = vec![game.turn("look"), game.turn("0"), game.turn("101"), game.turn("undo")];
+        let status = game.status();
+        answers.extend((1..=100).map(|n| game.turn(&n.to_string())).take_while(|a| !a.contains("That's it")));
+        assert!(answers.len() < 104);
+        (answers, status)
+    });
+    assert_eq!(answers[..4], ["That isn't a number.\n", "Higher.\n", "Lower.\n", "Undone.\n"]);
+    assert_eq!(status, "Guesses: 1");
+}
+
+#[test]
+fn a_save_is_only_for_its_own_story() {
+    let path = std::env::temp_dir().join(format!("ca-other-{}.sav", std::process::id()));
+    let last = with_stack({
+        let path = path.clone();
+        move || {
+            let start = |more: &str| Game::start(compile(&format!("{ROOM}{more}")).unwrap().0, 1, path.clone()).0;
+            assert_eq!(start("").turn("save"), "Saved.\n");
+            start("The cup is an item in the den").turn("restore")
+        }
+    });
+    std::fs::remove_file(&path).unwrap();
+    assert!(last.contains("another story"), "{last}");
+}
+
+#[test]
+fn fixed_dice_fall_the_same_way() {
+    let rolls = |more: &str, seed: u64| play(&format!("{more}when typing \"roll\", say a random number from 1 to 1000000"), seed, &["roll"]);
+    assert_ne!(rolls("", 1), rolls("", 2));
+    assert_eq!(rolls("the dice are fixed\n", 1), rolls("the dice are fixed\n", 2));
+}
+
 #[test]
 fn the_sample_games_can_be_won() {
     for (story, script) in [

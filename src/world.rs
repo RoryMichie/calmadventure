@@ -330,6 +330,10 @@ pub struct World {
     pub it: Option<Value>,
     pub random: u64,
     pub seen: Rc<BTreeSet<u64>>,
+    /// Which story this is a world of: a hash of all its source.
+    pub story: u64,
+    /// Whether the dice are to fall the same way each time it is played.
+    pub fixed_dice: bool,
     /// Actions by their -ing form, and events by name. One given a past of
     /// its own is also here as `has shewn`.
     pub verbs: Rc<BTreeMap<String, u32>>,

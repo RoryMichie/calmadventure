@@ -5,23 +5,30 @@ use std::io::{BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
 const USAGE: &str = "Usage:
-  ca play <story.cas or story.cab> [--seed <number>]
-  ca build <story.cas>
-  ca check <story.cas>";
+  ca play <story.cas or story.cax> [--seed <number>]
+  ca build <story.cas> [<story.cax>] [--release]
+  ca check <story.cas>
+  ca glk <story.cas or story.cax> [--seed <number>]    plays over RemGlk's JSON, for another program
+  ca library <folder>    writes out the standard library, to read
+  ca version";
 
-fn load(path: &Path) -> Result<World, String> {
-    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("cab")) {
-        return read_world(&std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?);
+/// A story, and whatever its source says while it is compiled.
+fn load(path: &Path) -> Result<(World, String), String> {
+    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("cax")) {
+        let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let world = read_world(&bytes).map_err(|why| format!("{} can't be played: {why}.", path.display()))?;
+        return Ok((world, String::new()));
     }
     let mut vm = Vm::default();
-    let result = vm.compile_story(path);
-    print!("{}", vm.take_output());
-    result.map_err(|errors| errors.join("\n"))?;
-    Ok(vm.world)
+    vm.compile_story(path).map_err(|errors| errors.join("\n"))?;
+    let said = vm.take_output();
+    Ok((vm.world, said))
 }
 
 fn play(path: &Path, seed: u64) -> Result<(), String> {
-    let (mut game, opening) = Game::start(load(path)?, seed, path.with_extension("sav"));
+    let (world, said) = load(path)?;
+    print!("{said}");
+    let (mut game, opening) = Game::start(world, seed, path.with_extension("sav"));
     print!("{opening}");
     let stdin = std::io::stdin();
     let echo = !stdin.is_terminal();
@@ -39,22 +46,40 @@ fn play(path: &Path, seed: u64) -> Result<(), String> {
     Ok(())
 }
 
+fn build(story: &Path, out: &Path, release: bool) -> Result<(), String> {
+    let (mut world, said) = load(story)?;
+    print!("{said}");
+    if release {
+        world.fixed_dice = false;
+    }
+    std::fs::write(out, write_world(&world)?).map_err(|e| format!("{}: {e}", out.display()))?;
+    println!("Wrote {}.", out.display());
+    Ok(())
+}
+
 fn run(args: Vec<String>) -> Result<(), String> {
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let mut args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let release = args.contains(&"--release");
+    args.retain(|a| *a != "--release");
+    let mut seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|t| t.as_nanos() as u64).unwrap_or(1);
+    if let Some(at) = args.iter().position(|a| *a == "--seed") {
+        seed = args.get(at + 1).and_then(|s| s.parse().ok()).ok_or("the seed must be a number")?;
+        args.drain(at..at + 2);
+    }
     match args[..] {
-        ["play", story] => {
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-            play(Path::new(story), now.map(|t| t.as_nanos() as u64).unwrap_or(1))
+        ["play", story] => play(Path::new(story), seed),
+        ["build", story] => build(Path::new(story), &PathBuf::from(story).with_extension("cax"), release),
+        ["build", story, out] => build(Path::new(story), Path::new(out), release),
+        ["check", story] => load(Path::new(story)).map(|_| println!("No problems.")),
+        ["glk", story] => {
+            let (world, _) = load(Path::new(story))?;
+            calmadventure::glk::play(world, seed, std::io::stdin().lock(), std::io::stdout().lock()).map_err(|e| e.to_string())
         }
-        ["play", story, "--seed", seed] => play(Path::new(story), seed.parse().map_err(|_| "the seed must be a number")?),
-        ["build", story] => {
-            let out: PathBuf = Path::new(story).with_extension("cab");
-            let bytes = write_world(&load(Path::new(story))?)?;
-            std::fs::write(&out, bytes).map_err(|e| e.to_string())?;
-            println!("Wrote {}.", out.display());
+        ["library", folder] => calmadventure::source::write_library(Path::new(folder)).map_err(|e| format!("{folder}: {e}")),
+        ["version"] => {
+            println!("CalmAdventure {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
-        ["check", story] => load(Path::new(story)).map(|_| println!("No problems.")),
         _ => Err(USAGE.into()),
     }
 }
