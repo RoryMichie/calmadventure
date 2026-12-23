@@ -271,7 +271,4 @@ match add (value) to (where: code) = @append(@place(where), value)
 match remove (value) from (where: code) = @take-out(@place(where), value)
 match shuffle (where: code) = @set(@place(where), @shuffle(where))
 // The first of a list, which is no longer in it
-match at b1: draw from (where: code) {
-  if where is empty, @fail("there is nothing left to draw")
-  @take-first(@place(where))
-}
+match at b1: draw from (where: code) = @take-first(@place(where))

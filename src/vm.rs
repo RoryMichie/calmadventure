@@ -1339,7 +1339,10 @@ impl Vm {
             "take-first" => {
                 let place = args.place()?;
                 let first = self.change_list(place, name, |items| items.pop_front())?;
-                self.run(first.unwrap_or(Value::Nothing))
+                match first {
+                    Some(first) => self.run(first),
+                    None => fault("there is nothing left to draw"),
+                }
             }
             "take-out" => {
                 let (place, unwanted) = (args.place()?, args.next()?);
