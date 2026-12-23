@@ -113,7 +113,9 @@ if L contains x    if L contains a card whose worth is 1
 
 `draw from` takes the first off the list and gives it. `remove` and `without` take away one of what they are given and not all. Those with `worth` in them are for lists of things, by any property. A list is written on one line.
 
-A list is a value, so changing one in one variable changes no other. Things that can only be in one place, such as cards, are often better put in something than in a list: `move a random card in the deck to the hand`. Contents are in the order things were made and not the order they arrived.
+A list is a value, so changing one in one variable changes no other. Things that can only be in one place, such as cards, are often better put in something than in a list: `move a random card in the deck to the hand`.
+
+The contents of something, such as a room or what the player carries, are listed with the latest to arrive first. What has been there since before play comes after those, in the order it was written.
 
 ## Types
 

@@ -1236,6 +1236,10 @@ impl Vm {
                 }
                 self.before_change()?;
                 let from = std::mem::replace(&mut self.world.object_mut(object).location, to);
+                if from != to && self.world.watching {
+                    self.world.arrivals += 1;
+                    self.world.object_mut(object).arrived = self.world.arrivals;
+                }
                 self.changed(Read::Location(object))?;
                 for holder in [from, to].into_iter().flatten() {
                     self.changed(Read::Contents(holder))?;
@@ -1249,12 +1253,16 @@ impl Vm {
                 }
                 _ => Ok(Value::Nothing),
             },
+            // The latest to arrive first, and then what has been there from
+            // the start, in the order it was written
             "contents" => {
                 let holder = args.next()?;
                 let Value::Object(holder) = holder else { return list(Vec::new()) };
                 self.looked_at(Read::Contents(holder));
                 let inside = self.world.objects.iter().enumerate().filter(|(_, o)| o.location == Some(holder));
-                list(inside.map(|(id, _)| Value::Object(id as u32)).collect())
+                let mut inside: Vec<(u64, u32)> = inside.map(|(id, o)| (o.arrived, id as u32)).collect();
+                inside.sort_by_key(|(arrived, _)| std::cmp::Reverse(*arrived));
+                list(inside.into_iter().map(|(_, id)| Value::Object(id)).collect())
             }
             "it" => Ok(self.world.it.clone().unwrap_or(Value::Nothing)),
             "set-it" => {

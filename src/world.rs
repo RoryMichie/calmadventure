@@ -268,6 +268,9 @@ pub struct Object {
     pub aliases: Vec<String>,
     pub parent: Option<u32>,
     pub location: Option<u32>,
+    /// When it got there, counted by `World::arrivals`. It is 0 for where
+    /// the story put it before play.
+    pub arrived: u64,
     pub props: BTreeMap<u32, Value>,
 }
 
@@ -316,6 +319,8 @@ pub struct World {
     pub scopes: Rc<BTreeMap<Name, usize>>,
     pub names: Rc<BTreeMap<String, Entity>>,
     pub objects: Vec<Rc<Object>>,
+    /// How many times something has been moved in play.
+    pub arrivals: u64,
     pub variables: Vec<Value>,
     /// The values of names made by `let`. One goes when its block ends,
     /// unless there is still something that could ask for it.

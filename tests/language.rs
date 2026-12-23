@@ -132,6 +132,16 @@ fn things_can_be_made_with_properties_and_listed_by_them() {
 }
 
 #[test]
+fn contents_are_listed_newest_first() {
+    let source = "The cup is an item in the den\nThe lamp is an item in the den\nThe coin is an item in the den";
+    let answers = play(source, 1, &["look", "take cup", "take coin", "take lamp", "i", "drop coin", "drop cup", "look", "undo", "undo", "undo", "i"]);
+    assert!(answers[0].ends_with("You can see a cup, a lamp, and a coin here."), "{}", answers[0]);
+    assert_eq!(answers[4], "You are carrying a lamp, a coin, and a cup.");
+    assert!(answers[7].ends_with("You can see a cup and a coin here."), "{}", answers[7]);
+    assert_eq!(answers[11], "You are carrying a lamp, a coin, and a cup.");
+}
+
+#[test]
 fn starting_a_variable_is_not_setting_one() {
     assert!(error("gold starts at 5\nglod is 6").contains("can't read this from \"glod"));
 }
@@ -297,7 +307,7 @@ fn a_rule_adds_unless_it_is_instead() {
 fn instead_works_at_every_stage() {
     // Said instead, but still done
     let source = "when the player has taken the crown, say \"Heavy!\" instead\nafter taking the lamp {\n  say \"Bright!\"\n} instead\nwhen the player has taken a treasure, say \"treasure\"\nwhen the player has taken the cup, say \"Cup.\"";
-    assert_eq!(guarded(source, &["take crown", "take lamp", "take cup", "i"]), ["Heavy!", "Bright!", "Taken.\nCup.", "You are carrying a lamp, a cup, and a crown."]);
+    assert_eq!(guarded(source, &["take crown", "take lamp", "take cup", "i"]), ["Heavy!", "Bright!", "Taken.\nCup.", "You are carrying a cup, a lamp, and a crown."]);
     // Even what is fixed can be taken if a rule is instead of the checks
     let source = "the cup is fixed\nwhen trying to take the cup, say \"Heave!\" instead";
     assert_eq!(guarded(source, &["take cup"]), ["Heave!\nTaken."]);
