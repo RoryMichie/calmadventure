@@ -494,6 +494,8 @@ impl Vm {
             Node::Literal(_) | Node::Object(_) => true,
             Node::Local(_) | Node::Packet(_) => in_body,
             Node::Variable(_) | Node::Let(..) | Node::Place(_) | Node::Named(..) | Node::Deferred(..) | Node::Choice { .. } => false,
+            Node::Passed(_) => in_body,
+            Node::Packed(inner) | Node::Again(inner) | Node::Later(inner) | Node::Once(inner) => self.settled(inner, in_body, depth),
             Node::Block(nodes) | Node::List(nodes) => nodes.iter().all(|n| self.settled(n, in_body, depth)),
             Node::Line(_, inner) => self.settled(inner, in_body, depth),
             // Only asking is in question here

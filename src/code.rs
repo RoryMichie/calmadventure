@@ -108,6 +108,13 @@ pub const DEFERRED: u8 = 17;
 /// A definition's number, how many holes it has, and what goes in each.
 pub const CALL: u8 = 18;
 pub const CHOICE: u8 = 19;
+/// What follows is asked, and its answer run if it is a packet.
+pub const AGAIN: u8 = 20;
+/// The answer of what follows isn't to be run, although it is given to
+/// something that would.
+pub const ONCE: u8 = 21;
+/// `AGAIN` for one of several arguments, but not until all have been asked.
+pub const LATER: u8 = 22;
 pub const HOST: u8 = 32;
 
 impl Chunk {
@@ -239,7 +246,7 @@ impl Assembler {
             }
             Node::Line(_, inner) => self.node(inner, out),
             // One that is only a hole says that what comes of it is run
-            Node::Block(nodes) if nodes.len() == 1 && !matches!(**bare(&nodes[0]), Node::Local(_) | Node::Let(..)) => self.node(&nodes[0], out),
+            Node::Block(nodes) if nodes.len() == 1 && !bare(&nodes[0]).is_run_once() && !matches!(*nodes[0], Node::Let(..)) => self.node(&nodes[0], out),
             Node::Block(nodes) => {
                 out.push(if nodes.iter().any(|n| matches!(**n, Node::Let(..))) { LETS } else { BLOCK });
                 self.all(nodes, out);
@@ -300,6 +307,26 @@ impl Assembler {
                 }
             },
             Node::Choice { .. } => out.push(CHOICE),
+            Node::Packed(inner) => {
+                out.push(PACKET);
+                self.measured(inner, out);
+            }
+            Node::Passed(name) => {
+                out.extend([PASSED, HOLE]);
+                self.name(name, out);
+            }
+            Node::Again(inner) => {
+                out.push(AGAIN);
+                self.node(inner, out);
+            }
+            Node::Once(inner) => {
+                out.push(ONCE);
+                self.node(inner, out);
+            }
+            Node::Later(inner) => {
+                out.push(LATER);
+                self.node(inner, out);
+            }
         }
     }
 }
@@ -325,10 +352,21 @@ pub fn read(chunk: &Chunk, at: &mut usize, world: Option<&World>) -> Rc<Node> {
         THING => Node::Object(chunk.number(at) as u32),
         VARIABLE => Node::Variable(chunk.number(at) as u32),
         HOLE => Node::Local(chunk.name(at)),
-        HELD | PASSED => {
+        HELD => {
             *at += 1;
             Node::Packet(chunk.name(at))
         }
+        PASSED => {
+            *at += 1;
+            Node::Passed(chunk.name(at))
+        }
+        PACKET => {
+            chunk.number(at);
+            Node::Packed(read(chunk, at, world))
+        }
+        AGAIN => Node::Again(read(chunk, at, world)),
+        ONCE => Node::Once(read(chunk, at, world)),
+        LATER => Node::Later(read(chunk, at, world)),
         PLACE => Node::Place(chunk.name(at)),
         BLOCK | LETS => Node::Block(all(at)),
         LET => Node::Let(chunk.name(at), read(chunk, at, world)),
@@ -418,6 +456,10 @@ pub fn list(chunk: &Chunk, at: &mut usize, depth: usize, world: &World, packets:
             if head.is_empty() { format!("call {def}") } else { format!("call {def}: {head}") }
         }
         CHOICE => "undecided".into(),
+        AGAIN | ONCE | LATER => {
+            inside = 1;
+            ["again", "once", "later"][(op - AGAIN) as usize].into()
+        }
         _ => {
             let name = HostCall::ALL[(op - HOST) as usize];
             inside = chunk.count(at);

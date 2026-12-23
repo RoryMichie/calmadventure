@@ -38,15 +38,49 @@ fn error(source: &str) -> String {
 
 const ROOM: &str = "The den is a room\nplay begins here\n";
 
-/// Play a story in one room, giving what each line is answered with.
+/// Play a story in one room, giving what each line is answered with. It is
+/// played as a file, and also as it was compiled, which has to go the same
+/// way: packing a story puts library code where it is used, and mustn't
+/// change what any of it does.
 fn play(source: &str, seed: u64, lines: &[&str]) -> Vec<String> {
-    let source = format!("{ROOM}{source}");
+    let source = format!("use stdlib.cai\n{ROOM}{source}");
     let lines: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
     with_stack(move || {
-        let (world, _) = compile(&source).unwrap_or_else(|e| panic!("{e}"));
-        let (mut game, _) = Game::start(world, seed, "unused.sav".into());
-        lines.iter().map(|line| game.turn(line).trim_end().to_string()).collect()
+        let mut vm = Vm::default();
+        vm.compile_text(&source, "test.cas").unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let played = |world: World| -> Vec<String> {
+            let (mut game, _) = Game::start(world, seed, "unused.sav".into());
+            lines.iter().map(|line| game.turn(line).trim_end().to_string()).collect()
+        };
+        let (plain, packed) = (played(vm.world.clone()), played(from_file(vm.world)));
+        // Where a mistake was is told by what was called to get there
+        let without_calls = |said: &String| said.lines().filter(|l| !l.starts_with("  in ")).map(|l| l.trim_end_matches(']').to_string()).collect::<Vec<_>>();
+        for (plain, packed) in plain.iter().zip(&packed) {
+            assert_eq!(without_calls(plain), without_calls(packed), "it was changed by being packed");
+        }
+        packed
     })
+}
+
+#[test]
+fn putting_code_where_it_is_used_changes_nothing() {
+    let zap = |source: &str| play(source, 1, &["zap"]).remove(0);
+    let list = "L starts at [10, 3, 4, 1]\n";
+    // Both sides do something, so which is first matters
+    assert_eq!(zap(&format!("{list}when typing \"zap\", say (draw from L) - (draw from L) * (draw from L)")), "-2");
+    // What a routine is given is worked out once, however often it is used
+    assert_eq!(zap(&format!("{list}def thrice (x) = x + x + x\nwhen typing \"zap\", say \"[thrice (draw from L)], [draw from L]\"")), "30, 3");
+    assert_eq!(zap(&format!("{list}match at b1: doubled (x) = x + x\nwhen typing \"zap\", say \"[doubled (draw from L)], [draw from L]\"")), "20, 3");
+    // And even if it isn't used at all
+    assert_eq!(zap(&format!("{list}match at b1: ignoring (x) = 7\nwhen typing \"zap\", say \"[ignoring (draw from L)], [draw from L]\"")), "7, 3");
+    assert_eq!(zap(&format!("{list}match at b1: if-so (x) or-else (y) = @if(x, x, y)\nwhen typing \"zap\", say \"[if-so 0 or-else (draw from L)], [draw from L]\"")), "10, 3");
+    // It is worked out before the body changes anything
+    assert_eq!(zap("n starts at 1\nmatch bump by (x) {\n  n is 5\n  say x\n}\nwhen typing \"zap\", bump by (n + 1)"), "2");
+    // A loop in a pattern keeps its name to itself
+    assert_eq!(zap("match at b1: tripled (x: code) = @map([1, 2, 3], \"i\", {x})\nwhen typing \"zap\" {\n  for each i in [8, 9], say tripled i\n}"), "8, 8, and 8\n9, 9, and 9");
+    // A packet that gives a packet is run only as often as it was
+    let held = "match at b1: held (x: code) = @packet(x)\nmatch at b1: value of (x) = x\n";
+    assert_eq!(zap(&format!("{held}when typing \"zap\", say \"[@type(held 5)], [@type(value of held 5)], [@type(@run(held held 5))]\"")), "Packet, number, packet");
 }
 
 #[test]

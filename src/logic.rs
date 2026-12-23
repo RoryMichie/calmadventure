@@ -145,6 +145,13 @@ impl Unfolder<'_> {
             }
             Node::Deferred(_, inner) | Node::Line(_, inner) => self.unfold(inner, scope),
             Node::Choice { .. } | Node::Let(..) | Node::Place(_) => term(Unknown),
+            Node::Packed(inner) => Held::Code(inner.clone(), scope.clone()),
+            Node::Passed(name) => scope.look_up(name).unwrap_or_else(|| term(Unknown)),
+            Node::Again(inner) | Node::Later(inner) => {
+                let held = self.unfold(inner, scope);
+                self.run(held)
+            }
+            Node::Once(inner) => self.unfold(inner, scope),
             Node::Call { def, args } => {
                 let mut holes = Vec::with_capacity(args.len());
                 for (name, arg) in args {
@@ -322,6 +329,11 @@ impl Unfolder<'_> {
     fn term(&mut self, held: Held) -> Rc<Term> {
         match held {
             Held::Term(term) => term,
+            // As it is when it is seen being made
+            Held::Fixed(Value::Quote { ref parts, .. }) if parts.iter().all(|p| matches!(p, Value::Text(_))) => {
+                let text = parts.iter().map(|p| if let Value::Text(text) = p { &**text } else { "" }).collect::<String>();
+                Rc::new(Known(Value::Text(text.into())))
+            }
             Held::Fixed(value) if !matches!(value, Value::Code(_)) => Rc::new(Known(value)),
             code => {
                 // Whatever runs it says what `it` will be

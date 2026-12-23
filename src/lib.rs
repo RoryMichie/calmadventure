@@ -7,6 +7,7 @@ pub mod english;
 pub mod file;
 pub mod glk;
 pub mod host;
+mod inline;
 pub mod list;
 pub mod logic;
 pub mod matcher;

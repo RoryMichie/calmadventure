@@ -35,6 +35,11 @@ fn already(new: &Def, old: &Def) -> String {
     format!("\"{}\" is already defined at {}:{}; write \"replace {what}\" to take its place", new.head, old.file, old.line)
 }
 
+/// Whether a file, by name, is one of the standard library's.
+pub fn in_library(file: &str) -> bool {
+    file == "boot.cai" || LIBRARY.iter().any(|(name, _)| *name == file)
+}
+
 /// Write the standard library's files into a folder, for reading.
 pub fn write_library(folder: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(folder)?;

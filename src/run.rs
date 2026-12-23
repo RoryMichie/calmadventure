@@ -49,18 +49,32 @@ impl Vm {
 
     /// Run a packet, with more names for it to know if there are any.
     pub(crate) fn run_code(&mut self, code: &Code, more: Option<(Rc<[Name]>, Vec<Value>)>, mode: Mode) -> Outcome {
+        self.deeper()?;
         let mut at = code.at as usize;
-        if more.is_none() && code.knowing.is_empty() {
-            return self.exec(&code.chunk, &mut at, &code.env, mode);
+        let result = if more.is_none() && code.knowing.is_empty() {
+            self.exec(&code.chunk, &mut at, &code.env, mode)
+        } else {
+            let mut env = code.env.clone();
+            if let Some((names, values)) = more {
+                env = framed(names, values, env);
+            }
+            if !code.knowing.is_empty() {
+                env = self.knowing(&code.knowing, env);
+            }
+            self.exec(&code.chunk, &mut at, &env, mode)
+        };
+        self.depth -= 1;
+        result
+    }
+
+    /// Go into a call or a packet. Whatever comes back to itself has to go
+    /// through one of those.
+    fn deeper(&mut self) -> Result<(), Signal> {
+        if self.depth >= MAX_DEPTH {
+            return fault("this went too deep; something is probably calling itself for ever");
         }
-        let mut env = code.env.clone();
-        if let Some((names, values)) = more {
-            env = framed(names, values, env);
-        }
-        if !code.knowing.is_empty() {
-            env = self.knowing(&code.knowing, env);
-        }
-        self.exec(&code.chunk, &mut at, &env, mode)
+        self.depth += 1;
+        Ok(())
     }
 
     pub(crate) fn run_with(&mut self, value: &Value, name: &Name, given: Value, mode: Mode) -> Outcome {
@@ -170,6 +184,11 @@ impl Vm {
                 self.call(def, values, mode)
             }
             CHOICE => fault("this could mean more than one thing"),
+            AGAIN | LATER => {
+                let value = self.exec(chunk, at, env, Mode::Ask)?;
+                self.run_in(value, mode)
+            }
+            ONCE => self.exec(chunk, at, env, mode),
             op => {
                 let call = HostCall::ALL[(op - HOST) as usize];
                 if call.is_form() {
@@ -195,8 +214,20 @@ impl Vm {
     fn all(&mut self, chunk: &ChunkRef, at: &mut usize, env: &Env) -> Result<Vec<Value>, Signal> {
         let count = chunk.count(at);
         let mut values = Vec::with_capacity(count);
-        for _ in 0..count {
-            values.push(self.exec(chunk, at, env, Mode::Ask)?);
+        // The places of those to run once all have been asked, which there
+        // hardly ever are
+        let mut later = Vec::new();
+        for index in 0..count {
+            let is_later = chunk.bytes[*at] == LATER;
+            *at += is_later as usize;
+            let value = self.exec(chunk, at, env, Mode::Ask)?;
+            if is_later && matches!(value, Value::Code(_) | Value::Cell(_)) {
+                later.push(index);
+            }
+            values.push(value);
+        }
+        for index in later {
+            values[index] = self.run(values[index].clone())?;
         }
         Ok(values)
     }
@@ -269,9 +300,10 @@ impl Vm {
     /// One argument of a host call that runs it itself. A packet in it is
     /// run too.
     fn part(&mut self, chunk: &ChunkRef, mut at: usize, env: &Env, mode: Mode) -> Outcome {
-        let is_hole = chunk.bytes[at] == HOLE;
+        // These have run it already
+        let is_done = matches!(chunk.bytes[at], HOLE | AGAIN | ONCE);
         match self.exec(chunk, &mut at, env, mode)? {
-            Value::Code(code) if !is_hole => self.run_code(&code, None, mode),
+            Value::Code(code) if !is_done => self.run_code(&code, None, mode),
             value => Ok(value),
         }
     }
@@ -355,8 +387,18 @@ impl Vm {
                 self.place_of(chunk, *at, env)
             }
             BLOCK if chunk.count(at) == 1 => self.place_of(chunk, *at, env),
-            op @ (HOLE | HELD) => {
-                *at += (op == HELD) as usize;
+            ONCE => self.place_of(chunk, *at, env),
+            PACKET => {
+                chunk.number(at);
+                self.place_of(chunk, *at, env)
+            }
+            AGAIN => match self.exec(chunk, at, env, Mode::Ask)? {
+                Value::Place(place) => Ok(place),
+                Value::Code(code) => self.place_of(&code.chunk, code.at as usize, &code.env),
+                _ => fault(ONLY_ASKED),
+            },
+            op @ (HOLE | HELD | PASSED) => {
+                *at += (op != HOLE) as usize;
                 let name = chunk.name(at);
                 match local(name, env)? {
                     Value::Cell(id) => Ok(Place::Cell(*id)),
@@ -399,10 +441,7 @@ impl Vm {
 
     pub(crate) fn call(&mut self, index: usize, values: Vec<Value>, mode: Mode) -> Outcome {
         let def = self.world.defs[index].clone();
-        if self.depth >= MAX_DEPTH {
-            return fault("this went too deep; something is probably calling itself for ever");
-        }
-        self.depth += 1;
+        self.deeper()?;
         let result = match &def.body {
             Body::Packet(Value::Code(code)) => self.run_code(code, Some((def.params.clone(), values)), mode),
             Body::Packet(_) if def.is_gone() => fault(format!("definition {index} was left out of this story, although something uses it")),

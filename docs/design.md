@@ -187,6 +187,20 @@ The world is one value: things, variables, patterns, metacharacters, and the sta
 
 `the dice are fixed` at the top level of a story makes its random numbers the same each time it is played, for testing. `ca build --release` leaves that out.
 
+## Story files
+
+A `.cax` file is the world the compiler left, made smaller in three ways (`pack.rs`, `inline.rs`, `file.rs`):
+
+* Library code is put where it is used. `n + 1` is a pattern in the library, and in a story file it is the host call that adds. This is most of what makes play quick. The story's own `def`s stay as they are, so a mistake in play can still say which of them it was in.
+* Whatever play can't reach is left out: the source, and most of the library, which is patterns for reading source. A story that can read source while it is played keeps everything. One that could use another file in play also has nothing put in place, because that file could replace it.
+* It is compressed.
+
+Code is bytes (`code.rs`). An instruction is a number, then what it works on, then the instructions for whatever it is given. Those from 32 up are the host calls, in the order they have in `host.rs`. Names and fixed values are kept in tables that the whole file shares. The file starts with the number of its format, and a different one is refused; a story is then compiled again from its source.
+
+`ca list story.cax` writes a file out to be read: its size, things, variables, patterns and code. It takes a `.cas` as well, and shows what would be in the file.
+
+A file has the line each part came from, for messages about mistakes. `ca build --release` leaves those out.
+
 ## Playing for another program
 
 `ca glk story.cax` plays over the part of RemGlk's JSON protocol that a game of lines needs (`glk.rs`), which is how Intfic runs it. There is a window for the story and one for the status line, and the other program is asked which file to save in or restore.

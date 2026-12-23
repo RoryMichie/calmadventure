@@ -154,6 +154,8 @@ impl Checker {
             Node::Line(line, inner) => self.check(vm, inner, usage, inside).map_err(|wrong| Wrong { line: if wrong.line > 0 { wrong.line } else { *line }, ..wrong }),
             Node::Literal(_) | Node::Object(_) if usage != ASK && usage != TELL => refused(usage),
             Node::Literal(_) | Node::Object(_) | Node::Place(_) | Node::Choice { .. } => Ok(()),
+            // Not made until a story has passed this
+            Node::Packed(_) | Node::Passed(_) | Node::Again(_) | Node::Later(_) | Node::Once(_) => Ok(()),
             Node::Variable(_) if usage == Use::Run(Mode::Untell) => refused(usage),
             Node::Variable(_) => Ok(()),
             Node::Named(_, inner) | Node::Deferred(_, inner) => self.check(vm, inner, usage, inside),

@@ -132,6 +132,27 @@ pub enum Node {
     Deferred(Vec<Name>, Rc<Node>),
     /// Readings nothing could choose between, and the span they read.
     Choice { start: usize, end: usize, options: Vec<Rc<Node>> },
+    // The rest are only made by `inline`
+    /// A packet of some code.
+    Packed(Rc<Node>),
+    /// What is in a hole, as when one is all that is put in another.
+    Passed(Name),
+    /// Code asked for its answer, which is then run if it is a packet.
+    Again(Rc<Node>),
+    /// The same in what a host call is given, but run only once all it is
+    /// given has been worked out.
+    Later(Rc<Node>),
+    /// Code in a host call that runs what it is given, but not what comes
+    /// of this.
+    Once(Rc<Node>),
+}
+
+impl Node {
+    /// Whether what this gives has been run already, so that a host call
+    /// that runs what it is given doesn't run it again.
+    pub fn is_run_once(&self) -> bool {
+        matches!(self, Node::Local(_) | Node::Again(_) | Node::Once(_))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
