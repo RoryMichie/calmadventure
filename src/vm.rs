@@ -1302,8 +1302,12 @@ impl Vm {
             "rename" => {
                 let object = args.object()?;
                 let name = args.text(self)?;
+                // Whether it is a proper name stays as it was, if not said
+                let proper = args.values.next().map(|proper| self.truth(&proper));
                 self.before_change()?;
-                self.world.object_mut(object).name = name;
+                let renamed = self.world.object_mut(object);
+                renamed.name = name;
+                renamed.proper = proper.unwrap_or(renamed.proper);
                 self.changed(Read::Name(object))?;
                 Ok(Value::Nothing)
             }

@@ -46,10 +46,21 @@ def at g: (thing) is (article: a-or-an) (kind) in (holder) {
 }
 def at b1: all instances of (kind) = @instances(kind) where it is not abstract
 def at b1: a new (kind) = made ready @create(kind)
+// One with a name of its own: a new sword called "rusty sword" is the rusty
+// sword, and a new dog named "Rex" is Rex, with no article
+def at b1: a new (kind) called (name) = made ready (new kind known as name, false)
+def at b1: a new (kind) named (name) = made ready (new kind known as name, true)
+def at b1: new (kind) known as (name), (proper) {
+  let made be @create(kind)
+  @rename(made, name, proper)
+  made
+}
 // A new card with suit s, rank r and worth n. This is after arithmetic, so
 // that in "worth n * 10" it is n that is multiplied.
-def at d1: a new (kind) with (settings: settings) {
-  let made be @create(kind)
+def at d1: a new (kind) with (settings: settings) = made ready @create(kind) given settings
+def at d1: a new (kind) called (name) with (settings: settings) = made ready (new kind known as name, false) given settings
+def at d1: a new (kind) named (name) with (settings: settings) = made ready (new kind known as name, true) given settings
+def made ready (made) given (settings) {
   for each setting in settings, @set(@reference(made, first of setting), last of setting)
   made ready made
 }

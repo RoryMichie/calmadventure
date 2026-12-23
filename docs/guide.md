@@ -109,6 +109,40 @@ You are carrying a coin.
 
 `a new coin` makes one, `with` sets its properties, and then `initialize` runs with the new thing as `it`. Things written in the source are initialized when play begins. Only the closest `initialize` runs: one for a kind of coin replaces the one for coins. To have both, put the shared part in a routine and call it from each.
 
+A new thing has its kind's name unless you give it one. `called` is for an ordinary name, and `named` for a proper one, which takes no article. The name can be any text, such as what the player typed.
+
+```cas
+dog is a kind of item
+sword is a kind of item
+dog's age is 1
+when typing "forge" {
+	let s be a new sword called "rusty sword"
+	s is also called "blade"
+	move s to player
+	say "You forge [a s]."
+}
+when typing "adopt [words: rest]" {
+	let d be a new dog named words with age 3
+	d is also called "dog"
+	move d to player
+	say "You adopt [the d], who is [d's age]."
+}
+```
+```play
+>forge
+You forge a rusty sword.
+>adopt Old Yeller
+You adopt Old Yeller, who is 3.
+>i
+You are carrying Old Yeller and a rusty sword.
+>drop blade
+Dropped.
+>drop dog
+Dropped.
+```
+
+The player can use the name at once, but the source can't, since code only knows what is declared in it. Keep the thing in a variable, a property or a list, or look for it with `all instances of dog`. `@rename(thing, name)` changes the name of one that exists already, and a third argument says whether it is proper.
+
 ### Property routines
 
 Braces keep code for later, so a property set to a packet is worked out each time it is read. `it` is the thing it was read from, even when the routine came from the kind.

@@ -132,6 +132,15 @@ fn things_can_be_made_with_properties_and_listed_by_them() {
 }
 
 #[test]
+fn a_thing_made_in_play_can_be_given_a_name() {
+    let source = "dog is a kind of item\nsword is a kind of item\nage is a property\nto initialize dog, say \"Here is [the it], [its age].\"\nto initialize sword, say \"Here is [the it].\"\nwhen typing \"buy [words: rest]\", move (a new dog named words with age 1 + 2) to the den\nwhen typing \"forge\", move (a new sword called \"rusty sword\") to the den\nwhen typing \"smith\", move (a new sword called \"old [\"iron\"] sword\" with age 9) to the den\nwhen typing \"adopt\", move (a new dog named \"Fido\") to the den";
+    let answers = play(source, 1, &["buy Old Yeller", "forge", "smith", "adopt", "look", "take yeller", "take rusty sword", "take old sword", "undo", "i"]);
+    assert_eq!(answers[..4], ["Here is Old Yeller, 3.", "Here is the rusty sword.", "Here is the old iron sword.", "Here is Fido, ."]);
+    assert!(answers[4].ends_with("You can see Fido, an old iron sword, a rusty sword, and Old Yeller here."), "{}", answers[4]);
+    assert_eq!(answers[5..], ["Taken.", "Taken.", "Taken.", "Undone.", "You are carrying a rusty sword and Old Yeller."]);
+}
+
+#[test]
 fn contents_are_listed_newest_first() {
     let source = "The cup is an item in the den\nThe lamp is an item in the den\nThe coin is an item in the den";
     let answers = play(source, 1, &["look", "take cup", "take coin", "take lamp", "i", "drop coin", "drop cup", "look", "undo", "undo", "undo", "i"]);

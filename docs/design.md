@@ -89,7 +89,11 @@ deck starts empty
 suit, rank and worth are properties
 card's worth is 1
 let c be a new card with suit "hearts", rank "ace" and worth 11
+let s be a new sword called "rusty sword"
+let d be a new dog named "Rex" with age 3
 ```
+
+`called` gives an ordinary name and `named` a proper one, which takes no article.
 
 `starts at`, or `starts as`, declares a variable and gives it a value. `chips is 100` only sets one, so that a misspelt name is an error and not a new variable. `gold is a number` declares one too, starting at 0; the types say only what a variable starts as. A property given to a kind is what everything of that kind starts with.
 
