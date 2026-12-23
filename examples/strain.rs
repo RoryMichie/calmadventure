@@ -1,7 +1,7 @@
 //! The places most likely to grow badly, one at a time.
 //! `cargo run --release --example strain`
 
-use calmadventure::play::write_world;
+use calmadventure::file::write_world;
 use calmadventure::vm::Vm;
 use std::time::Instant;
 

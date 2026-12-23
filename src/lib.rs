@@ -2,13 +2,20 @@
 //! punctuation included, is a pattern. docs/design.md says how it works.
 
 mod article;
+pub mod code;
 pub mod english;
+pub mod file;
 pub mod glk;
+pub mod host;
+pub mod list;
 pub mod logic;
 pub mod matcher;
 mod modes;
+pub mod name;
+pub mod pack;
 pub mod pattern;
 pub mod play;
+mod run;
 pub mod source;
 pub mod vm;
 pub mod watch;

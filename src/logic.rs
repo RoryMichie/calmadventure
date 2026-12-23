@@ -6,7 +6,8 @@
 //! All of this errs one way. What can't be worked out is a requirement of
 //! its own, implied by nothing but the same thing written again.
 
-use crate::vm::{takes_code, Vm};
+use crate::host::{takes_code, HostCall};
+use crate::vm::Vm;
 use crate::world::*;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -66,14 +67,14 @@ enum Scope {
 }
 
 impl Scope {
-    fn look_up(&self, name: &str) -> Option<Held> {
+    fn look_up(&self, name: &Name) -> Option<Held> {
         match self {
             Scope::Made(env) => look_up(env, name).map(|value| match value {
                 // What is in it may change
-                Value::Cell(id) => Held::Term(Rc::new(Host("cell".into(), vec![Rc::new(Known(Value::Number(id as i64)))]))),
-                value => Held::Fixed(value),
+                Value::Cell(id) => Held::Term(Rc::new(Host("cell".into(), vec![Rc::new(Known(Value::Number(*id as i64)))]))),
+                value => Held::Fixed(value.clone()),
             }),
-            Scope::Holes(holes, outer) => match holes.iter().find(|(n, _)| &**n == name) {
+            Scope::Holes(holes, outer) => match holes.iter().find(|(n, _)| n == name) {
                 Some((_, held)) => Some(held.clone()),
                 None => outer.look_up(name),
             },
@@ -136,8 +137,8 @@ impl Unfolder<'_> {
                 None => term(Unknown),
             },
             Node::Block(nodes) if nodes.len() == 1 => self.unfold(&nodes[0], scope),
-            Node::Block(nodes) => self.opaque("block", nodes, scope),
-            Node::List(nodes) => self.opaque("list", nodes, scope),
+            Node::Block(nodes) => self.opaque("block", None, nodes, scope),
+            Node::List(nodes) => self.opaque("list", None, nodes, scope),
             Node::Named(names, inner) => {
                 let holes = names.iter().filter_map(|n| self.named.get(n).map(|held| (n.clone(), held.clone()))).collect();
                 self.unfold(inner, &Scope::Holes(Rc::new(holes), Rc::new(scope.clone())))
@@ -160,7 +161,8 @@ impl Unfolder<'_> {
                 let body = self.vm.world.defs[*def].clone();
                 match &body.body {
                     Body::Packet(Value::Code(code)) => {
-                        self.unfold(&code.node, &Scope::Holes(holes, Rc::new(Scope::Made(code.env.clone()))))
+                        let node = code.read(Some(&self.vm.world));
+                        self.unfold(&node, &Scope::Holes(holes, Rc::new(Scope::Made(code.env.clone()))))
                     }
                     Body::Packet(value) => Held::Fixed(value.clone()),
                     // Which version it is depends on what it is given, so
@@ -179,14 +181,14 @@ impl Unfolder<'_> {
                     }
                 }
             }
-            Node::Host { name, args } => self.host(name, args, scope),
+            Node::Host { name, args } => self.host(*name, args, scope),
         }
     }
 
     /// An argument of a host call, which may be one it takes as code.
-    fn given(&mut self, name: &str, args: &[Rc<Node>], index: usize, scope: &Scope) -> Held {
+    fn given(&mut self, call: Option<HostCall>, args: &[Rc<Node>], index: usize, scope: &Scope) -> Held {
         match &*args[index] {
-            Node::Local(hole) if takes_code(name, index, args.len()) => {
+            Node::Local(hole) if call.is_some_and(|call| takes_code(call, index, args.len())) => {
                 scope.look_up(hole).unwrap_or_else(|| Held::Term(Rc::new(Unknown)))
             }
             _ => self.unfold(&args[index], scope),
@@ -200,8 +202,8 @@ impl Unfolder<'_> {
         self.term(held)
     }
 
-    fn host(&mut self, name: &str, args: &[Rc<Node>], scope: &Scope) -> Held {
-        match (name, args) {
+    fn host(&mut self, call: HostCall, args: &[Rc<Node>], scope: &Scope) -> Held {
+        match (call.name(), args) {
             ("true", []) => Held::Term(truth(true)),
             ("false", []) => Held::Term(truth(false)),
             ("nothing", []) => Held::Fixed(Value::Nothing),
@@ -234,7 +236,7 @@ impl Unfolder<'_> {
             ("about", [value, _]) => {
                 let value = self.unfold(value, scope);
                 let value = self.term(value);
-                let packet = self.given(name, args, 1, scope);
+                let packet = self.given(Some(call), args, 1, scope);
                 let outer = std::mem::replace(&mut self.it, value);
                 let held = self.run(packet);
                 self.it = outer;
@@ -280,14 +282,14 @@ impl Unfolder<'_> {
                 }
                 Held::Term(Rc::new(Host("get".into(), vec![place])))
             }
-            _ => self.opaque(name, args, scope),
+            _ => self.opaque(call.name(), Some(call), args, scope),
         }
     }
 
-    fn opaque(&mut self, name: &str, nodes: &[Rc<Node>], scope: &Scope) -> Held {
+    fn opaque(&mut self, name: &str, call: Option<HostCall>, nodes: &[Rc<Node>], scope: &Scope) -> Held {
         let mut args = Vec::with_capacity(nodes.len());
         for index in 0..nodes.len() {
-            let held = self.given(name, nodes, index, scope);
+            let held = self.given(call, nodes, index, scope);
             args.push(self.term(held));
         }
         // Numbers and plain quotes, as they are written
@@ -309,7 +311,10 @@ impl Unfolder<'_> {
     fn run(&mut self, held: Held) -> Held {
         match held {
             Held::Code(node, scope) => self.unfold(&node, &scope),
-            Held::Fixed(Value::Code(code)) => self.unfold(&code.node, &Scope::Made(code.env.clone())),
+            Held::Fixed(Value::Code(code)) => {
+                let node = code.read(Some(&self.vm.world));
+                self.unfold(&node, &Scope::Made(code.env.clone()))
+            }
             held => held,
         }
     }
@@ -473,8 +478,9 @@ impl Vm {
         if let Some((_, term)) = self.unfolded.get(&key) {
             return term.clone();
         }
+        let node = code.read(Some(&self.world));
         let mut unfolder = Unfolder { vm: self, it: Rc::new(Host("it".into(), Vec::new())), named: BTreeMap::new(), depth: 0 };
-        let held = unfolder.unfold(&code.node, &Scope::Made(code.env.clone()));
+        let held = unfolder.unfold(&node, &Scope::Made(code.env.clone()));
         let held = unfolder.run(held);
         let term = unfolder.term(held);
         self.unfolded.insert(key, (code.clone(), term.clone()));
@@ -489,7 +495,7 @@ impl Vm {
         let Some(when) = def.when else { return truth(true) };
         let Ok(node) = self.compiled(when) else { return Rc::new(Unknown) };
         let hole = |i: usize| Held::Term(Rc::new(Host("hole".into(), vec![Rc::new(Known(Value::Number(i as i64)))])));
-        let holes = crate::pattern::holes(&def.elems).enumerate().map(|(i, name)| (name.clone(), hole(i))).collect();
+        let holes = def.params.iter().enumerate().map(|(i, name)| (*name, hole(i))).collect();
         let mut unfolder = Unfolder { vm: self, it: Rc::new(Host("it".into(), Vec::new())), named: BTreeMap::new(), depth: 0 };
         unfolder.part(&node, &Scope::Holes(Rc::new(holes), Rc::new(Scope::Made(None))))
     }

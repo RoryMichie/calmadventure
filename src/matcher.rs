@@ -11,6 +11,7 @@
 //! grown from the readings already found, levels deciding what may hold
 //! what. Matching reads the world and never changes it.
 
+use crate::host::HostCall;
 use crate::pattern::*;
 use crate::vm::{Signal, Vm};
 use crate::world::*;
@@ -667,7 +668,7 @@ impl Matcher {
                         };
                     }
                     let Some(end) = end.filter(|end| !self.joined(*end)) else { continue };
-                    let it = Rc::new(Node::Host { name: "it".into(), args: Vec::new() });
+                    let it = Rc::new(Node::Host { name: HostCall::It, args: Vec::new() });
                     let it = if *unrun { Arg::Unrun(it) } else { Arg::Run(it) };
                     let node = Rc::new(Node::Call { def: *index, args: vec![(name.clone(), it)] });
                     // Not asked until it is known to be the right kind of
@@ -1073,7 +1074,8 @@ impl Matcher {
         if !self.is(at, '(') {
             return;
         }
-        if name != "packet" && !crate::vm::HOST_CALLS.contains(&name.as_str()) {
+        let call = HostCall::of(&name);
+        if name != "packet" && call.is_none() {
             self.note(pos + 1, || format!("the name of a host call, which {name} isn't"), None);
             return;
         }
@@ -1093,6 +1095,7 @@ impl Matcher {
             }
             return;
         }
+        let Some(call) = call else { return };
         let mut args = Vec::new();
         let mut score = Score::literal(at - pos);
         at = self.skip_lines(vm, at);
@@ -1115,7 +1118,7 @@ impl Matcher {
                 at = self.skip_lines(vm, at + 1);
             }
         }
-        add(found, pos, Reading { end: at + 1, level: CLOSED, score, node: Rc::new(Node::Host { name, args }), verb: pos });
+        add(found, pos, Reading { end: at + 1, level: CLOSED, score, node: Rc::new(Node::Host { name: call, args }), verb: pos });
     }
 
     /// A thing in a scope, by any of its words, by a pronoun, or as a
@@ -1277,7 +1280,7 @@ pub fn rebuilt<E>(node: &Rc<Node>, each: &mut dyn FnMut(&Rc<Node>) -> Result<Rc<
             }
             Node::Call { def: *def, args: new }
         }
-        Node::Host { name, args } => Node::Host { name: name.clone(), args: args.iter().map(each).collect::<Result<_, E>>()? },
+        Node::Host { name, args } => Node::Host { name: *name, args: args.iter().map(each).collect::<Result<_, E>>()? },
         Node::Block(nodes) => Node::Block(nodes.iter().map(each).collect::<Result<_, E>>()?),
         Node::List(nodes) => Node::List(nodes.iter().map(each).collect::<Result<_, E>>()?),
         Node::Named(names, inner) => Node::Named(names.clone(), each(inner)?),

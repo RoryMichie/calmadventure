@@ -220,7 +220,7 @@ impl Vm {
             if let Some(hole) = free_hole(test) {
                 return Err(format!("what was so can only be remembered if it is known beforehand, and here it depends on \"{hole}\""));
             }
-            let memory = Memory { test: Value::Code(Rc::new(Code { node: test.clone(), env: None })), only };
+            let memory = Memory { test: Value::Code(Rc::new(Code::of(test))), only };
             let index = self.world.memories.iter().position(|m| *m == memory).unwrap_or_else(|| {
                 Rc::make_mut(&mut self.world.memories).push(memory);
                 self.world.memories.len() - 1

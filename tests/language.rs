@@ -1,6 +1,8 @@
 //! The language and the VM, through small stories.
 
-use calmadventure::play::{read_world, write_world, Game};
+use calmadventure::file::{read_world, write_world};
+use calmadventure::pack::pack;
+use calmadventure::play::Game;
 use calmadventure::vm::Vm;
 use calmadventure::with_stack;
 use calmadventure::world::World;
@@ -11,7 +13,13 @@ fn compile(source: &str) -> Result<(World, String), String> {
     let mut vm = Vm::default();
     vm.compile_text(&format!("use stdlib.cai\n{source}"), "test.cas").map_err(|e| e.join("\n"))?;
     let out = vm.take_output();
-    Ok((vm.world, out))
+    Ok((from_file(vm.world), out))
+}
+
+/// A story as it is once it has been to a file and back, without what play
+/// can't reach.
+fn from_file(world: World) -> World {
+    read_world(&write_world(&pack(world, false)).unwrap()).unwrap()
 }
 
 /// What a story says while it is being compiled.
@@ -174,7 +182,7 @@ fn blackjack_can_be_played_for_a_long_time() {
     let answers = with_stack(|| {
         let mut vm = Vm::default();
         vm.compile_text(include_str!("../games/blackjack.cas"), "blackjack.cas").unwrap_or_else(|e| panic!("{}", e.join("\n")));
-        let (mut game, _) = Game::start(vm.world, 1, "unused.sav".into());
+        let (mut game, _) = Game::start(from_file(vm.world), 1, "unused.sav".into());
         (0..40).flat_map(|_| ["bet 1", "hit", "stand"]).map(|line| game.turn(line)).collect::<Vec<_>>()
     });
     let all = answers.join("");
@@ -904,15 +912,51 @@ fn a_file_is_known_by_its_words() {
 #[test]
 fn a_story_file_plays_as_its_source_does() {
     with_stack(move || {
-        let (world, _) = compile(&format!("{ROOM}The cup is an item in the den")).unwrap();
-        let read = read_world(&write_world(&world).unwrap()).unwrap();
-        let (mut a, opening_a) = Game::start(world, 1, "unused.sav".into());
-        let (mut b, opening_b) = Game::start(read, 1, "unused.sav".into());
-        assert_eq!(opening_a, opening_b);
-        for line in ["take cup", "i", "undo", "look"] {
-            assert_eq!(a.turn(line), b.turn(line));
+        let whole = || {
+            let mut vm = Vm::default();
+            vm.compile_text(&format!("use stdlib.cai\n{ROOM}The cup is an item in the den\nwhen taking the cup, say \"Clink.\""), "test.cas").unwrap();
+            vm.world
+        };
+        let begin = |world| Game::start(world, 1, "unused.sav".into());
+        let released = read_world(&write_world(&pack(whole(), true)).unwrap()).unwrap();
+        for world in [from_file(whole()), released] {
+            let (mut a, opening_a) = begin(whole());
+            let (mut b, opening_b) = begin(world);
+            assert_eq!(opening_a, opening_b);
+            for line in ["take cup", "i", "undo", "look", "take moon", "undo"] {
+                assert_eq!(a.turn(line), b.turn(line));
+            }
         }
     });
+}
+
+#[test]
+fn a_story_file_has_only_what_play_can_reach() {
+    let length = |more: &str, release: bool| {
+        let source = format!("use stdlib.cai\n{ROOM}{more}");
+        with_stack(move || {
+            let mut vm = Vm::default();
+            vm.compile_text(&source, "test.cas").unwrap();
+            write_world(&pack(vm.world, release)).unwrap().len()
+        })
+    };
+    let small = length("", true);
+    assert!(small < length("", false));
+    assert!(small < 12_000, "{small}");
+    // Compiling what is typed needs every pattern there is
+    let typed = "match #x (code: phrase) = code\nwhen typing \"do [words: rest]\", @execute(@compile(\"\\#x [words]\"))";
+    assert!(length(typed, true) > small * 3 / 2);
+}
+
+#[test]
+fn a_story_can_be_listed() {
+    let text = with_stack(|| {
+        let (world, _) = compile(&format!("{ROOM}The cup is an item in the den\ngold starts at 5\nwhen taking the cup, gold += 1")).unwrap();
+        calmadventure::list::story(&world, 0)
+    });
+    for wanted in [": cup, a kind of ", ": gold: 5", "\nPackets\n1\n", "\n#command-start", "@add"] {
+        assert!(text.contains(wanted) || text.contains(&wanted.replace("\n#", ": #")), "no {wanted}");
+    }
 }
 
 /// Play over the JSON protocol, giving every message sent back.
@@ -1007,7 +1051,7 @@ fn the_sample_games_can_be_won() {
         let last = with_stack(move || {
             let mut vm = Vm::default();
             vm.compile_text(story, "story.cas").unwrap_or_else(|e| panic!("{}", e.join("\n")));
-            let (mut game, _) = Game::start(vm.world, 1, "unused.sav".into());
+            let (mut game, _) = Game::start(from_file(vm.world), 1, "unused.sav".into());
             script.lines().map(|line| game.turn(line)).last().unwrap()
         });
         assert!(last.contains("You have won"), "{last}");

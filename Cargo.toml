@@ -17,6 +17,7 @@ path = "src/lib.rs"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 postcard = { version = "1", features = ["use-std"] }
+brotli = "9.1.6"
 
 [profile.dev]
 opt-level = 1

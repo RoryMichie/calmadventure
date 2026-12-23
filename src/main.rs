@@ -1,4 +1,6 @@
-use calmadventure::play::{read_world, write_world, Game};
+use calmadventure::file::{read_world, write_world};
+use calmadventure::pack::pack;
+use calmadventure::play::Game;
 use calmadventure::vm::Vm;
 use calmadventure::world::World;
 use std::io::{BufRead, IsTerminal, Write};
@@ -8,12 +10,13 @@ const USAGE: &str = "Usage:
   ca play <story.cas or story.cax> [--seed <number>]
   ca build <story.cas> [<story.cax>] [--release]
   ca check <story.cas>
+  ca list <story.cas or story.cax> [--release]    what is in the story file, bytecode and all, as text
   ca glk <story.cas or story.cax> [--seed <number>]    plays over RemGlk's JSON, for another program
   ca library <folder>    writes out the standard library, to read
   ca version";
 
 /// A story, and whatever its source says while it is compiled.
-fn load(path: &Path) -> Result<(World, String), String> {
+fn load(path: &Path, release: bool) -> Result<(World, String), String> {
     if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("cax")) {
         let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let world = read_world(&bytes).map_err(|why| format!("{} can't be played: {why}.", path.display()))?;
@@ -22,11 +25,11 @@ fn load(path: &Path) -> Result<(World, String), String> {
     let mut vm = Vm::default();
     vm.compile_story(path).map_err(|errors| errors.join("\n"))?;
     let said = vm.take_output();
-    Ok((vm.world, said))
+    Ok((pack(vm.world, release), said))
 }
 
 fn play(path: &Path, seed: u64) -> Result<(), String> {
-    let (world, said) = load(path)?;
+    let (world, said) = load(path, false)?;
     print!("{said}");
     let (mut game, opening) = Game::start(world, seed, path.with_extension("sav"));
     print!("{opening}");
@@ -47,13 +50,18 @@ fn play(path: &Path, seed: u64) -> Result<(), String> {
 }
 
 fn build(story: &Path, out: &Path, release: bool) -> Result<(), String> {
-    let (mut world, said) = load(story)?;
+    let (world, said) = load(story, release)?;
     print!("{said}");
-    if release {
-        world.fixed_dice = false;
-    }
     std::fs::write(out, write_world(&world)?).map_err(|e| format!("{}: {e}", out.display()))?;
     println!("Wrote {}.", out.display());
+    Ok(())
+}
+
+fn list(story: &Path, release: bool) -> Result<(), String> {
+    let (world, _) = load(story, release)?;
+    let text = calmadventure::list::story(&world, write_world(&world)?.len());
+    // Whatever is reading it may not want it all
+    std::io::stdout().write_all(text.as_bytes()).ok();
     Ok(())
 }
 
@@ -70,9 +78,10 @@ fn run(args: Vec<String>) -> Result<(), String> {
         ["play", story] => play(Path::new(story), seed),
         ["build", story] => build(Path::new(story), &PathBuf::from(story).with_extension("cax"), release),
         ["build", story, out] => build(Path::new(story), Path::new(out), release),
-        ["check", story] => load(Path::new(story)).map(|_| println!("No problems.")),
+        ["check", story] => load(Path::new(story), false).map(|_| println!("No problems.")),
+        ["list", story] => list(Path::new(story), release),
         ["glk", story] => {
-            let (world, _) = load(Path::new(story))?;
+            let (world, _) = load(Path::new(story), false)?;
             calmadventure::glk::play(world, seed, std::io::stdin().lock(), std::io::stdout().lock()).map_err(|e| e.to_string())
         }
         ["library", folder] => calmadventure::source::write_library(Path::new(folder)).map_err(|e| format!("{folder}: {e}")),

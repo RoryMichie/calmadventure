@@ -2,7 +2,8 @@
 //! `cargo run --release --example bench -- 10 100 300`: rooms, each with
 //! four things, a rule of its own, and every third a command.
 
-use calmadventure::play::write_world;
+use calmadventure::file::{read_world, write_world};
+use calmadventure::pack::pack;
 use calmadventure::vm::Vm;
 use std::fmt::Write;
 use std::time::{Duration, Instant};
@@ -39,12 +40,17 @@ fn measure(rooms: usize) {
     let mut vm = Vm::default();
     vm.compile_text(&source, "bench.cas").unwrap_or_else(|e| panic!("{}", e.join("\n")));
     let compile = began.elapsed();
-    let bytes = write_world(&vm.world).unwrap().len();
+    let (lines, patterns) = (source.lines().count(), vm.world.defs.len());
+    let file = write_world(&pack(vm.world, true)).unwrap();
+    let bytes = file.len();
+    let began = Instant::now();
+    let mut vm = Vm::new(read_world(&file).unwrap());
+    let read = began.elapsed();
     let began = Instant::now();
     vm.start(1).unwrap();
     let start = began.elapsed();
-    println!("\n{rooms} rooms, {} lines, {} things, {} patterns", source.lines().count(), vm.world.objects.len(), vm.world.defs.len());
-    println!("  compile {:9.1} ms, start {:7.2} ms, story file {} KB", ms(compile), ms(start), bytes / 1024);
+    println!("\n{rooms} rooms, {lines} lines, {} things, {patterns} patterns", vm.world.objects.len());
+    println!("  compile {:9.1} ms, read {:7.2} ms, start {:7.2} ms, story file {} KB", ms(compile), ms(read), ms(start), bytes / 1024);
 
     let began = Instant::now();
     let copies: Vec<_> = (0..20).map(|_| vm.world.clone()).collect();

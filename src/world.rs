@@ -2,6 +2,9 @@
 //! A `World` is plain data. Cloning one is undo, writing one is save, and
 //! the one left when a story has compiled is the story file.
 
+pub use crate::code::{ChunkRef, Code};
+pub use crate::name::Name;
+use crate::host::HostCall;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -10,7 +13,6 @@ use std::rc::Rc;
 /// One symbol of a stream. Characters are zero and up; metacharacters are
 /// below zero, and index `World::metas`.
 pub type Sym = i32;
-pub type Name = Rc<str>;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Meta {
@@ -80,40 +82,37 @@ pub enum Place {
     Cell(u64),
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Code {
-    pub node: Rc<Node>,
-    pub env: Env,
-}
-
 /// What the holes of a pattern were filled with. Frames never change once
 /// made, so packets can share them freely.
 pub type Env = Option<Rc<Frame>>;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Frame {
-    pub vars: Vec<(Name, Value)>,
+    /// The names, which are usually a definition's, and what each has.
+    pub names: Rc<[Name]>,
+    pub values: Vec<Value>,
     pub parent: Env,
 }
 
-pub fn look_up(env: &Env, name: &str) -> Option<Value> {
+pub fn look_up<'a>(env: &'a Env, name: &Name) -> Option<&'a Value> {
     let mut at = env;
     while let Some(frame) = at {
-        if let Some((_, value)) = frame.vars.iter().find(|(n, _)| &**n == name) {
-            return Some(value.clone());
+        if let Some(index) = frame.names.iter().position(|n| n == name) {
+            return frame.values.get(index);
         }
         at = &frame.parent;
     }
     None
 }
 
-/// Matched code.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Matched code, as it is while a story is being read. See `code` for what
+/// becomes of it.
+#[derive(Debug, Clone, PartialEq)]
 pub enum Node {
     Literal(Value),
     Call { def: usize, args: Vec<(Name, Arg)> },
     /// `@name(...)`, a request to the VM.
-    Host { name: String, args: Vec<Rc<Node>> },
+    Host { name: HostCall, args: Vec<Rc<Node>> },
     /// `@packet(x)`: what is in a hole, without running it.
     Packet(Name),
     Local(Name),
@@ -135,7 +134,7 @@ pub enum Node {
     Choice { start: usize, end: usize, options: Vec<Rc<Node>> },
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Arg {
     Run(Rc<Node>),
     Unrun(Rc<Node>),
@@ -269,7 +268,8 @@ pub enum Kind {
 pub enum Body {
     /// Matched the first time it is wanted, so that it can use patterns
     /// defined after it. `group` is what it is read as: a phrase, a tail
-    /// when written in braces, or the condition of a guard.
+    /// when written in braces, or the condition of a guard. A story file
+    /// has only the code that came of it, and not the text.
     Source { text: Rc<Vec<Sym>>, line: usize, group: Name },
     Packet(Value),
     /// A routine written more than once, each time with a `when`. These are
@@ -277,12 +277,27 @@ pub enum Body {
     Versions(Vec<usize>),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+impl Default for Body {
+    fn default() -> Body {
+        Body::Packet(Value::Nothing)
+    }
+}
+
+/// The names of a pattern's holes, for the frames of its calls.
+pub fn params(elems: &[Elem]) -> Rc<[Name]> {
+    crate::pattern::holes(elems).copied().collect()
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Def {
     pub group: Name,
     pub level: Level,
     pub head: String,
+    /// None in a story file, if nothing the player types is matched with
+    /// it.
     pub elems: Vec<Elem>,
+    /// What its holes are called.
+    pub params: Rc<[Name]>,
     /// The definition of what comes after `provided`: a test of what the
     /// holes hold, without which this isn't a reading.
     pub guard: Option<usize>,
@@ -295,7 +310,19 @@ pub struct Def {
     pub body: Body,
     pub file: Name,
     pub line: usize,
+    /// What the body was matched as, kept only while it is being asked
+    /// about.
+    #[serde(skip)]
     pub compiled: RefCell<Option<Rc<Node>>>,
+    /// The same as bytecode.
+    pub code: RefCell<Option<ChunkRef>>,
+}
+
+impl Def {
+    /// Whether nothing is left of it but its number: see `pack`.
+    pub fn is_gone(&self) -> bool {
+        self.group.is_empty()
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

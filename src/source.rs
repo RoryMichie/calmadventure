@@ -168,7 +168,7 @@ impl Vm {
             }
             let found = matcher.group(self, pos, &"declaration".into(), 0);
             if let Some(reading) = best(pos, &found) {
-                if let Err(signal) = self.eval(&reading.node, &None) {
+                if let Err(signal) = self.eval(&reading.node, Mode::Ask) {
                     self.report(file, line_of(pos), signal);
                 }
             }
@@ -184,7 +184,7 @@ impl Vm {
             let mut matcher = Matcher::new(input.clone(), Vec::new()).from_line(1, breaks.clone());
             match self.whole(&mut matcher, start, &"phrase".into(), 0, file, 1) {
                 Err(message) => self.errors.push(message),
-                Ok(node) => match self.eval_in(&node, &None, Mode::Tell) {
+                Ok(node) => match self.eval(&node, Mode::Tell) {
                     Err(signal) => self.report(file, line_of(start), signal),
                     // What it uses may not be defined yet
                     Ok(_) => self.statements.push((file.into(), line_of(start), node)),
@@ -348,6 +348,7 @@ impl Vm {
             group,
             level: level.unwrap_or_else(|| if routine { routine_level(&elems) } else { default_level(&elems) }),
             head: show(&self.world, &input[at..head_end]).split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase(),
+            params: params(&elems),
             elems,
             guard: None,
             routine,
@@ -357,6 +358,7 @@ impl Vm {
             file: file.into(),
             line,
             compiled: Default::default(),
+            code: Default::default(),
         };
         if let Some(from) = test {
             // One in braces could be anything's, so it is a phrase
@@ -409,7 +411,7 @@ impl Vm {
             if def.when.is_none() {
                 return self.add_def(def, replace);
             }
-            let holder = Def { when: None, instead: false, compiled: Default::default(), ..def.clone() };
+            let holder = Def { when: None, instead: false, ..def.clone() };
             let version = self.keep_def(def);
             return self.add_def(Def { body: Body::Versions(vec![version]), ..holder }, replace);
         };
@@ -437,7 +439,7 @@ impl Vm {
             Some(at) => return Err(already(&def, &self.world.defs[versions[at]])),
             None => versions.insert(0, self.keep_def(def)),
         }
-        Rc::make_mut(&mut self.world.defs)[index] = Rc::new(Def { body: Body::Versions(versions), compiled: Default::default(), ..(*old).clone() });
+        Rc::make_mut(&mut self.world.defs)[index] = Rc::new(Def { body: Body::Versions(versions), compiled: Default::default(), code: Default::default(), ..(*old).clone() });
         Ok(index)
     }
 

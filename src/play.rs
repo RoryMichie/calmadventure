@@ -2,12 +2,11 @@
 //! Intfic by way of `glk`. Undo, restart, save and restore are the host's, and all are
 //! a matter of which `World` is current.
 
+use crate::file::{read_world, write_save};
 use crate::vm::{Outcome, Request, Signal, Vm};
 use crate::world::World;
 use std::path::{Path, PathBuf};
 
-const NAME: &[u8] = b"CalmAdventure ";
-const MAGIC: &[u8] = b"CalmAdventure 9\n";
 const MAX_UNDO: usize = 200;
 
 pub struct Game {
@@ -29,21 +28,6 @@ pub struct Game {
 pub enum Ask {
     Save,
     Restore,
-}
-
-pub fn write_world(world: &World) -> Result<Vec<u8>, String> {
-    let mut bytes = MAGIC.to_vec();
-    bytes.extend(postcard::to_stdvec(world).map_err(|e| e.to_string())?);
-    Ok(bytes)
-}
-
-pub fn read_world(bytes: &[u8]) -> Result<World, String> {
-    let body = bytes.strip_prefix(MAGIC).ok_or(if bytes.starts_with(NAME) {
-        "it was made by another version of CalmAdventure"
-    } else {
-        "it isn't a CalmAdventure file"
-    })?;
-    postcard::from_bytes(body).map_err(|e| e.to_string())
 }
 
 impl Game {
@@ -123,7 +107,7 @@ impl Game {
         let Some(ask) = self.asking.take() else { return String::new() };
         let done = match (ask, path) {
             (_, None) => return "Never mind.\n".into(),
-            (Ask::Save, Some(path)) => write_world(&self.vm.world).and_then(|bytes| std::fs::write(path, bytes).map_err(|e| e.to_string())),
+            (Ask::Save, Some(path)) => write_save(&self.vm.world).and_then(|bytes| std::fs::write(path, bytes).map_err(|e| e.to_string())),
             (Ask::Restore, Some(path)) => std::fs::read(path).map_err(|e| e.to_string()).and_then(|bytes| read_world(&bytes)).and_then(|world| {
                 if world.story != self.story.story {
                     return Err("it was saved in another story, or before this one was changed".into());

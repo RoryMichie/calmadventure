@@ -7,7 +7,8 @@
 //! it then only has to look at what it puts in them. Code that is kept for
 //! later is only wrong if it could be neither told nor asked.
 
-use crate::vm::{takes_code, Mode, Signal, Vm, ONLY_ANSWER, ONLY_DO};
+use crate::host::{takes_code, HostCall};
+use crate::vm::{Mode, Signal, Vm};
 use crate::world::*;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -238,13 +239,13 @@ impl Checker {
                 }
                 Ok(())
             }
-            Node::Host { name, args } => self.host(vm, name, args, usage, inside),
+            Node::Host { name, args } => self.host(vm, *name, args, usage, inside),
         }
     }
 
-    fn host(&mut self, vm: &mut Vm, name: &str, args: &[Rc<Node>], usage: Use, inside: &mut Inside) -> Checked {
+    fn host(&mut self, vm: &mut Vm, call: HostCall, args: &[Rc<Node>], usage: Use, inside: &mut Inside) -> Checked {
         // The ones that run what they are given
-        match (name, args, usage) {
+        match (call.name(), args, usage) {
             ("run", [what], _) => return self.part(vm, what, usage, inside),
             ("place", [what], _) => return self.check(vm, what, Use::Place, inside),
             ("get" | "location", [of], Use::Place) => return self.check(vm, of, ASK, inside),
@@ -284,28 +285,27 @@ impl Checker {
             _ => {}
         }
         let can = match usage {
-            ASK => !ONLY_DO.contains(&name),
-            TELL => !ONLY_ANSWER.contains(&name),
-            _ => ["about", "get", "map"].contains(&name),
+            Use::Run(mode) => call.can(mode) && !(mode == Mode::Ask && call.only_does()),
+            Use::Place => false,
         };
         if !can {
             return refused(usage);
         }
         for (index, arg) in args.iter().enumerate() {
             let held = match &**arg {
-                Node::Local(_) if takes_code(name, index, args.len()) => Some(arg.clone()),
+                Node::Local(_) if takes_code(call, index, args.len()) => Some(arg.clone()),
                 _ => {
                     self.check(vm, arg, ASK, inside)?;
                     packed(vm, arg)
                 }
             };
-            let usage = match (name, index) {
+            let usage = match (call.name(), index) {
                 ("map" | "about", _) => Some(usage),
                 ("filter" | "find", _) | ("watch" | "watch-each", 0) => Some(ASK),
                 ("watch" | "watch-each" | "command", 1) => Some(TELL),
                 _ => None,
             };
-            if let (Some(held), Some(usage), true) = (held, usage, takes_code(name, index, args.len())) {
+            if let (Some(held), Some(usage), true) = (held, usage, takes_code(call, index, args.len())) {
                 self.check(vm, &held, usage, inside)?;
             }
         }
@@ -341,7 +341,7 @@ fn packed(vm: &mut Vm, node: &Rc<Node>) -> Option<Rc<Node>> {
 fn is_fact(vm: &mut Vm, node: &Rc<Node>) -> bool {
     match &*single(node) {
         Node::Call { def, .. } => vm.is_fact(*def),
-        Node::Host { name, .. } => name == "fact",
+        Node::Host { name, .. } => *name == HostCall::Fact,
         _ => false,
     }
 }
@@ -350,9 +350,9 @@ fn is_fact(vm: &mut Vm, node: &Rc<Node>) -> bool {
 fn fails(vm: &mut Vm, node: &Rc<Node>) -> Option<String> {
     let node = single(node);
     let only_fails = match &*node {
-        Node::Host { name, .. } => name == "fail",
+        Node::Host { name, .. } => *name == HostCall::Fail,
         Node::Call { def, args } if args.is_empty() => {
-            matches!(&*single(&vm.compiled(*def).ok()?), Node::Host { name, .. } if name == "fail")
+            matches!(&*single(&vm.compiled(*def).ok()?), Node::Host { name: HostCall::Fail, .. })
         }
         _ => false,
     };
