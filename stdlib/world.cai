@@ -112,19 +112,96 @@ match at e: (x) has (y) = @fact(@equal(@location(y), x), @move(y, x))
 def move (thing) to (holder) = @move(thing, holder)
 def remove (thing) from play = @move(thing, nothing)
 
-// Names in text: [the lamp], [a lamp]. One declared with no article, as
-// Bob is, is given none.
+// Names in text: [the lamp], [the lamp's], [a lamp]. One declared with no
+// article, as Bob is, is given none. A verb in the brackets goes with the
+// name: [the actor takes] is "you take" or "the guard takes".
 
 match in text-part: [the (thing: code)] = {definite name of thing}
+match in text-part: [the (thing: code)'s] = {possessive name of thing}
+match in text-part: [the (thing: code) (verb: verb)] = {definite name of thing with verb}
 match in text-part: [a (thing: code)] = {indefinite name of thing}
+match in text-part: [a (thing: code) (verb: verb)] = {indefinite name of thing with verb}
 match in text-part: [an (thing: code)] = {indefinite name of thing}
+match in text-part: [an (thing: code) (verb: verb)] = {indefinite name of thing with verb}
+
+// What comes before its name instead of a or an, such as "some" or "the".
+// Declaring some milk sets it.
+article is a property
+
+def (x) needs an article = @is-a(x, x) and not @proper(x)
 def definite name of (x) {
-  if x is player {"you"} else if @is-a(x, x) and not @proper(x) {@concat("the ", @name(x))} else {x}
+  @mention(x)
+  if x is player {"you"} else if x needs an article {@concat("the ", @name(x))} else {x}
 }
 def indefinite name of (x) {
-  if x is player {"you"} else if @is-a(x, x) and not @proper(x) {@indefinite(@name(x))} else {x}
+  @mention(x)
+  if x is player {"you"} else if x needs an article {@name(x) after usual article of x} else {x}
 }
+def usual article of (x) = if x's article is nothing and x is several {"some"} else {x's article}
+def (name) after (article) = @concat(article, " ", name)
+def (name) after (article) when article is nothing = @indefinite(name)
+def (name) after (article) when article is "" = name
+def possessive name of (x) = if x is player {pronoun 3 for x} else {@possessive(definite name of x, x is several)}
+def definite name of (x) with (verb) = @concat(definite name of x, " ", verb as x's name takes it)
+def indefinite name of (x) with (verb) = @concat(indefinite name of x, " ", verb as x's name takes it)
+match at b1: (verb) as (x)'s name takes it = if x is several {@plural-verb(verb)} else {@singular-verb(verb)}
+def (x) is several = x is player or (@is-a(x, x) and x's pronouns is "plural")
 def (things) listed = @english-list(each of things as one, indefinite name of one)
+
+// Pronouns in text. They are written as they, whoever they are about, since
+// those are the only five that all differ: [they], [them], [their] hat, the
+// hat is [theirs], [themself]. [Vox.they] is about Vox, and [they] is about
+// whatever was named last. In a description it is what is described. A verb
+// can go with it: [they look] is "she looks" or "you look".
+
+pronouns is a property // the name of a set, or a list of five
+
+match in pronoun-form: they = 1
+match in pronoun-form: them = 2
+match in pronoun-form: their = 3
+match in pronoun-form: theirs = 4
+match in pronoun-form: themself = 5
+match in pronoun-form: themselves = 5
+match in text-part: [(form: pronoun-form)] = {pronoun form for whoever was mentioned}
+match in text-part: [(who: code).(form: pronoun-form)] = {pronoun form for who}
+match in text-part: [they (verb: raw except ])] = {pronoun for whoever was mentioned with verb}
+match in text-part: [(who: code).they (verb: raw except ])] = {pronoun for who with verb}
+
+def whoever was mentioned {
+  if @mentioned() is empty, @fail("nobody has been named yet, so there is nobody for a pronoun to be about")
+  first of @mentioned()
+}
+def pronoun (n) for (x) {
+  @mention(x)
+  item n of (if x is player {["you", "you", "your", "yours", "yourself"]} else {forms of x's pronouns})
+}
+def pronoun for (x) with (verb) {
+  @concat(pronoun 1 for x, " ", if x is several or x's pronouns is "they" {@plural-verb(verb)} else {@singular-verb(verb)})
+}
+def forms of (set) {
+  if type of set is not "list" or count of set is not 5 {
+    @fail("I don't know the pronouns [set]. They can be it, he, she, they or plural, or a list of five to use in place of they, them, their, theirs and themself")
+  }
+  set
+}
+def forms of (set) when set is "it" = ["it", "it", "its", "its", "itself"]
+def forms of (set) when set is "he" = ["he", "him", "his", "his", "himself"]
+def forms of (set) when set is "she" = ["she", "her", "her", "hers", "herself"]
+def forms of (set) when set is "they" = ["they", "them", "their", "theirs", "themself"]
+def forms of (set) when set is "plural" = ["they", "them", "their", "theirs", "themselves"]
+
+// Vox's pronouns are she
+match in pronoun-set: it = "it"
+match in pronoun-set: it/its = "it"
+match in pronoun-set: he = "he"
+match in pronoun-set: he/him = "he"
+match in pronoun-set: she = "she"
+match in pronoun-set: she/her = "she"
+match in pronoun-set: they = "they"
+match in pronoun-set: they/them = "they"
+match in pronoun-set: plural = "plural"
+match in pronoun-set: [(forms: listed)] = forms
+match at e: (x)'s pronouns are (set: pronoun-set) = @fact(@equal(x's pronouns, set), @set(@reference(x, pronouns), set))
 
 // The kinds of a story
 
@@ -137,6 +214,8 @@ person is a kind of gen-actor
 container is a kind of item
 supporter is a kind of item
 door-key is a kind of item
+entity's pronouns are it
+person's pronouns are they
 
 fixed is an adjective
 scenery is an adjective

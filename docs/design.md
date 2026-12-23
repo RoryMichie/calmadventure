@@ -51,7 +51,11 @@ A hole in a `match` is `(name: kind)`. The kinds:
 * `local`: words to name something by for the rest of a block.
 * `doing`, `does`, `do` and `done`: an action, as in `taking`, `takes`, `to take` and `has taken`. `doing` is also an event.
 * `naming`: words for `@call` to name something by.
+* `verb`: words that begin with a verb as it is after a name, such as `takes` or `isn't`.
+* `memory`: no words. It holds a variable, a new one for each place in the source that uses the pattern, as each `[one of]` needs. Change it only if `@only-asking()` is false.
 * `block`, `declarations`, `variable`, `property`, `symbol`: as the kernel uses them.
+
+A `many` hole stops at anything in the group with `-end` after its name, if there is one. `text-part-end` is how `[or]` ends a choice.
 
 `tight` before a group limits it to what groups by level b, `loose` to what groups after, and `closed` to names and brackets.
 
@@ -138,6 +142,14 @@ let d be a new dog named "Rex" with age 3
 `let` names something for the rest of the block it is in. It can be changed as a variable can, with `is` and `+=`. Each time through a loop, and each call, has its own. It is a pattern like any other: a hole of the kind `local` makes the name, and what the body gives is its first value. It works only as a line of a block.
 
 A packet or quote that uses a `let` can outlive the block, and still finds it. The value is part of the world, so undo and saving include it.
+
+## Names and pronouns
+
+`@mention(x)` notes that something has been named, and `@mentioned()` lists what has, the latest first. `[the x]`, `[a x]` and pronouns all do it. So does an action, with what it is done to or else who does it, and a quote read from a property, with the thing it was read from. `[they]` is the first in the list. Typed pronouns are the first that fits and is in the right place, except that `it` is what the player last did something to.
+
+Pronouns are kept in the property `pronouns`, as the name of a set or a list of five. `article` holds what comes before a name in place of `a` or `an`, and declaring `some milk` sets it. Both can be given to a kind.
+
+`[the actor takes]` is read as a name and a verb, and not as asking whether the actor takes something.
 
 ## Lists
 

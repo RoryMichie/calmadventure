@@ -61,7 +61,11 @@ match in pronoun: me = player
 match in pronoun: myself = player
 match in pronoun: self = player
 match in pronoun: it = last noun
-match in pronoun: them = last noun
+// Of those these could mean, the last to be named that is in the right place
+match in pronoun: him = mentioned as "he"
+match in pronoun: her = mentioned as "she"
+match in pronoun: them = @mentioned() where it is not player and (its pronouns is "they" or its pronouns is "plural" or it is last noun)
+def mentioned as (set) = @mentioned() where it is not player and its pronouns is set
 
 // A line that couldn't be read
 

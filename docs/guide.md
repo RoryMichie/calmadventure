@@ -314,6 +314,110 @@ if the lamp is a lit item, say 4
 
 What can follow the kind: an adjective, `that is ...` or `who is ...`, `whose worth > 5`, `in the den`, `other than Bob`, and `(called x)`, which names what was found.
 
+## Text
+
+Square brackets in a quote hold code, and what it gives is said there. Some other things can go in them too.
+
+### Names
+
+`[the x]` and `[a x]` give a thing's name with an article, and `[the x's]` is for what belongs to it. The player is always `you`. A thing declared with no article, as Bob is, never gets one.
+
+```cas
+Some milk is an item in the den
+The sun is an item in the den
+the sun's article is "the"
+The hour is an item in the den
+Bob is a person in the den
+
+say "You see [a milk], [a sun], [an hour] and [a Bob]."
+say "[The Bob] has [the milk]. It isn't [the player's] milk."
+```
+```says
+You see some milk, the sun, an hour and Bob.
+Bob has the milk. It isn't your milk.
+```
+
+### Pronouns
+
+Say whose pronouns are what, and then write *they* in the brackets, whoever it is about.
+
+```cas
+Vox is a person in the den
+Vox's pronouns are she
+description "[They look] tired. [Their] hat is on the floor, and [they don't] seem to mind."
+Zed is a person in the den
+Zed's pronouns are ["xe", "xem", "xyr", "xyrs", "xemself"]
+
+when typing "wave" {
+	say "[The Vox] waves. You wave back at [them]."
+	say "[Zed.they wave] too, at [Vox.them] and then at [themself]."
+}
+```
+```play
+>x vox
+She looks tired. Her hat is on the floor, and she doesn't seem to mind.
+>wave
+Vox waves. You wave back at her.
+Xe waves too, at her and then at herself.
+```
+
+The five forms are `[they]`, `[them]`, `[their]`, `[theirs]` and `[themself]`. *They* is used because no two of its forms are the same, where *her* could be either of two.
+
+`[they]` is whoever was last named in brackets, or the thing itself in a description. `[Zed.they]` is always Zed. That's what went wrong at the end of the example: Vox was the last to be named, so it should have been `[Zed.themself]`.
+
+Pronouns can be `it`, `he`, `she`, `they` or `plural`, which is for a group such as the guards. A person is `they` and anything else is `it` until you say otherwise.
+
+The player can type `her`, `him`, `them` and `it`.
+
+### Verbs
+
+A verb in the brackets goes with the name or pronoun before it. This is how one line can do for the player and for everyone else:
+
+```cas
+The guard is a person in the den
+bowing is an action of person
+when someone has bowed, report "[The actor bows], and [they have] to hold on to [their] hat."
+when typing "bow", player.bow
+when typing "order", the guard bows
+```
+```play
+>bow
+You bow, and you have to hold on to your hat.
+>order
+The guard bows, and they have to hold on to their hat.
+```
+
+After a name, write the verb as it is with *she*, and after a pronoun, as it is with *they*. It has to be in the present. `report` says something only if the player did it or can see who did.
+
+### Text that varies
+
+```cas
+The tap is an item in the den
+description "[first time]You hadn't noticed it before. [only]The tap [one of]drips[or]drips again[or]is still dripping[stopping]."
+```
+```play
+>x tap
+You hadn't noticed it before. The tap drips.
+>x tap
+The tap drips again.
+>x tap
+The tap is still dripping.
+>x tap
+The tap is still dripping.
+```
+
+What goes at the end says how to choose:
+
+* `[stopping]`: each in turn, then the last one from then on
+* `[cycling]`: each in turn, then round again
+* `[at random]`: any, but never the same one twice running
+* `[purely at random]`: any
+* `[in random order]`: all of them before any comes up again
+* `[then at random]`: each in turn, then as `[at random]`
+* `[sticky random]`: any, then that one from then on
+
+Each `[one of]` in your source keeps its own place, and there can be more brackets inside the choices.
+
 ## Actions
 
 An action is something a person or thing does. Unlike a routine, it can be tried, refused, noticed and remembered.

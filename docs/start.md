@@ -19,14 +19,14 @@ The pantry is a room
 description "Shelves, mostly bare. The kitchen is south."
 The pantry is north of the kitchen
 
-The milk is an item in the pantry
+Some milk is an item in the pantry
 description "Half a bottle."
 ```
 ```play
 >north
 Pantry
 Shelves, mostly bare. The kitchen is south.
-You can see a milk here.
+You can see some milk here.
 >take milk
 Taken.
 >x milk
@@ -68,7 +68,7 @@ each turn if the cat is hungry, say "The cat is watching you."
 >north
 Pantry
 Shelves, mostly bare. The kitchen is south.
-You can see a milk here.
+You can see some milk here.
 The cat is watching you.
 >take milk
 Taken.

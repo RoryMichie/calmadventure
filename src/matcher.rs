@@ -628,7 +628,13 @@ impl Matcher {
                 let mut items = Vec::new();
                 let mut at = pos;
                 let mut score = none;
+                // What stops a list of these, where something does
+                let stop: Name = format!("{group}-end").into();
+                let stops = vm.world.groups.contains_key(&stop);
                 loop {
+                    if stops && !self.group(vm, at, &stop, locals).is_empty() {
+                        break;
+                    }
                     let found = self.group(vm, at, group, locals);
                     let Some(best) = found.iter().filter(|r| r.end > at).max_by_key(|r| (r.end, r.score.rank())) else { break };
                     items.push(best.node.clone());
@@ -749,6 +755,23 @@ impl Matcher {
                 };
                 end.map(|end| (end, text(self, end), none)).into_iter().collect()
             }
+            Kind::Verb => {
+                let end = follow.and_then(|l| (pos..line_end(self)).find(|p| self.literal(*p, l)));
+                let words: String = self.input[pos..end.unwrap_or(pos)].iter().filter_map(|c| char_of(*c)).collect();
+                match end {
+                    // Counted as the words of an action are, so that it is
+                    // no worse than asking whether that is being done
+                    Some(end) if crate::english::follows_name(&words) => {
+                        vec![(end, text(self, end), Score { literal: (end - pos) as u32, exact: 1, ..none })]
+                    }
+                    _ => {
+                        self.note(pos, || "a verb, such as takes".into(), None);
+                        Vec::new()
+                    }
+                }
+            }
+            // Given its variable once it is known which reading is right
+            Kind::Memory => vec![(pos, Arg::Run(Rc::new(Node::Literal(Value::Nothing))), none)],
             Kind::RawExcept(stops) => {
                 let mut end = pos;
                 while self.at(end).is_some_and(|c| c >= 0 && !stops.contains(&c)) {
@@ -1119,7 +1142,7 @@ impl Matcher {
             }
             return found;
         }
-        let from = self.past_article(pos, &["the", "a", "an", "some", "my"]).unwrap_or(pos);
+        let from = self.past_article(pos, &["the", "a", "an", "some", "my", "his", "her", "their", "its"]).unwrap_or(pos);
         for (end, words) in self.words(from).iter().cloned() {
             for &id in things.iter() {
                 let object = &vm.world.objects[id as usize];
@@ -1134,12 +1157,21 @@ impl Matcher {
         }
         if vm.world.groups.contains_key("pronoun") {
             for reading in self.group(vm, pos, &"pronoun".into(), locals).iter() {
-                match vm.look(&reading.node) {
-                    Ok(Value::Object(id)) if things.contains(&id) => {
-                        add(&mut found, pos, Reading { node: Rc::new(Node::Object(id)), ..reading.clone() })
+                // One that could be several is the first of them that is here
+                let meant = match vm.look(&reading.node) {
+                    Ok(Value::Object(id)) => things.contains(&id).then_some(id),
+                    Ok(Value::List(items)) => items.iter().find_map(|item| match item {
+                        Value::Object(id) if things.contains(id) => Some(*id),
+                        _ => None,
+                    }),
+                    Ok(_) => None,
+                    Err(signal) => {
+                        self.fault = Some(signal);
+                        None
                     }
-                    Ok(_) => {}
-                    Err(signal) => self.fault = Some(signal),
+                };
+                if let Some(id) = meant {
+                    add(&mut found, pos, Reading { node: Rc::new(Node::Object(id)), ..reading.clone() });
                 }
             }
         }

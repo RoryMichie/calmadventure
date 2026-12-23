@@ -100,6 +100,92 @@ pub fn gerunds_of_participle(word: &str) -> Vec<String> {
     found
 }
 
+/// Verbs whose two present forms don't just differ by an s: with they, and
+/// with she.
+const VERB_PAIRS: &[(&str, &str)] = &[
+    ("are", "is"), ("were", "was"), ("have", "has"), ("do", "does"), ("go", "goes"),
+    ("aren't", "isn't"), ("weren't", "wasn't"), ("haven't", "hasn't"), ("don't", "doesn't"),
+    ("die", "dies"), ("lie", "lies"), ("tie", "ties"), ("untie", "unties"), ("vie", "vies"),
+    ("ache", "aches"), ("focus", "focuses"), ("quiz", "quizzes"),
+];
+
+/// Verbs that are the same for anyone.
+const SAME_FOR_ALL: &[&str] = &[
+    "can", "could", "will", "would", "shall", "should", "may", "might", "must", "had", "did", "can't", "cannot", "couldn't", "won't",
+    "wouldn't", "shouldn't", "mustn't", "hadn't", "didn't",
+];
+
+/// Words that can come between who does something and the verb.
+fn is_adverb(word: &str) -> bool {
+    ["always", "never", "often", "also", "still", "just", "now", "then", "almost", "soon"].contains(&word) || (word.len() > 4 && word.ends_with("ly"))
+}
+
+/// What comes before the verb, the verb, and what comes after it.
+fn split_verb(words: &str) -> (&str, &str, &str) {
+    let mut from = 0;
+    loop {
+        let rest = &words[from..];
+        let end = rest.find(' ').map_or(words.len(), |at| from + at);
+        if end == words.len() || !is_adverb(&words[from..end].to_lowercase()) {
+            return (&words[..from], &words[from..end], &words[end..]);
+        }
+        from = end + 1;
+    }
+}
+
+/// Whether a verb is as it is with she: takes, is.
+fn is_singular(verb: &str) -> bool {
+    VERB_PAIRS.iter().any(|(_, singular)| *singular == verb)
+        || (verb.len() > 2 && verb.ends_with('s') && !["ss", "us", "as", "is"].iter().any(|end| verb.ends_with(end)))
+}
+
+/// Whether these words begin with a verb that could follow a name.
+pub fn follows_name(words: &str) -> bool {
+    let verb = split_verb(words).1.to_lowercase();
+    verb.chars().all(|c| c.is_alphabetic() || c == '\'' || c == '-') && (is_singular(&verb) || SAME_FOR_ALL.contains(&verb.as_str()))
+}
+
+/// Words beginning with a verb in the present, in either form, as they are
+/// with she: put on, puts on.
+pub fn singular_verb(words: &str) -> String {
+    let (before, verb, after) = split_verb(words);
+    let lower = verb.to_lowercase();
+    if is_singular(&lower) || SAME_FOR_ALL.contains(&lower.as_str()) {
+        return words.to_string();
+    }
+    let changed = VERB_PAIRS.iter().find(|(plural, _)| *plural == lower).map(|(_, singular)| singular.to_string());
+    let changed = changed.unwrap_or_else(|| {
+        let mut last = lower.chars().rev();
+        let (end, before_end) = (last.next(), last.next());
+        let vowel = before_end.is_some_and(|c| "aeiou".contains(c));
+        match end {
+            Some('y') if !vowel => format!("{}ies", &lower[..lower.len() - 1]),
+            Some('o') if !vowel => format!("{lower}es"),
+            _ if ["s", "x", "z", "ch", "sh"].iter().any(|e| lower.ends_with(e)) => format!("{lower}es"),
+            _ => format!("{lower}s"),
+        }
+    });
+    format!("{before}{changed}{after}")
+}
+
+/// The same with they, or with you: puts on, put on.
+pub fn plural_verb(words: &str) -> String {
+    let (before, verb, after) = split_verb(words);
+    let lower = verb.to_lowercase();
+    if !is_singular(&lower) {
+        return words.to_string();
+    }
+    let changed = VERB_PAIRS.iter().find(|(_, singular)| *singular == lower).map(|(plural, _)| plural.to_string());
+    let changed = changed.unwrap_or_else(|| {
+        if let Some(stem) = lower.strip_suffix("ies") {
+            return format!("{stem}y");
+        }
+        let hisses = ["sses", "shes", "ches", "xes", "zzes", "oes"].iter().any(|end| lower.ends_with(end));
+        lower[..lower.len() - if hisses { 2 } else { 1 }].to_string()
+    });
+    format!("{before}{changed}{after}")
+}
+
 pub fn list(items: &[String], and: &str) -> String {
     match items {
         [] => "nothing".into(),
@@ -119,7 +205,27 @@ pub fn capital(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{gerund, gerunds_of_participle};
+    use super::{follows_name, gerund, gerunds_of_participle, plural_verb, singular_verb};
+
+    #[test]
+    fn verbs_agree() {
+        for (they, she) in [
+            ("take", "takes"), ("are", "is"), ("have", "has"), ("go", "goes"), ("carry", "carries"), ("play", "plays"), ("pass", "passes"),
+            ("watch", "watches"), ("close", "closes"), ("fix", "fixes"), ("buzz", "buzzes"), ("lie", "lies"), ("don't", "doesn't"), ("see", "sees"),
+            ("pick up", "picks up"), ("slowly turn", "slowly turns"), ("always look", "always looks"), ("fly", "flies"), ("focus", "focuses"),
+        ] {
+            assert_eq!(singular_verb(they), she);
+            assert_eq!(plural_verb(she), they);
+            // Already as wanted
+            assert_eq!(singular_verb(she), she);
+            assert_eq!(plural_verb(they), they);
+            assert!(follows_name(she), "{she}");
+        }
+        assert_eq!((singular_verb("can't"), plural_verb("must")), ("can't".into(), "must".into()));
+        for word in ["weight", "is-a thing?", "glass", "take", "2s"] {
+            assert_eq!(follows_name(word), false, "{word}");
+        }
+    }
 
     #[test]
     fn participles() {

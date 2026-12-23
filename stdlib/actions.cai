@@ -219,6 +219,9 @@ def perform (act) by (who) on (what) and (other) {
     unless @is-a(who, act's performer), @fail("[who] can't do that action")
   }
   if who is player and what is an item, last noun is what
+  if act is an action {
+    if what is an item {@mention(what)} else {@mention(who)}
+  }
   enact act by who on what and other, then put back happening, stage, actor, noun, second noun, replaced
 }
 def enact (act) by (who) on (what) and (other), then put back (old act), (old stage), (old actor), (old noun), (old second), (old replaced) {
@@ -266,11 +269,15 @@ def refuse player (text) {
   stop
 }
 
-// What the player is told of something done: one thing if they did it, and
-// another if they saw it done. This is for the usual way of doing it, so
-// when a rule has done it instead, what that says is left to stand.
+// What the player is told of something they did or saw done. It can be one
+// thing if they did it, and another if they saw it. This is for the usual
+// way of doing it, so when a rule has done it instead, what that says is
+// left to stand.
 
 def done as usual = not replaced
+def report (text) {
+  if done as usual and (actor is player or actor is visible), say text
+}
 def report (mine) or (theirs) {
   if done as usual {
     if actor is player {say mine} else if actor is visible {say theirs}

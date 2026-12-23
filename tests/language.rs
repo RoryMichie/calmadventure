@@ -305,6 +305,99 @@ fn was_not_denies_that_it_was() {
     assert_eq!(guarded(source, &["wait", "flash", "take lamp"]), ["Time passes.\ndark\nnever\nleft", "left", "Taken.\ndark"]);
 }
 
+const CREW: &str = "Vox is a person in the den\nVox's pronouns are she\nVox's description is \"[They look] tired. [Their] hat is red.\"\n\
+    Zed is a person in the den\nZed's pronouns are [\"xe\", \"xem\", \"xyr\", \"xyrs\", \"xemself\"]\n\
+    Kim is a person in the den\nThe guards is a person in the den\nThe guards's pronouns are plural\nSome milk is an item in the den\n";
+
+#[test]
+fn pronouns_and_verbs_go_with_whoever_they_are_about() {
+    let source = format!("{CREW}when typing \"all\" {{\n  for each who in [Vox, Zed, Kim, guards, player, milk] {{\n    say \"[The who opens] [the who's] bag. [They don't] know [them], so [who.their] bag is [theirs]; [who.they slowly pat] [themself].\"\n  }}\n}}");
+    assert_eq!(play(&source, 1, &["all"]), ["Vox opens Vox's bag. She doesn't know her, so her bag is hers; she slowly pats herself.\n\
+        Zed opens Zed's bag. Xe doesn't know xem, so xyr bag is xyrs; xe slowly pats xemself.\n\
+        Kim opens Kim's bag. They don't know them, so their bag is theirs; they slowly pat themself.\n\
+        The guards open the guards' bag. They don't know them, so their bag is theirs; they slowly pat themselves.\n\
+        You open your bag. You don't know you, so your bag is yours; you slowly pat yourself.\n\
+        The milk opens the milk's bag. It doesn't know it, so its bag is its; it slowly pats itself."]);
+}
+
+#[test]
+fn a_pronoun_alone_is_about_whoever_was_named_last() {
+    let source = format!("{CREW}when typing \"meet\", say \"[The Vox] meets [the Kim]. [They] and [Vox.they] nod.\"\nwhen taking the milk, say \"[They are] cold.\"\nwhen someone waits, say \"[They sigh].\"");
+    assert_eq!(play(&source, 1, &["meet", "x vox", "take milk", "wait"]), [
+        "Vox meets Kim. They and she nod.", "She looks tired. Her hat is red.", "It is cold.\nTaken.", "You sigh.\nTime passes.",
+    ]);
+    assert!(error("say \"[They] nod.\"").contains("nobody has been named yet"));
+    assert!(error("The cat is an item\nthe cat's pronouns is \"zz\"\nsay \"[Cat.they]\"").contains("I don't know the pronouns zz"));
+}
+
+#[test]
+fn the_player_can_use_any_pronoun() {
+    assert_eq!(play(CREW, 1, &["x vox", "x her", "x him", "take milk", "drop them", "x guards", "x them", "x her"]), [
+        "She looks tired. Her hat is red.", "She looks tired. Her hat is red.", "You can't see any such thing.", "Taken.", "Dropped.",
+        "You see nothing special about the guards.", "You see nothing special about the guards.", "She looks tired. Her hat is red.",
+    ]);
+}
+
+#[test]
+fn things_can_have_an_article_of_their_own() {
+    let source = "Some milk is an item in the box\nThe box is a container in the den\nThe sun is an item in the box\nthe sun's article is \"the\"\nThe scissors is an item in the box\nthe scissors's pronouns are plural\nThe hour is an item in the box";
+    assert_eq!(play(source, 1, &["x box", "take some milk"]), ["In the box you can see some milk, the sun, some scissors, and an hour.", "Taken."]);
+}
+
+#[test]
+fn a_description_is_of_what_was_just_made_whatever_its_article() {
+    let source = "An umbrella is an item in the den\ndescription \"Wet.\"\nSome milk is an item in the den\ndescription \"White.\"\nA hat is an item\ndescription \"Tall.\"\nthe hat is in the den";
+    assert_eq!(play(source, 1, &["x umbrella", "x milk", "x hat", "look"]), ["Wet.", "White.", "Tall.", "Den\nYou can see an umbrella, some milk, and a hat here."]);
+}
+
+#[test]
+fn others_are_reported_in_the_same_words() {
+    let source = "The guard is a person in the den\nThe box is a container in the den\nThe cup is an item in the den\nthe box is openable\n\
+        when typing \"order\" {\n  guard.open box\n  guard.take cup\n  guard.inventory\n  guard.put cup in box\n  guard.close box\n}";
+    assert_eq!(play(source, 1, &["order", "open box", "put box in box", "close box"]), [
+        "The guard opens the box.\nThe guard takes the cup.\nThe guard is carrying a cup.\nThe guard puts the cup into the box.\nThe guard closes the box.",
+        "You open the box, revealing a cup.", "You aren't carrying any such thing.", "You close the box.",
+    ]);
+}
+
+#[test]
+fn one_of_several_texts() {
+    let said = |order: &str, times: usize| {
+        let source = format!("when typing \"go\", say \"[one of]1[or]2[or]3[{order}]\"\n");
+        play(&source.replace("\"go\"", "\"drip\""), 5, &vec!["drip"; times]).concat()
+    };
+    assert_eq!(said("stopping", 5), "12333");
+    assert_eq!(said("cycling", 7), "1231231");
+    let random = said("at random", 60);
+    assert!(random.as_bytes().windows(2).all(|two| two[0] != two[1]) && ["1", "2", "3"].iter().all(|n| random.contains(n)), "{random}");
+    let dealt = said("in random order", 30);
+    assert!(dealt.as_bytes().chunks(3).all(|deal| [b'1', b'2', b'3'].iter().all(|n| deal.contains(n))), "{dealt}");
+    let then = said("then at random", 40);
+    assert!(then.starts_with("123") && then.as_bytes().windows(2).all(|two| two[0] != two[1]) && !then.starts_with("123123123123"), "{then}");
+    let sticky = said("sticky random", 9);
+    assert!(sticky.len() == 9 && sticky.chars().all(|c| sticky.starts_with(c)), "{sticky}");
+    let any = said("purely at random", 60);
+    assert!(any.len() == 60 && any.as_bytes().windows(2).any(|two| two[0] == two[1]), "{any}");
+}
+
+#[test]
+fn each_one_of_remembers_for_itself() {
+    let source = "The cup is an item in the den\nThe cup's description is \"[first time]New. [only][one of][The cup shines][or]Dull, [one of]yes[or]no[cycling][cycling].\"\n\
+        when typing \"both\", say \"[one of]a[or]b[stopping][one of]a[or]b[stopping]\"";
+    assert_eq!(play(source, 1, &["x cup", "x cup", "undo", "x cup", "x cup", "x cup", "both", "both"]), [
+        "New. The cup shines.", "Dull, yes.", "Undone.", "Dull, yes.", "The cup shines.", "Dull, no.", "Aa", "Bb",
+    ]);
+}
+
+#[test]
+fn asking_about_text_doesnt_use_it_up() {
+    // Asked once as play begins, and again at every change
+    let source = "The cup is an item in the den\nthe cup's weight is 1\nthe cup's mood is \"[one of]1[or]2[or]3[at random][one of]a[or]b[stopping]\"\n\
+        when the cup's mood becomes \"zz\", say \"Never.\"\nwhen typing \"mood\" {\n  say cup's mood\n  the cup's weight += 1\n}";
+    let said = play(source, 1, &["mood", "mood"]);
+    assert!(said[0].ends_with('a') && said[1].ends_with('b'), "{said:?}");
+}
+
 #[test]
 fn text_on_its_own_is_a_mistake() {
     let message = error("when typing \"wave\" {\n  \"You wave.\"\n}");

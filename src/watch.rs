@@ -190,7 +190,20 @@ impl Vm {
     pub fn remember(&mut self, node: &Rc<Node>) -> Result<Rc<Node>, String> {
         let node = rebuilt(node, &mut |inner| self.remember(inner))?;
         let Node::Call { def, args } = &*node else { return Ok(node) };
-        let def = self.world.defs[*def].clone();
+        let index = *def;
+        let def = self.world.defs[index].clone();
+        let own = def.elems.iter().find_map(|e| match e {
+            Elem::Hole { name, kind: Kind::Memory } => Some(name),
+            _ => None,
+        });
+        if let Some(own) = own {
+            let mut args = args.clone();
+            for (_, arg) in args.iter_mut().filter(|(name, _)| name == own) {
+                self.world.variables.push(Value::Nothing);
+                *arg = Arg::Run(Rc::new(Node::Literal(Value::Variable(self.world.variables.len() as u32 - 1))));
+            }
+            return Ok(Rc::new(Node::Call { def: index, args }));
+        }
         let kept = def.elems.iter().find_map(|e| match e {
             Elem::Hole { name, kind: Kind::Group { kept: true, .. } } => Some(name),
             _ => None,

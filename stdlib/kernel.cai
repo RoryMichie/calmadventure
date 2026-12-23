@@ -62,6 +62,70 @@ match say (text) = @print(text)
 match say (text) without a new line = @print-on(text)
 def text of (quote) = @text(quote)
 
+// Text that isn't the same each time: "[one of]Drip.[or]Drop.[at random]",
+// and "[first time]You must be new here. [only]". Each of these in the
+// source remembers for itself what it has said. A story can add an order:
+// a match in order, and a version of "next choice".
+
+match in order: [stopping] = "stopping" // each in turn, and then the last
+match in order: [cycling] = "cycling" // each in turn, and round again
+match in order: [at random] = "at random" // never the same twice running
+match in order: [purely at random] = "purely at random"
+match in order: [in random order] = "in random order" // all before any again
+match in order: [then at random] = "then at random" // each in turn, and then any
+match in order: [sticky random] = "sticky random" // any, and then always that
+
+// What ends a run of text, where it would otherwise be read as code
+match in text-part-end: [or] = nothing
+match in text-part-end: [only] = nothing
+match in text-part-end: (order: order) = nothing
+match in choices: (parts: many text-part) = @list(@quote(parts))
+match in choices: (parts: many text-part)[or](rest: choices) = @join(@list(@quote(parts)), rest)
+match in text-part: [one of](memory: memory)(choices: choices)(order: order) = {chosen from choices, order, memory}
+match in text-part: [first time](memory: memory)(parts: many text-part)[only] = {if nothing said by memory, @quote(parts)}
+
+// What is remembered is a list. The first in it is which was said last, and
+// the rest is for the order to use.
+def chosen from (choices), (order), (memory) {
+  let state be @get(@reference(memory))
+  unless @only-asking() {
+    state is next choice order after state of count of choices
+    @set(@reference(memory), state)
+  }
+  if state is empty {first of choices} else {item (first of state) of choices}
+}
+def nothing said by (memory) {
+  let before be @get(@reference(memory))
+  unless @only-asking(), @set(@reference(memory), true)
+  before is nothing
+}
+def last choice in (state) = if state is empty {0} else {first of state}
+def next choice (order) after (state) of (n) = [a random number from 1 to n]
+def next choice (order) after (state) of (n) when order is "stopping" = [smaller of (last choice in state + 1) and n]
+def next choice (order) after (state) of (n) when order is "cycling" = [last choice in state mod n + 1]
+def next choice (order) after (state) of (n) when order is "at random" = [another choice than (last choice in state) of n]
+def next choice (order) after (state) of (n) when order is "in random order" {
+  if count of state < 2 {shuffled [1 to n]} else {@from(state, 2)}
+}
+def next choice (order) after (state) of (n) when order is "then at random" {
+  if count of state < 2 and last choice in state < n {
+    [last choice in state + 1]
+  } else {
+    [another choice than (last choice in state) of n, true]
+  }
+}
+def next choice (order) after (state) of (n) when order is "sticky random" {
+  if state is empty {[a random number from 1 to n]} else {state}
+}
+def another choice than (last) of (n) {
+  if last is 0 or n < 2 {
+    a random number from 1 to n
+  } else {
+    let roll be a random number from 1 to (n - 1)
+    if roll < last {roll} else {roll + 1}
+  }
+}
+
 // Values
 
 match (digits: digits) = @number(digits)

@@ -70,9 +70,14 @@ def no telling which = @fail("this could be about any of several things, and mak
 
 // Asking about one asks whether there is such a thing: if someone visible
 // is asleep. Telling works for a kind alone, and is about the kind itself:
-// "A dog is an item" and "a dog is fierce".
+// "A dog is an item" and "a dog is fierce". A description on the next line
+// is then of that.
 
-match at e: (what: unrun indefinite) (fact: unrun its phrase knowing what) = @fact(there is one of (all instances of entity) where {what and fact}, @about(@tell(what), fact))
+match at e: (what: unrun indefinite) (fact: unrun its phrase knowing what) = @fact(there is one of (all instances of entity) where {what and fact}, {
+  let meant be @tell(what)
+  @about(meant, fact)
+  @set-it(meant)
+})
 match at e: (x) exists = @is-a(x, entity)
 match at e: (x) is (what: unrun indefinite) = @fact(@about(x, what))
 match at e: (x) has (what: unrun indefinite) = there is one of @contents(x) where @packet(what)

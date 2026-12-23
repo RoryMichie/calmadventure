@@ -249,6 +249,12 @@ pub enum Kind {
     Property,
     /// A value standing in the stream as one symbol.
     Symbol,
+    /// Words up to what the pattern has next, beginning with a verb as it
+    /// is after a name: `takes`.
+    Verb,
+    /// No words at all, but a variable of its own for each place in the
+    /// source that uses the pattern.
+    Memory,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -352,6 +358,8 @@ pub struct World {
     pub properties: Rc<Vec<String>>,
     /// What `it` is: a thing, or an item of the list being gone through.
     pub it: Option<Value>,
+    /// The things named in what has been said or done, the latest last.
+    pub mentioned: Rc<Vec<u32>>,
     pub random: u64,
     pub seen: Rc<BTreeSet<u64>>,
     /// Which story this is a world of: a hash of all its source.

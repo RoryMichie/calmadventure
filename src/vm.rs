@@ -71,7 +71,7 @@ pub const HOST_CALLS: &[&str] = &[
     // Lists
     "map", "filter", "join", "count", "item", "contains", "from", "range", "without", "shuffle", "sort", "reverse",
     // English
-    "indefinite", "english-list", "capital",
+    "indefinite", "english-list", "capital", "possessive", "singular-verb", "plural-verb", "mention", "mentioned", "only-asking",
     // The world
     "variable", "property", "object", "create", "become", "is-a", "instances", "kind-of", "reference", "get", "set", "has",
     "move", "location", "contents", "it", "set-it", "name", "proper", "rename", "alias", "random",
@@ -125,6 +125,7 @@ const KNOWN_GROUPS: &[&str] = &["phrase", "root", "declaration", "blank", "skim"
 const MAX_DEPTH: usize = 4000;
 const SWEEP_LEAST: usize = 256;
 const MAX_RANGE: i64 = 1_000_000;
+const MOST_MENTIONED: usize = 64;
 
 pub struct Vm {
     pub world: World,
@@ -1111,6 +1112,8 @@ impl Vm {
                 let outer = self.world.it.clone();
                 if let Some(it) = it {
                     self.world.it = Some(Value::Object(*it));
+                    // A description's `they` is the thing it is of
+                    self.mention(*it);
                 }
                 for part in parts.iter() {
                     if let Value::Text(text) = part {
@@ -1136,6 +1139,20 @@ impl Vm {
             }
         }
         Ok(())
+    }
+
+    /// Note that a thing has been named, unless nothing is really being
+    /// said.
+    fn mention(&mut self, id: u32) {
+        if self.matching > 0 || self.world.mentioned.last() == Some(&id) {
+            return;
+        }
+        let mentioned = Rc::make_mut(&mut self.world.mentioned);
+        mentioned.retain(|other| *other != id);
+        if mentioned.len() >= MOST_MENTIONED {
+            mentioned.remove(0);
+        }
+        mentioned.push(id);
     }
 
     fn equal(&mut self, a: &Value, b: &Value) -> Result<bool, Signal> {
@@ -1363,6 +1380,25 @@ impl Vm {
                 Ok(Value::Text(english::list(&texts, &and).into()))
             }
             "capital" => Ok(Value::Text(english::capital(&args.text(self)?).into())),
+            // The guard's, but the guards'
+            "possessive" => {
+                let name = args.text(self)?;
+                let several = args.next()?;
+                let ending = if self.truth(&several) && name.ends_with('s') { "'" } else { "'s" };
+                Ok(Value::Text((name + ending).into()))
+            }
+            "singular-verb" =>Ok(Value::Text(english::singular_verb(&args.text(self)?).into())),
+            "plural-verb" => Ok(Value::Text(english::plural_verb(&args.text(self)?).into())),
+            "mention" => {
+                if let Value::Object(id) = args.next()? {
+                    self.mention(id);
+                }
+                Ok(Value::Nothing)
+            }
+            // The latest first
+            "mentioned" => list(self.world.mentioned.iter().rev().map(|id| Value::Object(*id)).collect()),
+            // Whether this is only being asked, so that nothing may change
+            "only-asking" => truth(self.matching > 0),
 
             "variable" => {
                 let name = plain_name(&args.text(self)?);
@@ -1405,6 +1441,10 @@ impl Vm {
                         let has_article = name.split(' ').count() < words.len();
                         let shown = words[has_article as usize..].join(" ");
                         let id = self.create(&shown, !has_article);
+                        // Some milk is not a milk
+                        if let (true, "some", Some(Entity::Property(article))) = (has_article, words[0].to_lowercase().as_str(), self.world.names.get("article").copied()) {
+                            self.world.object_mut(id).props.insert(article, Value::Text("some".into()));
+                        }
                         Rc::make_mut(&mut self.world.names).insert(name, Entity::Object(id));
                         Ok(Value::Object(id))
                     }
