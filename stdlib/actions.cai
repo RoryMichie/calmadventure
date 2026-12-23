@@ -2,8 +2,10 @@
 //
 // The when rules of an action are tried closest first: those about the noun
 // itself, then its kind, then that kind's parent, up to those about nothing
-// in particular. The newest goes first among equals. The first that applies takes the place of the rest, unless
-// it says pass. Before and after rules all run. Stop, anywhere, ends the
+// in particular. Among those about the same noun, the second noun decides in
+// the same way; then one with a condition goes before one without; then the
+// newest goes first. The first that applies takes the place of the rest,
+// unless it says pass. Before and after rules all run. Stop, anywhere, ends the
 // action there. An event has no such contest: all its when rules run, in
 // the order they were written.
 
@@ -27,39 +29,64 @@ second noun is a variable
 remaining rules is a variable
 finished is a variable
 
-// A rule is a list: what it is about, or nothing, and its packet
+// What a rule is about: when taking (the lamp), putting (an item in the box),
+// going (north provided the lamp is lit). It is a list of the noun, the
+// second noun and the condition, any of which may be nothing.
 
-def when (happening) (body: tail) {
+def in concern: (one) = @list(one, nothing, nothing)
+def in concern: (one) (between: preposition) (two) = @list(one, two, nothing)
+def in concern: provided (test: unrun condition) = @list(nothing, nothing, @packet(test))
+def in concern: (one) provided (test: unrun condition) = @list(one, nothing, @packet(test))
+def in concern: (one) (between: preposition) (two) provided (test: unrun condition) = @list(one, two, @packet(test))
+def at b1: anything = @list(nothing, nothing, nothing)
+
+// A rule is that list with the rule's packet after it
+
+def rule about (concern) doing (body) = @join(concern, @list(@packet(body)))
+def answer (happening) with (rule) {
   if happening is an action {
-    put @list(nothing, @packet(body)) at the front of happening's when-rules
+    put rule at the front of happening's when-rules
   } else {
-    put @list(nothing, @packet(body)) at the end of happening's when-rules
+    put rule at the end of happening's when-rules
   }
 }
-def when (happening) (about) (body: tail) = put @list(about, @packet(body)) at the front of happening's when-rules
-def before (happening) (body: tail) = put @list(nothing, @packet(body)) at the front of happening's before-rules
-def before (happening) (about) (body: tail) = put @list(about, @packet(body)) at the front of happening's before-rules
-def after (happening) (body: tail) = put @list(nothing, @packet(body)) at the end of happening's after-rules
-def after (happening) (about) (body: tail) = put @list(about, @packet(body)) at the end of happening's after-rules
+def when (happening) (body: tail) = answer happening with rule about anything doing @packet(body)
+def when (happening) (concern: concern) (body: tail) = answer happening with rule about concern doing @packet(body)
+def before (happening) (body: tail) = put (rule about anything doing @packet(body)) at the front of happening's before-rules
+def before (happening) (concern: concern) (body: tail) = put (rule about concern doing @packet(body)) at the front of happening's before-rules
+def after (happening) (body: tail) = put (rule about anything doing @packet(body)) at the end of happening's after-rules
+def after (happening) (concern: concern) (body: tail) = put (rule about concern doing @packet(body)) at the end of happening's after-rules
 
-def in condition at e: (rule: phrase) applies = whether @item(rule, 1) is nothing or @is-a(noun, @item(rule, 1))
-def at b1: applicable (rules) = rules where it applies
-// Those that apply, by going up from a thing through its kinds
-def at b1: (rules) closest to (x) {
+def in condition at e: (x: phrase) suits (wanted: phrase) = whether wanted is nothing or @is-a(x, wanted)
+def in condition at e: (rule: phrase) is conditional = whether @item(rule, 3) is a packet
+def in condition at e: (rule: phrase) holds = whether not rule is conditional or @run(@item(rule, 3))
+def in condition at e: (rule: phrase) applies = whether noun suits @item(rule, 1) and second noun suits @item(rule, 2) and rule holds
+
+// The rules that suit a thing, by going up from it through its kinds. The
+// order they were in is kept within each, so sorting by the least important
+// part first leaves the most important in charge.
+def at b1: (rules) with item (n) closest to (x) {
   if x is a thing {
-    (rules where @item(it, 1) is x) joined to rules closest to @kind-of(x)
+    (rules where @item(it, n) is x) joined to rules with item n closest to @kind-of(x)
   } else {
-    rules where @item(it, 1) is nothing
+    rules where @item(it, n) is nothing
   }
 }
-def follow rule (rule) = @run(@item(rule, 2))
+def at b1: conditional first of (rules) = (rules where it is conditional) joined to (rules where not it is conditional)
+def at b1: closest first of (rules) = ((conditional first of rules) with item 2 closest to second noun) with item 1 closest to noun
+
+def follow rule (rule) = @run(@item(rule, 4))
 def follow all (rules) {
-  for each rule in applicable rules, follow rule rule
+  for each rule in rules {
+    if rule applies, follow rule rule
+  }
 }
+// A condition is asked when its rule's turn comes, as one that passed may
+// have changed the answer
 def follow first of (rules) {
   if rules {
     remaining rules is @from(rules, 2)
-    follow rule @item(rules, 1)
+    if @item(rules, 1) holds, follow rule @item(rules, 1) else pass
   }
 }
 def pass = follow first of remaining rules
@@ -78,7 +105,7 @@ def enact (act) by (who) on (what) and (other), then put back (old actor), (old 
   @attempt({
     follow all act's before-rules
     if act is an action {
-      follow first of act's when-rules closest to noun
+      follow first of closest first of act's when-rules
     } else {
       follow all act's when-rules
     }
@@ -94,6 +121,8 @@ def in preposition: to = nothing
 def in preposition: with = nothing
 def in preposition: in = nothing
 def in preposition: on = nothing
+def in preposition: into = nothing
+def in preposition: onto = nothing
 def in preposition: from = nothing
 def in preposition: about = nothing
 def at b: (who).(verb: word) = perform @action-called(verb) by who on nothing and nothing

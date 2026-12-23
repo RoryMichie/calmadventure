@@ -269,7 +269,11 @@ impl Vm {
             } else if input[p] == '{' as Sym && hole_at(&input, p + 1, '(', ')').is_none() && p > at {
                 break (p, p, true);
             } else {
-                if provided.is_none() && input[p..].starts_with(&chars(" provided ")) {
+                // Before a hole with a kind it is only a word of the
+                // pattern, since no condition starts like that
+                let word = chars(" provided ");
+                let own_word = hole_at(&input, p + word.len(), '(', ')').is_some_and(|(_, kind, _)| !kind.is_empty());
+                if provided.is_none() && input[p..].starts_with(&word) && !own_word {
                     provided = Some(p);
                 }
                 p += 1;

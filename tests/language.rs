@@ -218,6 +218,24 @@ fn the_closest_kind_wins_whatever_the_order() {
 }
 
 #[test]
+fn a_rule_can_have_a_second_noun_and_a_condition() {
+    let source = "The coal is an item in the den\nThe cup is an item in the den\nThe box is a container in the den\nThe sack is a container in the den\nThe safe is a container in the den\nhot is an adjective\nwhen putting an item in the box, say \"box\"\nwhen putting the coal in a container, say \"coal in container\"\nwhen putting the coal in the box, say \"coal in box\"\nwhen putting an item in a container provided the coal is hot, say \"too hot\"\nwhen dropping provided the coal is hot {\n  say \"hot drop\"\n  pass\n}\nwhen typing \"heat\", the coal is hot";
+    let answers = play(source, 1, &[
+        "take coal", "take cup", "put coal in box", "put coal in sack", "put cup in box", "put cup in sack", "take cup", "heat",
+        "put cup in sack", "put cup in box", "drop cup",
+    ]);
+    assert_eq!(answers[2..], [
+        "coal in box", "coal in container", "box", "You put the cup into the sack.", "Taken.", "", "too hot", "box", "hot drop\nDropped.",
+    ]);
+}
+
+#[test]
+fn a_condition_is_asked_when_its_turn_comes() {
+    let source = "The coal is an item in the den\nhot is an adjective\nwhen taking an item provided coal is not hot, say \"cool\"\nwhen taking the coal {\n  say \"It flares up.\"\n  coal is hot\n  pass\n}\nbefore waiting provided coal is hot, say \"It glows.\"\nwhen every turn provided coal is hot, say \"Tick.\"";
+    assert_eq!(play(source, 1, &["wait", "take coal", "wait"]), ["Time passes.", "It flares up.\nTaken.\nTick.", "It glows.\nTime passes.\nTick."]);
+}
+
+#[test]
 fn before_and_after_surround_and_stop_stops() {
     let source = "The coal is an item in the den\nThe cup is an item in the den\nbefore taking, say \"You reach out.\"\nafter taking, say \"Good.\"\nbefore taking the coal {\n  say \"No.\"\n  stop\n}";
     assert_eq!(play(source, 1, &["take cup", "take coal"]), ["You reach out.\nTaken.\nGood.", "No."]);

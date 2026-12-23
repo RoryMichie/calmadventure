@@ -92,7 +92,7 @@ The world is one value: things, variables, patterns, metacharacters, and the sta
 
 ## Rules
 
-`when` rules for an action are tried closest first: those about the noun itself, then those about its kind, then that kind's parent, and last those about nothing in particular. Among rules about the same thing, the newest goes first. The first that applies takes the place of the rest unless it says `pass`. All `before` and `after` rules run. `stop` ends the action. All the `when` rules of an event run, in the order written.
+`when` rules for an action are tried closest first: those about the noun itself, then those about its kind, then that kind's parent, and last those about nothing in particular. A rule can also name a second noun and a condition, as in `when putting an item in the box provided the box is open`. Among rules about the same noun, the closest second noun goes first, then one with a condition, then the newest. The condition is asked when the rule's turn comes. The preposition is not checked: a rule about putting in the box also answers putting on it. The first that applies takes the place of the rest unless it says `pass`. All `before` and `after` rules run. `stop` ends the action. All the `when` rules of an event run, in the order written.
 
 `player.prepare` finds the action by working out the -ing form of `prepare`.
 
