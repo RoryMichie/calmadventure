@@ -92,7 +92,7 @@ The world is one value: things, variables, patterns, metacharacters, and the sta
 
 ## Rules
 
-`when` rules for an action are tried most specific first, and the newest first among equals. The first that applies takes the place of the rest unless it says `pass`. All `before` and `after` rules run. `stop` ends the action. All the `when` rules of an event run, in the order written.
+`when` rules for an action are tried closest first: those about the noun itself, then those about its kind, then that kind's parent, and last those about nothing in particular. Among rules about the same thing, the newest goes first. The first that applies takes the place of the rest unless it says `pass`. All `before` and `after` rules run. `stop` ends the action. All the `when` rules of an event run, in the order written.
 
 `player.prepare` finds the action by working out the -ing form of `prepare`.
 

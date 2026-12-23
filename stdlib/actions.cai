@@ -1,7 +1,8 @@
 // Events, actions, and the rules that answer them.
 //
-// The rules of an action are tried most specific first, and newest first
-// among equals. The first that applies takes the place of the rest, unless
+// The when rules of an action are tried closest first: those about the noun
+// itself, then its kind, then that kind's parent, up to those about nothing
+// in particular. The newest goes first among equals. The first that applies takes the place of the rest, unless
 // it says pass. Before and after rules all run. Stop, anywhere, ends the
 // action there. An event has no such contest: all its when rules run, in
 // the order they were written.
@@ -11,7 +12,6 @@ action is a kind of event
 
 performer is a property
 when-rules is a property
-special when-rules is a property
 before-rules is a property
 after-rules is a property
 
@@ -36,7 +36,7 @@ def when (happening) (body: tail) {
     put @list(nothing, @packet(body)) at the end of happening's when-rules
   }
 }
-def when (happening) (about) (body: tail) = put @list(about, @packet(body)) at the front of happening's special when-rules
+def when (happening) (about) (body: tail) = put @list(about, @packet(body)) at the front of happening's when-rules
 def before (happening) (body: tail) = put @list(nothing, @packet(body)) at the front of happening's before-rules
 def before (happening) (about) (body: tail) = put @list(about, @packet(body)) at the front of happening's before-rules
 def after (happening) (body: tail) = put @list(nothing, @packet(body)) at the end of happening's after-rules
@@ -44,6 +44,14 @@ def after (happening) (about) (body: tail) = put @list(about, @packet(body)) at 
 
 def in condition at e: (rule: phrase) applies = whether @item(rule, 1) is nothing or @is-a(noun, @item(rule, 1))
 def at b1: applicable (rules) = rules where it applies
+// Those that apply, by going up from a thing through its kinds
+def at b1: (rules) closest to (x) {
+  if x is a thing {
+    (rules where @item(it, 1) is x) joined to rules closest to @kind-of(x)
+  } else {
+    rules where @item(it, 1) is nothing
+  }
+}
 def follow rule (rule) = @run(@item(rule, 2))
 def follow all (rules) {
   for each rule in applicable rules, follow rule rule
@@ -70,7 +78,7 @@ def enact (act) by (who) on (what) and (other), then put back (old actor), (old 
   @attempt({
     follow all act's before-rules
     if act is an action {
-      follow first of (applicable act's special when-rules) joined to applicable act's when-rules
+      follow first of act's when-rules closest to noun
     } else {
       follow all act's when-rules
     }

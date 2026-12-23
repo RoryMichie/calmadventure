@@ -211,6 +211,13 @@ fn the_most_specific_when_wins_and_pass_goes_on() {
 }
 
 #[test]
+fn the_closest_kind_wins_whatever_the_order() {
+    let source = "treasure is a kind of item\ncrown is a kind of treasure\nThe gold crown is a crown in the den\nThe ring is a treasure in the den\nThe stick is an item in the den\nwhen taking the gold crown {\n  say \"gold crown\"\n  pass\n}\nwhen taking a crown {\n  say \"old crown\"\n  pass\n}\nwhen taking a crown {\n  say \"new crown\"\n  pass\n}\nwhen taking a treasure {\n  say \"treasure\"\n  pass\n}\nwhen taking an item {\n  say \"item\"\n  pass\n}\nwhen taking {\n  say \"anything\"\n  pass\n}";
+    let answers = play(source, 1, &["take gold crown", "take ring", "take stick"]);
+    assert_eq!(answers, ["gold crown\nnew crown\nold crown\ntreasure\nitem\nanything\nTaken.", "treasure\nitem\nanything\nTaken.", "item\nanything\nTaken."]);
+}
+
+#[test]
 fn before_and_after_surround_and_stop_stops() {
     let source = "The coal is an item in the den\nThe cup is an item in the den\nbefore taking, say \"You reach out.\"\nafter taking, say \"Good.\"\nbefore taking the coal {\n  say \"No.\"\n  stop\n}";
     assert_eq!(play(source, 1, &["take cup", "take coal"]), ["You reach out.\nTaken.\nGood.", "No."]);
