@@ -20,6 +20,7 @@ const LIBRARY: &[(&str, &str)] = &[
     ("stdlib.cai", include_str!("../stdlib/stdlib.cai")),
     ("kernel.cai", include_str!("../stdlib/kernel.cai")),
     ("world.cai", include_str!("../stdlib/world.cai")),
+    ("descriptions.cai", include_str!("../stdlib/descriptions.cai")),
     ("actions.cai", include_str!("../stdlib/actions.cai")),
     ("parser.cai", include_str!("../stdlib/parser.cai")),
     ("numbers.cai", include_str!("../stdlib/numbers.cai")),
@@ -269,11 +270,7 @@ impl Vm {
             } else if input[p] == '{' as Sym && hole_at(&input, p + 1, '(', ')').is_none() && p > at {
                 break (p, p, true);
             } else {
-                // Before a hole with a kind it is only a word of the
-                // pattern, since no condition starts like that
-                let word = chars(" provided ");
-                let own_word = hole_at(&input, p + word.len(), '(', ')').is_some_and(|(_, kind, _)| !kind.is_empty());
-                if provided.is_none() && input[p..].starts_with(&word) && !own_word {
+                if provided.is_none() && input[p..].starts_with(&chars(" provided ")) {
                     provided = Some(p);
                 }
                 p += 1;
@@ -324,6 +321,8 @@ impl Vm {
     /// Add a pattern. One with the same head in the same group is a clash,
     /// or gives way in place, so that everything already using it follows.
     pub fn add_def(&mut self, def: Def, replace: bool) -> Result<usize, String> {
+        // Conditions unfolded so far may have used what this replaces
+        self.unfolded.clear();
         let group = Rc::make_mut(&mut self.world.groups).entry(def.group.clone()).or_default();
         let old = group.iter().copied().find(|i| self.world.defs[*i].head == def.head);
         match old {

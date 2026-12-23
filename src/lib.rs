@@ -3,11 +3,13 @@
 
 mod article;
 pub mod english;
+pub mod logic;
 pub mod matcher;
 pub mod pattern;
 pub mod play;
 pub mod source;
 pub mod vm;
+pub mod watch;
 pub mod world;
 
 /// Run something with room for deep recursion, which matching and running

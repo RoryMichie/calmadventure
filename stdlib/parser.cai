@@ -45,8 +45,8 @@ def in root: #meta-command-start (answer: choice) #meta-command-end = @retry(pen
 // Scopes: where the things a command names are looked for
 
 def scope held = @contents(player)
-def scope visible = everything in player's location joined to everything in player
-def scope reachable = everything in player's location joined to everything in player
+def scope visible = everything visible
+def scope reachable = everything visible
 def scope ground = everything in player's location
 def scope directions = all instances of direction
 def in condition at e: (x: phrase) is held by (who: phrase) = @contains(everything in who, x)

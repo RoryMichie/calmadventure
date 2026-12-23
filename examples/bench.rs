@@ -51,17 +51,34 @@ fn measure(rooms: usize) {
     println!("  snapshot {:8.3} ms", ms(began.elapsed()) / copies.len() as f64);
     drop(copies);
 
-    for line in ["wait", "look", "inventory", "take lamp0", "drop lamp0", "x red box0", "north", "south", "blah", "take moon"] {
-        let mut times: Vec<Duration> = (0..15)
-            .map(|_| {
+    // Each with what puts it back, so that it is a real one every time
+    let pairs = [("take lamp0", "drop lamp0"), ("north", "south"), ("wait", "look"), ("inventory", "x red box0"), ("blah", "take moon")];
+    for pair in pairs {
+        let mut times: [Vec<Duration>; 2] = Default::default();
+        for _ in 0..15 {
+            for (line, times) in [pair.0, pair.1].iter().zip(&mut times) {
                 let began = Instant::now();
                 vm.turn(line).unwrap();
-                began.elapsed()
-            })
-            .collect();
-        times.sort();
-        println!("  {line:12} {:8.3} ms", ms(times[times.len() / 2]));
+                times.push(began.elapsed());
+            }
+        }
+        for (line, mut times) in [pair.0, pair.1].iter().zip(times) {
+            times.sort();
+            println!("  {line:12} {:8.3} ms", ms(times[times.len() / 2]));
+        }
     }
+
+    // The same story, asking something of each thing in it
+    let watching = "glowing is an adjective\nwhen something becomes glowing, say \"It glows.\"\nwhen typing \"rub [x: visible]\" {\n  x is glowing\n  x is not glowing\n}";
+    let mut vm = Vm::default();
+    vm.compile_text(&format!("{source}{watching}"), "bench.cas").unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let began = Instant::now();
+    vm.start(1).unwrap();
+    vm.turn("rub lamp0").unwrap();
+    let first = began.elapsed();
+    let began = Instant::now();
+    vm.turn("rub lamp0").unwrap();
+    println!("  watching each thing: {:.1} ms to begin, then {:.3} ms a change", ms(first), ms(began.elapsed()));
 }
 
 fn main() {

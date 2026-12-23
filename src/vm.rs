@@ -4,9 +4,12 @@
 //! calls below.
 
 use crate::english;
+use crate::logic::{self, Term};
 use crate::matcher::*;
 use crate::pattern::*;
+use crate::watch::{Read, Watching};
 use crate::world::*;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -52,6 +55,8 @@ pub const HOST_CALLS: &[&str] = &[
     "move", "location", "contents", "it", "set-it", "name", "proper", "rename", "alias", "action-called", "random",
     // Patterns and streams
     "command", "use", "compile", "execute", "retry",
+    // Conditions, looked into as well as run
+    "verb", "about", "call", "find", "values", "implies", "closest", "without", "watch", "watch-each", "begin-watching",
     // The host
     "print", "print-on", "begin-turn", "undo", "restart", "quit", "save", "restore",
 ];
@@ -60,7 +65,7 @@ pub const HOST_CALLS: &[&str] = &[
 /// matching.
 const WRITES: &[&str] = &[
     "variable", "property", "object", "create", "become", "set", "move", "set-it", "rename", "alias", "random", "command",
-    "use", "undo", "restart", "quit", "save", "restore",
+    "use", "verb", "watch", "watch-each", "begin-watching", "undo", "restart", "quit", "save", "restore",
 ];
 
 /// The host calls that depend on nothing but what they are given.
@@ -87,6 +92,14 @@ pub struct Vm {
     stream: Rc<Vec<Sym>>,
     misunderstanding: bool,
     depth: usize,
+    /// What `@call` last named, until it is taken up by what knows it.
+    named: BTreeMap<Name, Value>,
+    /// What has been looked at, while a watched condition is asked.
+    pub(crate) reads: Option<BTreeSet<Read>>,
+    pub(crate) watching: Option<Watching>,
+    /// Conditions as `logic` sees them, by where the packet is. Keeping
+    /// the packet keeps its place from being used again.
+    pub(crate) unfolded: HashMap<usize, (Rc<Code>, Rc<Term>)>,
 }
 
 impl Default for Vm {
@@ -107,7 +120,17 @@ impl Vm {
             stream: Rc::new(Vec::new()),
             misunderstanding: false,
             depth: 0,
+            named: BTreeMap::new(),
+            reads: None,
+            watching: None,
+            unfolded: HashMap::new(),
         }
+    }
+
+    /// Go to another state of the same story, giving the one left.
+    pub fn replace_world(&mut self, world: World) -> World {
+        self.watching = None;
+        std::mem::replace(&mut self.world, world)
     }
 
     pub fn take_output(&mut self) -> String {
@@ -257,6 +280,32 @@ impl Vm {
         result
     }
 
+    /// What the condition just asked called things, for when its body can't
+    /// run until others have been asked.
+    pub(crate) fn take_named(&mut self) -> BTreeMap<Name, Value> {
+        std::mem::take(&mut self.named)
+    }
+
+    pub(crate) fn put_named(&mut self, named: BTreeMap<Name, Value>) {
+        self.named = named;
+    }
+
+    /// The same for a packet.
+    pub fn look_at(&mut self, value: Value) -> Outcome {
+        self.matching += 1;
+        let result = self.run(value);
+        self.matching -= 1;
+        result
+    }
+
+    /// Run a packet with something else as `it`.
+    fn run_about(&mut self, it: Value, packet: Value) -> Outcome {
+        let outer = self.world.it.replace(it);
+        let result = self.run(packet);
+        self.world.it = outer;
+        result
+    }
+
     pub fn scope_things(&mut self, scope: &str) -> Result<Vec<u32>, Signal> {
         let def = self.world.scopes[scope];
         self.matching += 1;
@@ -278,10 +327,18 @@ impl Vm {
         match node {
             Node::Literal(value) => Ok(value.clone()),
             Node::Object(id) => Ok(Value::Object(*id)),
-            Node::Variable(id) => {
-                let value = self.world.variables[*id as usize].clone();
-                self.run(value)
+            Node::Variable(id) => self.get(Place::Variable(*id)),
+            Node::Named(names, inner) => {
+                let vars = names.iter().filter_map(|n| self.named.get(n).map(|v| (n.clone(), v.clone()))).collect();
+                self.eval(inner, &Some(Rc::new(Frame { vars, parent: env.clone() })))
             }
+            Node::Deferred(names, inner) => Ok(match self.eval(inner, env)? {
+                Value::Code(code) => {
+                    let node = Rc::new(Node::Named(names.clone(), code.node.clone()));
+                    Value::Code(Rc::new(Code { node, env: code.env.clone() }))
+                }
+                value => value,
+            }),
             Node::Local(name) => {
                 let value = self.local(name, env)?;
                 self.run(value)
@@ -398,7 +455,7 @@ impl Vm {
         match node {
             Node::Literal(_) | Node::Object(_) => true,
             Node::Local(_) | Node::Packet(_) => in_body,
-            Node::Variable(_) | Node::Choice { .. } => false,
+            Node::Variable(_) | Node::Named(..) | Node::Deferred(..) | Node::Choice { .. } => false,
             Node::Block(nodes) | Node::List(nodes) => nodes.iter().all(|n| self.settled(n, in_body, depth)),
             Node::Host { name, args } => SETTLED.contains(&name.as_str()) && args.iter().all(|n| self.settled(n, in_body, depth)),
             Node::Call { def, args } => {
@@ -508,9 +565,13 @@ impl Vm {
             Value::Bool(truth) => out.push_str(if *truth { "true" } else { "false" }),
             Value::Number(number) => out.push_str(&number.to_string()),
             Value::Text(text) => out.push_str(text),
-            Value::Object(id) => out.push_str(&self.world.objects[*id as usize].name),
+            Value::Object(id) => {
+                self.looked_at(Read::Name(*id));
+                out.push_str(&self.world.objects[*id as usize].name);
+            }
             Value::Property(id) => out.push_str(self.world.properties.get(*id as usize).map_or("exit", |p| p)),
             Value::Variable(id) => {
+                self.looked_at(Read::Variable(*id));
                 let value = self.world.variables[*id as usize].clone();
                 self.render_into(&value, out, saying)?;
             }
@@ -572,6 +633,10 @@ impl Vm {
     /// Read a place. A packet kept in a property runs with `it` as the
     /// object it was read from.
     pub fn get(&mut self, place: Place) -> Outcome {
+        match place {
+            Place::Variable(id) => self.looked_at(Read::Variable(id)),
+            Place::Property(object, property) => self.looked_up(object, Some(property)),
+        }
         match place {
             Place::Variable(id) => {
                 let value = self.world.variables[id as usize].clone();
@@ -688,10 +753,7 @@ impl Vm {
                     let result = if let Some(hole) = &hole {
                         self.run_with(&body, hole, item.clone())?
                     } else {
-                        let outer = self.world.it.replace(item.clone());
-                        let result = self.run(body.clone());
-                        self.world.it = outer;
-                        result?
+                        self.run_about(item.clone(), body.clone())?
                     };
                     if name == "map" {
                         out.push(result);
@@ -790,8 +852,10 @@ impl Vm {
             "create" => {
                 let kind = args.object()?;
                 let name = self.world.objects[kind as usize].name.clone();
+                self.before_change()?;
                 let id = self.create(&name, false);
-                self.world.object_mut(id).parent =Some(kind);
+                self.world.object_mut(id).parent = Some(kind);
+                self.created(id)?;
                 Ok(Value::Object(id))
             }
             "become" => {
@@ -799,20 +863,27 @@ impl Vm {
                 if self.world.is_a(kind, object) {
                     return fault("a thing can't be a kind of itself");
                 }
-                self.world.object_mut(object).parent =Some(kind);
+                self.before_change()?;
+                self.world.object_mut(object).parent = Some(kind);
+                self.changed(Read::Kind(object))?;
                 Ok(Value::Object(object))
             }
             "is-a" => match (args.next()?, args.next()?) {
-                (Value::Object(object), Value::Object(kind)) => truth(self.world.is_a(object, kind)),
+                (Value::Object(object), Value::Object(kind)) => {
+                    self.looked_up(object, None);
+                    truth(self.world.is_a(object, kind))
+                }
                 _ => truth(false),
             },
             "instances" => {
                 let kind = args.object()?;
+                self.looked_at(Read::Things);
                 let all = 0..self.world.objects.len() as u32;
                 list(all.filter(|id| *id != kind && self.world.is_a(*id, kind)).map(Value::Object).collect())
             }
             "kind-of" => {
                 let object = args.object()?;
+                self.looked_at(Read::Kind(object));
                 Ok(self.world.objects[object as usize].parent.map_or(Value::Nothing, Value::Object))
             }
             "reference" => match args.next()? {
@@ -835,16 +906,24 @@ impl Vm {
             "set" => {
                 let place = args.place()?;
                 let value = args.next()?;
+                self.before_change()?;
                 match place {
-                    Place::Variable(id) => self.world.variables[id as usize] = value.clone(),
+                    Place::Variable(id) => {
+                        self.world.variables[id as usize] = value.clone();
+                        self.changed(Read::Variable(id))?;
+                    }
                     Place::Property(object, key) => {
                         self.world.object_mut(object).props.insert(key, value.clone());
+                        self.changed(Read::Property(object, key))?;
                     }
                 }
                 Ok(value)
             }
             "has" => match args.place()? {
-                Place::Property(object, key) => truth(self.world.property(object, key).is_some()),
+                Place::Property(object, key) => {
+                    self.looked_up(object, Some(key));
+                    truth(self.world.property(object, key).is_some())
+                }
                 Place::Variable(_) => truth(true),
             },
             "move" => {
@@ -861,16 +940,25 @@ impl Vm {
                     }
                     at = self.world.objects[id as usize].location;
                 }
-                self.world.object_mut(object).location = to;
+                self.before_change()?;
+                let from = std::mem::replace(&mut self.world.object_mut(object).location, to);
+                self.changed(Read::Location(object))?;
+                for holder in [from, to].into_iter().flatten() {
+                    self.changed(Read::Contents(holder))?;
+                }
                 Ok(Value::Nothing)
             }
             "location" => match args.next()? {
-                Value::Object(id) => Ok(self.world.objects[id as usize].location.map_or(Value::Nothing, Value::Object)),
+                Value::Object(id) => {
+                    self.looked_at(Read::Location(id));
+                    Ok(self.world.objects[id as usize].location.map_or(Value::Nothing, Value::Object))
+                }
                 _ => Ok(Value::Nothing),
             },
             "contents" => {
                 let holder = args.next()?;
                 let Value::Object(holder) = holder else { return list(Vec::new()) };
+                self.looked_at(Read::Contents(holder));
                 let inside = self.world.objects.iter().enumerate().filter(|(_, o)| o.location == Some(holder));
                 list(inside.map(|(id, _)| Value::Object(id as u32)).collect())
             }
@@ -882,6 +970,7 @@ impl Vm {
             }
             "name" => {
                 let object = args.object()?;
+                self.looked_at(Read::Name(object));
                 Ok(Value::Text(self.world.objects[object as usize].name.as_str().into()))
             }
             "proper" => {
@@ -891,7 +980,9 @@ impl Vm {
             "rename" => {
                 let object = args.object()?;
                 let name = args.text(self)?;
+                self.before_change()?;
                 self.world.object_mut(object).name = name;
+                self.changed(Read::Name(object))?;
                 Ok(Value::Nothing)
             }
             "alias" => {
@@ -963,6 +1054,84 @@ impl Vm {
                 self.execute(stream)
             }
 
+            "verb" => {
+                let written = args.text(self)?;
+                let named = self.host("object", vec![Value::Text(written.as_str().into())])?;
+                if let Value::Object(id) = named {
+                    Rc::make_mut(&mut self.world.verbs).insert(plain_name(&written), id);
+                }
+                Ok(named)
+            }
+            "about" => {
+                let (it, packet) = (args.next()?, args.next()?);
+                self.run_about(it, packet)
+            }
+            "call" => {
+                let name = plain_name(&args.text(self)?);
+                let it = self.world.it.clone().unwrap_or(Value::Nothing);
+                self.named.insert(name.into(), it);
+                truth(true)
+            }
+            "find" => {
+                let (items, test) = (args.list()?, args.next()?);
+                for item in items.iter() {
+                    let result = self.run_about(item.clone(), test.clone())?;
+                    if self.truth(&result) {
+                        return Ok(item.clone());
+                    }
+                }
+                Ok(Value::Nothing)
+            }
+            // The only values a place can have for a condition to be true
+            "values" => {
+                let condition = args.code()?;
+                let Place::Variable(variable) = args.place()? else { return fault("@values only knows about variables") };
+                let term = self.requirements(&condition);
+                logic::values(&term, variable).map_or(Ok(Value::Nothing), list)
+            }
+            "implies" => {
+                let (a, b) = (args.code()?, args.code()?);
+                let (a, b) = (self.requirements(&a), self.requirements(&b));
+                truth(logic::implies(&self.world, &a, &b))
+            }
+            // Of some lists that each begin with a condition, the place of
+            // the one whose condition is true and that no other such is
+            // closer than; the earliest, if there are several
+            "closest" => {
+                let mut live: Vec<(usize, Rc<Code>)> = Vec::new();
+                for (index, rule) in args.list()?.iter().enumerate() {
+                    let Value::List(parts) = rule else { return fault("@closest needs a list of lists") };
+                    let Some(Value::Code(test)) = parts.first() else { return fault("@closest needs each list to begin with a condition") };
+                    let result = self.eval(&test.node, &test.env)?;
+                    if self.truth(&result) {
+                        live.push((index, test.clone()));
+                    }
+                }
+                let count = live.len();
+                let chosen = (0..count).find(|i| !(0..count).any(|j| j != *i && self.closer(&live[j].1, &live[*i].1)));
+                let Some(chosen) = chosen else { return Ok(Value::Nothing) };
+                let (index, test) = live.swap_remove(chosen);
+                // Asked once more so that what it calls things is what its
+                // rule finds them called
+                if count > 1 {
+                    self.eval(&test.node, &test.env)?;
+                }
+                Ok(Value::Number(index as i64 + 1))
+            }
+            "without" => {
+                let (items, place) = (args.list()?, args.number()?);
+                list(items.iter().enumerate().filter(|(i, _)| *i as i64 + 1 != place).map(|(_, v)| v.clone()).collect())
+            }
+            "watch" | "watch-each" => {
+                let (test, body) = (args.next()?, args.next()?);
+                self.watch(test, body, name == "watch-each")?;
+                Ok(Value::Nothing)
+            }
+            "begin-watching" => {
+                self.world.watching = true;
+                Ok(Value::Nothing)
+            }
+
             "print" | "print-on" => {
                 let value = args.next()?;
                 let mut out = String::new();
@@ -1030,6 +1199,13 @@ impl Args<'_> {
         match self.next()? {
             Value::Object(id) => Ok(id),
             other => self.wrong("a thing", &other),
+        }
+    }
+
+    fn code(&mut self) -> Result<Rc<Code>, Signal> {
+        match self.next()? {
+            Value::Code(code) => Ok(code),
+            other => self.wrong("a packet", &other),
         }
     }
 

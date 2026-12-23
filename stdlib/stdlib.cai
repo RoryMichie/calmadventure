@@ -2,6 +2,7 @@
 
 use kernel.cai
 use world.cai
+use descriptions.cai
 use actions.cai
 use parser.cai
 use numbers.cai

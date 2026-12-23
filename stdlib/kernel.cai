@@ -11,9 +11,9 @@
 //        b1 phrases that give a value: count of L    b2 -x
 //   c  * and /
 //   d  + and -                                       d1 where
-//   e  asking: is, <, contains
+//   e  asking: is, <, contains, taking the lamp
 //   f  and                                f-1 not    f1 or
-//   g  telling: X is Y
+//   g  telling: X is Y, the guard takes the lamp
 //   h  say, if and the like; anything with a phrase at an edge
 //
 // a and h are what a pattern is when it doesn't say.
@@ -80,13 +80,16 @@ def at b1: a random number from (low) to (high) = @random(low, high)
 def at b1: random item of (items) = @item(items, @random(1, @count(items)))
 
 // Conditions: what may stand where a phrase asks something. Here "is"
-// asks; anywhere else it tells.
+// asks; anywhere else it tells. A condition can call something by a name,
+// as in "someone (called thief)", for what comes after "and" and for the
+// body to use. Either side of "or", and what follows "not", keep such
+// names to themselves, as they may not have found anything.
 
-def in condition at b: (value: phrase) = value
+def in condition at b: (value: untold phrase) = value
 def in condition at b1: ((inside: loose condition)) = inside
-def in condition at f1: (x: condition) or (y: unrun condition) = @if(x, true, @packet(y))
-def in condition at f: (x: condition) and (y: unrun condition) = @if(x, @packet(y), false)
-def in condition at f-1: not (x: condition) = @not(x)
+def in condition at f1: (x: private condition) or (y: unrun private condition) = @if(x, true, @packet(y))
+def in condition at f: (x: condition) and (y: unrun condition knowing x) = @if(x, @packet(y), false)
+def in condition at f-1: not (x: private condition) = @not(x)
 def in condition at e: (x: phrase) is (y: phrase) = @equal(x, y)
 def in condition at e: (x: phrase) is not (y: phrase) = @not(@equal(x, y))
 def in condition at e: (x: phrase) < (y: phrase) = @less(x, y)
@@ -99,10 +102,10 @@ def whether (test: condition) = @if(test, true, false)
 
 // Control
 
-def if (test: condition) (body: tail) = @if(test, @packet(body))
-def if (test: condition) (body: tail) else (other: branch) = @if(test, @packet(body), @packet(other))
+def if (test: condition) (body: tail knowing test) = @if(test, @packet(body))
+def if (test: condition) (body: tail knowing test) else (other: branch) = @if(test, @packet(body), @packet(other))
 def unless (test: condition) (body: tail) = @if(@not(test), @packet(body))
-def while (test: unrun condition) (body: tail) = @while(@packet(test), @packet(body))
+def while (test: unrun condition) (body: tail knowing test) = @while(@packet(test), @packet(body))
 def for each (item: fresh) in (items) (body: tail knowing item) = @map(items, item, @packet(body))
 def stop = @stop()
 

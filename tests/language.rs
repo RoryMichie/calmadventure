@@ -219,20 +219,132 @@ fn the_closest_kind_wins_whatever_the_order() {
 
 #[test]
 fn a_rule_can_have_a_second_noun_and_a_condition() {
-    let source = "The coal is an item in the den\nThe cup is an item in the den\nThe box is a container in the den\nThe sack is a container in the den\nThe safe is a container in the den\nhot is an adjective\nwhen putting an item in the box, say \"box\"\nwhen putting the coal in a container, say \"coal in container\"\nwhen putting the coal in the box, say \"coal in box\"\nwhen putting an item in a container provided the coal is hot, say \"too hot\"\nwhen dropping provided the coal is hot {\n  say \"hot drop\"\n  pass\n}\nwhen typing \"heat\", the coal is hot";
+    let source = "The coal is an item in the den\nThe cup is an item in the den\nThe box is a container in the den\nThe sack is a container in the den\nThe safe is a container in the den\nhot is an adjective\nwhen putting an item in the box, say \"box\"\nwhen putting the coal in a container, say \"coal in container\"\nwhen putting the coal in the box, say \"coal in box\"\nwhen putting an item in a container and the coal is hot, say \"too hot\"\nwhen dropping and the coal is hot {\n  say \"hot drop\"\n  pass\n}\nwhen typing \"heat\", the coal is hot";
     let answers = play(source, 1, &[
         "take coal", "take cup", "put coal in box", "put coal in sack", "put cup in box", "put cup in sack", "take cup", "heat",
         "put cup in sack", "put cup in box", "drop cup",
     ]);
     assert_eq!(answers[2..], [
-        "coal in box", "coal in container", "box", "You put the cup into the sack.", "Taken.", "", "too hot", "box", "hot drop\nDropped.",
+        "coal in box", "coal in container", "box", "You put the cup into the sack.", "Taken.", "", "too hot", "too hot", "hot drop\nDropped.",
     ]);
 }
 
 #[test]
 fn a_condition_is_asked_when_its_turn_comes() {
-    let source = "The coal is an item in the den\nhot is an adjective\nwhen taking an item provided coal is not hot, say \"cool\"\nwhen taking the coal {\n  say \"It flares up.\"\n  coal is hot\n  pass\n}\nbefore waiting provided coal is hot, say \"It glows.\"\nwhen every turn provided coal is hot, say \"Tick.\"";
+    let source = "The coal is an item in the den\nhot is an adjective\nwhen taking an item and coal is not hot, say \"cool\"\nwhen taking the coal {\n  say \"It flares up.\"\n  coal is hot\n  pass\n}\nbefore waiting and coal is hot, say \"It glows.\"\nwhen every turn and coal is hot, say \"Tick.\"";
     assert_eq!(play(source, 1, &["wait", "take coal", "wait"]), ["Time passes.", "It flares up.\nTaken.\nTick.", "It glows.\nTime passes.\nTick."]);
+}
+
+const GUARD: &str = "The guard is a person in the den\nThe lamp is an item in the den\nThe cup is an item in the den\nlit is an adjective\nasleep is an adjective\ntreasure is a kind of item\nThe crown is a treasure in the den\n";
+
+/// Play with a guard, a lamp, a cup and a crown.
+fn guarded(source: &str, lines: &[&str]) -> Vec<String> {
+    play(&format!("{GUARD}{source}"), 1, lines)
+}
+
+#[test]
+fn a_predicate_tells_as_a_statement_and_asks_in_a_condition() {
+    let source = "when typing \"order\", the guard takes the lamp\nwhen typing \"stow [x: held]\", the player puts x on the shelf\nThe shelf is a supporter in the den\nafter someone takes something {\n  if the guard is taking the lamp, say 1\n  if the guard takes a treasure, say 2\n  if the guard takes the crown, say 6\n  if taking something, say 3\n  if the guard is not taking the cup, say 4\n  if not taking the cup, say 5\n}\nwhen typing \"idle\" {\n  if taking, say \"busy\" else say \"idle\"\n}";
+    assert_eq!(guarded(source, &["order", "take cup", "stow cup", "idle"]), [
+        "The guard takes the lamp.\n1\n4\n5", "Taken.\n3\n4", "You put the cup on the shelf.", "idle",
+    ]);
+}
+
+#[test]
+fn a_rule_with_no_subject_is_about_the_player() {
+    let source = "when typing \"order\", the guard takes the lamp\nwhen someone takes the lamp {\n  say \"someone\"\n  pass\n}\nwhen taking the lamp {\n  say \"you\"\n  pass\n}\nwhen someone other than the player takes something {\n  say \"not you\"\n  pass\n}";
+    assert_eq!(guarded(source, &["order", "drop lamp", "take lamp"])[0], "not you\nsomeone\nThe guard takes the lamp.");
+    assert_eq!(guarded(source, &["take lamp"]), ["you\nsomeone\nTaken."]);
+}
+
+#[test]
+fn a_description_can_call_what_it_finds_something() {
+    let source = "when typing \"order\", the guard takes the crown\nwhen someone (called thief) takes a treasure (called prize) and thief is not player, say \"[the thief] grabs [the prize]!\"\nwhen typing \"check\" {\n  if someone asleep (called sleeper) exists, say \"[the sleeper] snores.\" else say \"All awake.\"\n}\nwhen typing \"drug\", the guard is asleep";
+    assert_eq!(guarded(source, &["check", "order", "drug", "check"]), ["All awake.", "The guard grabs the crown!", "", "The guard snores."]);
+    // Neither side of an or can promise to have found anything
+    let message = error(&format!("{ROOM}{GUARD}if someone (called x) is asleep or lamp is lit, say x"));
+    assert!(message.contains("can't read this from \"x\""), "{message}");
+}
+
+#[test]
+fn what_a_rule_calls_things_is_safe_from_other_rules() {
+    let source = "The maid is a person in the den\nwhen typing \"order\", the guard takes the lamp\nwhen someone (called who) takes the lamp and who is not player {\n  the maid takes the cup\n  say \"[the who], lamp\"\n}\nwhen someone (called who) takes the cup, say \"[the who], cup\"";
+    assert_eq!(guarded(source, &["order"]), ["The maid, cup\nThe guard, lamp"]);
+}
+
+#[test]
+fn telling_needs_a_thing_and_random_makes_one() {
+    let source = "when typing \"order\", someone random in the player's location other than the player takes a random treasure\nwhen typing \"clear\", remove the guard from play";
+    let answers = guarded(source, &["order", "clear", "order"]);
+    assert_eq!(answers[0], "The guard takes the crown.");
+    assert!(answers[2].contains("there is nothing here that fits"), "{}", answers[2]);
+    assert!(error(&format!("{ROOM}{GUARD}someone takes the lamp")).contains("can't read this"));
+    assert!(error(&format!("{ROOM}{GUARD}the guard takes a treasure")).contains("which one"));
+}
+
+#[test]
+fn a_condition_that_implies_another_is_closer() {
+    // Through a definition, and in whatever order it is written
+    let source = "def in condition at e: (x: phrase) is precious = whether x is a treasure and x is lit\nwhen taking something and the noun is precious, say \"precious\"\nwhen the noun is a treasure and taking, say \"treasure\"\nwhen typing \"polish\", the crown is lit";
+    assert_eq!(guarded(source, &["take crown"]), ["treasure"]);
+    assert_eq!(guarded(source, &["polish", "take crown"])[1], "precious");
+    // Neither implies the other, so the newest
+    let source = "when taking the crown, say \"crown\"\nwhen taking an item and lamp is lit, say \"by lamplight\"\nwhen typing \"light\", the lamp is lit";
+    assert_eq!(guarded(source, &["take crown"]), ["crown"]);
+    assert_eq!(guarded(source, &["light", "take crown"])[1], "by lamplight");
+}
+
+#[test]
+fn or_puts_a_rule_with_both_actions() {
+    let source = "when taking the lamp or dropping the lamp {\n  say \"Careful!\"\n  pass\n}";
+    assert_eq!(guarded(source, &["take lamp", "drop lamp", "take cup"]), ["Careful!\nTaken.", "Careful!\nDropped.", "Taken."]);
+}
+
+#[test]
+fn a_rule_needs_a_moment_that_can_come() {
+    let rule = |when: &str| error(&format!("{ROOM}{GUARD}when {when}, say 1"));
+    assert!(rule("the lamp is lit").contains("say becomes"));
+    assert!(rule("taking the lamp and lamp is lit or cup is lit").contains("say becomes"));
+    assert!(rule("taking the lamp and dropping the lamp").contains("never be true"));
+}
+
+#[test]
+fn becoming_runs_each_time_straight_after_the_change() {
+    let source = "when the lamp becomes lit, say \"on\"\nwhen the lamp becomes not lit, say \"off\"\nwhen typing \"flicker\" {\n  the lamp becomes lit\n  say \"-\"\n  the lamp is lit\n  the lamp becomes not lit\n  the lamp is lit\n}";
+    assert_eq!(guarded(source, &["flicker", "undo", "flicker"]), ["on\n-\noff\non", "Undone.", "on\n-\noff\non"]);
+}
+
+#[test]
+fn becoming_sees_changes_nobody_made_directly() {
+    let source = "The cave is a room\nThe cave is north of the den\ndef in condition at e: (x: phrase) is bright = whether x is location of lamp and lamp is lit\nthe lamp is lit\nwhen the cave becomes bright and the player is in the cave, say \"Bats scatter.\"\nwhen the den becomes bright, say \"Home is bright.\"";
+    let answers = guarded(source, &["take lamp", "n", "drop lamp", "take lamp", "s", "drop lamp"]);
+    assert_eq!([&answers[0], &answers[2], &answers[5]], ["Taken.", "Bats scatter.\nDropped.", "Home is bright.\nDropped."]);
+}
+
+#[test]
+fn something_becoming_is_asked_of_each_thing() {
+    let source = "the cup is lit\nwhen something (called x) becomes lit, say \"[the x] glows.\"\nwhen typing \"rub [thing: visible]\", thing is lit\nwhen typing \"make\" {\n  spare is a new treasure\n  spare is lit\n}\nspare is a variable";
+    assert_eq!(guarded(source, &["rub cup", "rub lamp", "rub crown", "rub lamp", "make"]), ["", "The lamp glows.", "The crown glows.", "", "The treasure glows."]);
+}
+
+#[test]
+fn a_change_undone_at_once_still_happened() {
+    let source = "when the lamp becomes lit, the lamp is not lit\nwhen the lamp becomes not lit, say \"off\"\nwhen something (called x) becomes lit, say \"[the x]\"\nwhen something (called x) becomes not lit, say \"not [the x]\"\nwhen typing \"light\", the lamp is lit";
+    assert_eq!(guarded(source, &["light", "light"]), ["off\nnot the lamp\nThe lamp", "off\nnot the lamp\nThe lamp"]);
+}
+
+#[test]
+fn setting_up_is_not_becoming() {
+    let source = "when the lamp becomes lit, say \"on\"\nwhen the cup becomes lit, say \"cup\"\nthe lamp is lit\nto initialize the cup, the cup is lit";
+    let source = format!("{ROOM}{GUARD}{source}");
+    let opening = with_stack(move || Game::start(compile(&source).unwrap_or_else(|e| panic!("{e}")).0, 1, "unused.sav".into()).1);
+    assert!(!opening.contains("on\n") && !opening.contains("cup\n"), "{opening}");
+}
+
+#[test]
+fn a_loop_of_becoming_is_an_error_like_any_other() {
+    let source = "when the lamp becomes lit, the lamp is not lit\nwhen the lamp becomes not lit, the lamp is lit\nwhen typing \"light\", the lamp is lit";
+    assert!(guarded(source, &["light"])[0].contains("too deep"));
 }
 
 #[test]

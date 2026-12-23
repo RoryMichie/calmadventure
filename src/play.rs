@@ -6,7 +6,7 @@ use crate::vm::{Outcome, Request, Signal, Vm};
 use crate::world::World;
 use std::path::PathBuf;
 
-const MAGIC: &[u8] = b"CalmAdventure 2\n";
+const MAGIC: &[u8] = b"CalmAdventure 3\n";
 const MAX_UNDO: usize = 200;
 
 pub struct Game {
@@ -73,7 +73,7 @@ impl Game {
             }
             Request::Undo => match self.past.pop() {
                 Some(world) => {
-                    self.vm.world = world;
+                    self.vm.replace_world(world);
                     "Undone.\n".into()
                 }
                 None => "There is nothing to undo.\n".into(),
@@ -98,7 +98,8 @@ impl Game {
                 let read = std::fs::read(&self.save_path).map_err(|e| e.to_string()).and_then(|bytes| read_world(&bytes));
                 match read {
                     Ok(world) => {
-                        self.past.push(std::mem::replace(&mut self.vm.world, world));
+                        let before = self.vm.replace_world(world);
+                        self.past.push(before);
                         "Restored.\n".into()
                     }
                     Err(why) => format!("The game could not be restored: {why}.\n"),

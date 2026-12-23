@@ -335,8 +335,8 @@ impl Matcher {
         while let Some((_, readings)) = ready.pop_first() {
             for reading in readings {
                 for (index, def) in &growing {
-                    let Some(Elem::Hole { name, kind: Kind::Group { unrun, .. } }) = def.elems.first() else { continue };
-                    if reading.level > def.level || reading.end == pos {
+                    let Some(Elem::Hole { name, kind: Kind::Group { unrun, binding, .. } }) = def.elems.first() else { continue };
+                    if reading.level > def.level || reading.end == pos || (*binding != Binding::Any && !binding.fits(reading.level)) {
                         continue;
                     }
                     let arg = if *unrun { Arg::Unrun(reading.node.clone()) } else { Arg::Run(reading.node.clone()) };
@@ -506,12 +506,13 @@ impl Matcher {
         };
         let line_end = |me: &Matcher| (pos..me.input.len()).find(|p| me.input[*p] < 0 || me.is(*p, '\n')).unwrap_or(me.input.len());
         match kind {
-            Kind::Group { group, unrun, binding, many: false, knowing } => {
-                let locals = match knowing {
-                    Some(name) => self.knowing(name, args, locals),
-                    None => locals,
+            Kind::Group { group, unrun, binding, many: false, knowing, its, becoming, .. } => {
+                let (locals, named) = match knowing {
+                    Some(name) => self.knowing(vm, name, args, locals),
+                    None => (locals, Vec::new()),
                 };
-                let found = self.group(vm, pos, group, locals);
+                let respelled = *its || *becoming;
+                let found = if respelled { self.respelled(vm, group, pos, locals, *its, *becoming) } else { self.group(vm, pos, group, locals) };
                 if vm.world.scopes.contains_key(group) {
                     if found.is_empty() {
                         self.note(pos, || format!("something in {group}"), Some(group));
@@ -519,11 +520,16 @@ impl Matcher {
                 } else if found.is_empty() && &**group == "phrase" {
                     self.note(pos, || "a phrase".into(), None);
                 }
-                let arg = |node: &Rc<Node>| if *unrun { Arg::Unrun(node.clone()) } else { Arg::Run(node.clone()) };
+                let arg = |node: &Rc<Node>| match (*unrun, named.is_empty()) {
+                    (true, true) => Arg::Unrun(node.clone()),
+                    (true, false) => Arg::Unrun(Rc::new(Node::Named(named.clone(), node.clone()))),
+                    (false, true) => Arg::Run(node.clone()),
+                    (false, false) => Arg::Run(Rc::new(Node::Deferred(named.clone(), node.clone()))),
+                };
                 let fits = |level: Level| match binding {
+                    _ if respelled => level <= ASKING,
                     Binding::Any => level <= latest,
-                    Binding::Loose => level > TIGHT,
-                    Binding::Tight => level <= TIGHT,
+                    binding => binding.fits(level),
                 };
                 found.iter().filter(|r| fits(r.level)).map(|r| (r.end, arg(&r.node), r.score)).collect()
             }
@@ -567,6 +573,28 @@ impl Matcher {
                     ends.retain(|(_, words)| !vm.begins_phrase(words));
                 }
                 ends.into_iter().map(|(end, _)| (end, text(self, end), none)).collect()
+            }
+            Kind::Naming => self.words(pos).into_iter().map(|(end, _)| (end, text(self, end), none)).collect(),
+            Kind::Doing | Kind::Does => {
+                let mut found = Vec::new();
+                for (end, words) in self.words(pos) {
+                    let action = if *kind == Kind::Doing {
+                        vm.world.verbs.get(&words).copied()
+                    } else {
+                        let (first, rest) = words.split_once(' ').map_or((&*words, String::new()), |(f, r)| (f, format!(" {r}")));
+                        let gerunds = crate::english::bases(first).into_iter().map(|b| crate::english::gerund(&b) + &rest);
+                        gerunds.filter_map(|g| vm.world.verbs.get(&g).copied()).next()
+                    };
+                    if let Some(id) = action {
+                        // Something done goes before a thing's name
+                        let score = Score { literal: words.len() as u32, exact: 1, ..none };
+                        found.push((end, Arg::Run(Rc::new(Node::Object(id))), score));
+                    }
+                }
+                if found.is_empty() {
+                    self.note(pos, || "an action".into(), None);
+                }
+                found
             }
             Kind::Raw => {
                 let stop = line_end(self);
@@ -682,28 +710,84 @@ impl Matcher {
         }
     }
 
+    /// Match a group as if some of the words were others: with `it` before
+    /// it, or with the first `becomes` as `is`. The rest of the line is
+    /// copied with those written in, and spaces to keep everything where
+    /// it was.
+    fn respelled(&mut self, vm: &mut Vm, group: &Name, pos: usize, locals: usize, its: bool, becoming: bool) -> Rc<Vec<Reading>> {
+        let end = (pos..self.input.len()).find(|p| self.is(*p, '\n')).unwrap_or(self.input.len());
+        let from = if its { pos.saturating_sub(3) } else { pos };
+        let mut line = self.input[from..end].to_vec();
+        if its {
+            if pos < 3 {
+                return Rc::new(Vec::new());
+            }
+            line.splice(0..3, chars("it "));
+        }
+        let mut least = pos;
+        if becoming {
+            let word = chars("becomes");
+            let starts = |p: usize| {
+                p + word.len() <= end && !self.joined(p) && self.literal(p, &word) && !self.joined(p + word.len())
+            };
+            let Some(at) = (pos..end).find(|p| starts(*p)) else {
+                return Rc::new(Vec::new());
+            };
+            line.splice(at - from..at - from + word.len(), chars("is     "));
+            least = at + word.len();
+        }
+        let mut matcher = Matcher::new(Rc::new(line), Vec::new());
+        matcher.locals = self.locals.clone();
+        matcher.runs_now = self.runs_now;
+        let found = matcher.group(vm, 0, group, locals);
+        self.fault = self.fault.take().or(matcher.fault);
+        for wanted in matcher.far.wanted {
+            self.note(matcher.far.at + from, || wanted, None);
+        }
+        let mut found: Vec<Reading> = found.iter().filter(|r| r.end + from > least).cloned().collect();
+        for reading in &mut found {
+            reading.end += from;
+            if its {
+                // Nobody wrote the `it`. The extra pattern lets "someone
+                // takes the lamp" be about the taking, and not about
+                // whether there is someone who does
+                reading.score.literal = reading.score.literal.saturating_sub(2);
+                reading.score.patterns += 1;
+            }
+            if find_choice(&reading.node).is_some() {
+                reading.node = moved(&reading.node, from);
+            }
+        }
+        Rc::new(found)
+    }
+
     /// The locals in force plus what an earlier hole introduces: the holes
-    /// of the pattern in it, or the fresh name in it.
-    fn knowing(&mut self, hole: &Name, args: &[(Name, Arg)], locals: usize) -> usize {
-        let given = args.iter().find_map(|(name, arg)| match arg {
-            Arg::Run(node) if name == hole => match &**node {
-                Node::Literal(Value::Text(text)) => Some(text.clone()),
-                _ => None,
-            },
-            _ => None,
-        });
-        let Some(text) = given else { return locals };
-        let new = if text.contains('[') { hole_names(&text) } else { vec![plain_name(&text).into()] };
+    /// of the pattern in it, the fresh name in it, or what is `called`
+    /// something in it. Those last are given too, since they have no value
+    /// until it has run.
+    fn knowing(&mut self, vm: &Vm, hole: &Name, args: &[(Name, Arg)], locals: usize) -> (usize, Vec<Name>) {
+        let given = args.iter().find(|(name, _)| name == hole);
+        let Some((_, Arg::Run(node) | Arg::Unrun(node))) = given else { return (locals, Vec::new()) };
+        let mut named = Vec::new();
+        let new = match &**node {
+            Node::Literal(Value::Text(text)) if text.contains('[') => hole_names(text),
+            Node::Literal(Value::Text(text)) => vec![plain_name(text).into()],
+            _ => {
+                called(vm, node, &mut named);
+                named.clone()
+            }
+        };
         let mut all = self.locals[locals].clone();
         for name in new {
             if !all.contains(&name) {
                 all.push(name);
             }
         }
-        self.locals.iter().position(|l| *l == all).unwrap_or_else(|| {
+        let index = self.locals.iter().position(|l| *l == all).unwrap_or_else(|| {
             self.locals.push(all);
             self.locals.len() - 1
-        })
+        });
+        (index, named)
     }
 
     /// A name standing alone: a hole's, or a global's.
@@ -871,6 +955,54 @@ pub fn plain_name(text: &str) -> String {
     words.join(" ")
 }
 
+/// The names some matched code gives to things.
+fn called(vm: &Vm, node: &Node, names: &mut Vec<Name>) {
+    match node {
+        Node::Call { def, args } => {
+            for (name, arg) in args {
+                let (Arg::Run(node) | Arg::Unrun(node)) = arg;
+                let kind = vm.world.defs[*def].elems.iter().find_map(|e| match e {
+                    Elem::Hole { name: n, kind } if n == name => Some(kind),
+                    _ => None,
+                });
+                match (kind, &**node) {
+                    (Some(Kind::Group { private: true, .. }), _) => {}
+                    (Some(Kind::Naming), Node::Literal(Value::Text(text))) => {
+                        let name: Name = plain_name(text).into();
+                        if !names.contains(&name) {
+                            names.push(name);
+                        }
+                    }
+                    _ => called(vm, node, names),
+                }
+            }
+        }
+        Node::Named(_, inner) | Node::Deferred(_, inner) => called(vm, inner, names),
+        _ => {}
+    }
+}
+
+/// Matched code with the places of any choices in it moved along.
+fn moved(node: &Rc<Node>, by: usize) -> Rc<Node> {
+    let all = |nodes: &[Rc<Node>]| nodes.iter().map(|n| moved(n, by)).collect();
+    Rc::new(match &**node {
+        Node::Choice { start, end, options } => Node::Choice { start: start + by, end: end + by, options: options.clone() },
+        Node::Call { def, args } => {
+            let args = args.iter().map(|(name, arg)| (name.clone(), match arg {
+                Arg::Run(node) => Arg::Run(moved(node, by)),
+                Arg::Unrun(node) => Arg::Unrun(moved(node, by)),
+            }));
+            Node::Call { def: *def, args: args.collect() }
+        }
+        Node::Host { name, args } => Node::Host { name: name.clone(), args: all(args) },
+        Node::Block(nodes) => Node::Block(all(nodes)),
+        Node::List(nodes) => Node::List(all(nodes)),
+        Node::Named(names, inner) => Node::Named(names.clone(), moved(inner, by)),
+        Node::Deferred(names, inner) => Node::Deferred(names.clone(), moved(inner, by)),
+        other => other.clone(),
+    })
+}
+
 /// The first undecided choice in some matched code.
 pub fn find_choice(node: &Node) -> Option<&Node> {
     match node {
@@ -879,6 +1011,7 @@ pub fn find_choice(node: &Node) -> Option<&Node> {
             Arg::Run(node) | Arg::Unrun(node) => find_choice(node),
         }),
         Node::Host { args, .. } | Node::Block(args) | Node::List(args) => args.iter().find_map(|n| find_choice(n)),
+        Node::Named(_, inner) | Node::Deferred(_, inner) => find_choice(inner),
         _ => None,
     }
 }

@@ -7,7 +7,7 @@ examining is an action of person
 
 def at b1: things to notice in (holder) = @contents(holder) where it is not scenery and it is not player
 
-when looking {
+when someone looks {
   say "[location of actor]"
   describe actor's location
 }
@@ -23,7 +23,7 @@ def mention (things) {
   }
 }
 
-when examining {
+when someone examines {
   if noun's description, say noun's description else unless noun is a container or noun is a supporter, say "You see nothing special about [the noun]."
   if noun is a container, describe inside noun
   if noun is a supporter and things to notice in noun, say "On [the noun] you can see [(things to notice in noun) listed]."
@@ -50,10 +50,10 @@ putting is an action of person
 giving is an action of person
 inventorying is an action of person
 
-when inventorying {
+when someone inventories {
   if @contents(actor), say "You are carrying [@contents(actor) listed]." else say "You are carrying nothing."
 }
-when taking {
+when someone takes {
   if noun is actor {
     say "You are always self-possessed."
   } else if noun is in actor {
@@ -64,14 +64,14 @@ when taking {
     say "That's fixed in place."
   } else {
     move noun to actor
-    say "Taken."
+    report "Taken." or "[the actor] takes [the noun]."
   }
 }
-when dropping {
+when someone drops {
   move noun to actor's location
-  say "Dropped."
+  report "Dropped." or "[the actor] drops [the noun]."
 }
-when putting {
+when someone puts {
   if noun is second noun {
     say "You can't put something inside itself."
   } else if second noun is a container {
@@ -79,16 +79,16 @@ when putting {
       say "[the second noun] is closed."
     } else {
       move noun to second noun
-      say "You put [the noun] into [the second noun]."
+      report "You put [the noun] into [the second noun]." or "[the actor] puts [the noun] into [the second noun]."
     }
   } else if second noun is a supporter {
     move noun to second noun
-    say "You put [the noun] on [the second noun]."
+    report "You put [the noun] on [the second noun]." or "[the actor] puts [the noun] on [the second noun]."
   } else {
     say "You can't put things there."
   }
 }
-when giving {
+when someone gives {
   if second noun is not a gen-actor, say "You can only give things to someone." else say "[the second noun] doesn't seem interested."
 }
 
@@ -106,18 +106,23 @@ when typing "give [item: held] to [who: visible]", player.give item to who
 going is an action of gen-actor
 waiting is an action of person
 
-when going {
+when something goes {
   leave by the way noun from actor's location
 }
 def leave by (there) {
   if there is nothing {
     say "You can't go that way."
   } else {
+    if actor is not player and actor is visible, say "[the actor] leaves."
     move actor to there
-    if actor is player, player.look
+    if actor is player {
+      player.look
+    } else if actor is visible {
+      say "[the actor] arrives."
+    }
   }
 }
-when waiting, say "Time passes."
+when someone waits, report "Time passes." or "[the actor] waits."
 
 when typing "go/walk/run [way: directions]", player.go way
 when typing "[way: directions]", player.go way
@@ -130,7 +135,7 @@ closing is an action of person
 locking is an action of person
 unlocking is an action of person
 
-when opening {
+when someone opens {
   if noun is not openable {
     say "That's not something you can open."
   } else if noun is locked {
@@ -139,24 +144,26 @@ when opening {
     say "That's already open."
   } else {
     noun is open
-    if noun is a container and things to notice in noun {
+    if actor is not player {
+      if actor is visible, say "[the actor] opens [the noun]."
+    } else if noun is a container and things to notice in noun {
       say "You open [the noun], revealing [(things to notice in noun) listed]."
     } else {
       say "You open [the noun]."
     }
   }
 }
-when closing {
+when someone closes {
   if noun is not openable {
     say "That's not something you can close."
   } else if noun is not open {
     say "That's already closed."
   } else {
     noun is not open
-    say "You close [the noun]."
+    report "You close [the noun]." or "[the actor] closes [the noun]."
   }
 }
-when locking {
+when someone locks {
   if noun is not lockable {
     say "That doesn't seem to be something you can lock."
   } else if noun is locked {
@@ -167,10 +174,10 @@ when locking {
     say "That doesn't seem to fit the lock."
   } else {
     noun is locked
-    say "You lock [the noun]."
+    report "You lock [the noun]." or "[the actor] locks [the noun]."
   }
 }
-when unlocking {
+when someone unlocks {
   if noun is not lockable {
     say "That doesn't seem to be something you can unlock."
   } else if noun is not locked {
@@ -179,7 +186,7 @@ when unlocking {
     say "That doesn't seem to fit the lock."
   } else {
     noun is not locked
-    say "You unlock [the noun]."
+    report "You unlock [the noun]." or "[the actor] unlocks [the noun]."
   }
 }
 
@@ -192,12 +199,12 @@ when typing "unlock [item: reachable] with [key: held]", player.unlock item with
 
 eating is an action of person
 
-when eating {
+when someone eats {
   if noun is not edible {
     say "That's plainly inedible."
   } else {
     remove noun from play
-    say "You eat [the noun]. Not bad."
+    report "You eat [the noun]. Not bad." or "[the actor] eats [the noun]."
   }
 }
 when typing "eat [item: reachable]", player.eat item

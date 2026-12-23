@@ -1,0 +1,73 @@
+// Descriptions: someone, a treasure, some visible person other than the
+// player. One is a pattern for things, as a hole is for words, and means a
+// test of what "it" is. Asking matches things against it. Telling needs a
+// thing, so there it has to be made into one, with "random".
+
+def in some: a = nothing
+def in some: an = nothing
+def in some: some = nothing
+def in some: any = nothing
+
+// What can come before the kind: a visible lit lamp
+
+def in qualified at a: (kind: tight phrase) = @is-a(it, kind)
+def in qualified at a: (quality: property) (rest: qualified) = whether rest and @get(@reference(it, quality))
+def in qualified at a: visible (rest: qualified) = whether rest and it is visible
+
+// And what can come after: someone asleep in the den other than Bob
+
+def in quality at b: (quality: property) = @get(@reference(it, quality))
+def in quality at b: visible = whether it is visible
+def in quality at b: who is (quality: property) = @get(@reference(it, quality))
+def in quality at b: who is not (quality: property) = @not(@get(@reference(it, quality)))
+def in quality at b: that is (quality: property) = @get(@reference(it, quality))
+def in quality at b: that is not (quality: property) = @not(@get(@reference(it, quality)))
+def in quality at b: other than (x: tight phrase) = whether not it suits x
+def in quality at b: (called (name: naming)) = @call(name)
+def in quality at c: in (place: tight phrase) = whether @location(it) suits place
+def in quality at c: on (place: tight phrase) = whether @location(it) suits place
+
+// Those that don't say which thing. The ones ending in a place group at c,
+// so that in "putting an item in the box" the box is the second noun.
+
+def in indefinite at a: someone = @is-a(it, person)
+def in indefinite at a: somebody = @is-a(it, person)
+def in indefinite at a: anyone = @is-a(it, person)
+def in indefinite at a: something = @is-a(it, entity)
+def in indefinite at a: anything = @is-a(it, entity)
+def in indefinite at a: (article: some) (what: qualified) = what
+def in indefinite at a: ((what: loose indefinite)) = what
+def in indefinite at b: (what: tight indefinite) (more: unrun tight quality) = @if(what, @packet(more), false)
+def in indefinite at c: (what: indefinite) (more: unrun loose quality) = @if(what, @packet(more), false)
+def in indefinite at c: (what: loose indefinite) (more: unrun tight quality) = @if(what, @packet(more), false)
+
+// Either those or a particular thing. A kind stands for all of it.
+
+def in condition at e: (x: phrase) suits (wanted: phrase) = @if(@is-a(x, wanted), true, {@equal(x, wanted)})
+def in description at a: (one: tight phrase) = whether it suits one
+def in description at b: (what: tight indefinite) = what
+def in description at c: (what: loose indefinite) = what
+
+// Asking about one asks whether there is such a thing: if someone visible
+// is asleep. What follows is read as if it began with "it".
+
+def in condition at e: (what: unrun indefinite) (test: unrun its condition knowing what) = whether @find(all instances of entity, {whether what and test})
+def in condition at e: (x: phrase) exists = @is-a(x, entity)
+def in condition at e: (x: phrase) has (what: unrun indefinite) = whether @find(@contents(x), @packet(what))
+def in condition at e: (x: phrase) is in (what: unrun indefinite) = @about(@location(x), @packet(what))
+def in condition at e: (x: phrase) is on (what: unrun indefinite) = @about(@location(x), @packet(what))
+
+// One made into a thing: someone random in the den, a random lit lamp
+
+def in chosen at a: someone random = @is-a(it, person)
+def in chosen at a: something random = @is-a(it, entity)
+def in chosen at a: (article: some) random (what: qualified) = what
+def in chosen at b: (what: tight chosen) (more: unrun tight quality) = @if(what, @packet(more), false)
+def in chosen at c: (what: chosen) (more: unrun loose quality) = @if(what, @packet(more), false)
+def in chosen at c: (what: loose chosen) (more: unrun tight quality) = @if(what, @packet(more), false)
+def at b: (what: unrun tight chosen) = one of all instances of entity where what
+def at b1: (what: unrun loose chosen) = one of all instances of entity where what
+def one of (items) {
+  if items is empty, @fail("there is nothing here that fits, so none can be picked at random")
+  random item of items
+}

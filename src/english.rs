@@ -53,6 +53,23 @@ pub fn gerund(base: &str) -> String {
     format!("{base}ing")
 }
 
+/// What `takes` or `carries` could be the -s form of. Which it is depends
+/// on what verbs there are.
+pub fn bases(third: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    if let Some(stem) = third.strip_suffix("ies") {
+        found.push(format!("{stem}y"));
+    }
+    if let Some(stem) = third.strip_suffix("es") {
+        found.push(stem.to_string());
+    }
+    if let Some(stem) = third.strip_suffix('s') {
+        found.push(stem.to_string());
+    }
+    found.retain(|base| !base.is_empty());
+    found
+}
+
 pub fn list(items: &[String], and: &str) -> String {
     match items {
         [] => "nothing".into(),

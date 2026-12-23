@@ -106,6 +106,10 @@ pub enum Node {
     Variable(u32),
     Block(Vec<Rc<Node>>),
     List(Vec<Rc<Node>>),
+    /// Code that can use what `@call` has just named.
+    Named(Vec<Name>, Rc<Node>),
+    /// Code giving a packet, which can do so when it is run.
+    Deferred(Vec<Name>, Rc<Node>),
     /// Readings nothing could choose between, and the span they read.
     Choice { start: usize, end: usize, options: Vec<Rc<Node>> },
 }
@@ -149,14 +153,50 @@ pub enum Binding {
     Any,
     Loose,
     Tight,
+    /// Anything but what groups at `TELLING`, or the parts of a letter
+    /// around it: a condition may be any value, and must never tell.
+    Untold,
+}
+
+impl Binding {
+    pub fn fits(self, level: Level) -> bool {
+        match self {
+            Binding::Any => true,
+            Binding::Loose => level > TIGHT,
+            Binding::Tight => level <= TIGHT,
+            Binding::Untold => (level - TELLING).abs() >= STEP / 2,
+        }
+    }
 }
 
 pub const TIGHT: Level = letter(b'b');
+/// The latest that anything asking one question groups, so that `its` and
+/// `becoming` stop short of `and`.
+pub const ASKING: Level = letter(b'e');
+pub const TELLING: Level = letter(b'g');
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Kind {
     /// Anything matching a group of patterns, or naming a thing in a scope.
-    Group { group: Name, unrun: bool, binding: Binding, many: bool, knowing: Option<Name> },
+    Group {
+        group: Name,
+        unrun: bool,
+        binding: Binding,
+        many: bool,
+        knowing: Option<Name>,
+        /// Names introduced in it can't be used outside.
+        private: bool,
+        /// Read as if `it` came first.
+        its: bool,
+        /// Read with `becomes` as `is`.
+        becoming: bool,
+    },
+    /// Words that `@call` will name something by.
+    Naming,
+    /// An action as in `taking`, or an event.
+    Doing,
+    /// An action as in `takes`.
+    Does,
     Word,
     Digits,
     /// Words that need not mean anything yet.
@@ -218,6 +258,15 @@ pub enum Entity {
     Property(u32),
 }
 
+/// Something to run as a condition becomes true. With `each`, it is asked
+/// of every thing, as `it`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Watch {
+    pub test: Value,
+    pub body: Value,
+    pub each: bool,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 /// What seldom changes in play is behind an `Rc`, and so is each thing, so
 /// that a snapshot shares all that a turn didn't touch. Change those with
@@ -235,6 +284,11 @@ pub struct World {
     pub it: Option<Value>,
     pub random: u64,
     pub seen: Rc<BTreeSet<u64>>,
+    /// Actions by their -ing form, and events by name.
+    pub verbs: Rc<BTreeMap<String, u32>>,
+    pub watches: Rc<Vec<Watch>>,
+    /// Whether changes count yet. They don't while a story is set up.
+    pub watching: bool,
 }
 
 /// Property numbers from here up are objects used as keys: the exit of a

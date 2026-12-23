@@ -36,9 +36,11 @@ A hole is `(name: kind)`. The kinds:
 * a scope's name: one of the things in that scope.
 * `word`, `digits`, `rest` (of the line), `line` (the same, up to a comment), `raw`, `raw except <characters>`: text.
 * `fresh`: words that need not mean anything yet.
+* `doing` and `does`: an action, as in `taking` and as in `takes`. `doing` is also an event.
+* `naming`: words for `@call` to name something by.
 * `block`, `declarations`, `variable`, `property`, `symbol`: as the kernel uses them.
 
-`tight` before a group limits it to what groups by level b, and `loose` to what groups after. `knowing <hole>` after a group makes the names introduced in an earlier hole usable in this one, which is how the body of `when typing "take [item: held]"` can say `item`.
+`tight` before a group limits it to what groups by level b, and `loose` to what groups after. `untold` leaves out what groups around g, where telling is. `its` reads the hole as if the word `it` came first, and `becoming` reads the word `becomes` as `is`; both take one question, without any `and`. Names introduced in a `private` hole can't be used outside it. `knowing <hole>` after a group makes the names introduced in an earlier hole usable in this one, which is how the body of `when typing "take [item: held]"` can say `item`.
 
 ## Guards
 
@@ -76,7 +78,7 @@ The top level of a story runs in the compiler, and the world it leaves is the st
 
 Names are global. The names of holes hide them, decided where the code is written and not where it runs.
 
-`is` tells, except in a `condition` hole, where it asks.
+`is` tells, except in a `condition` hole, where it asks. A condition can be any value, but never something told.
 
 ## Types
 
@@ -92,9 +94,45 @@ The world is one value: things, variables, patterns, metacharacters, and the sta
 
 ## Rules
 
-`when` rules for an action are tried closest first: those about the noun itself, then those about its kind, then that kind's parent, and last those about nothing in particular. A rule can also name a second noun and a condition, as in `when putting an item in the box provided the box is open`. Among rules about the same noun, the closest second noun goes first, then one with a condition, then the newest. The condition is asked when the rule's turn comes. The preposition is not checked: a rule about putting in the box also answers putting on it. The first that applies takes the place of the rest unless it says `pass`. All `before` and `after` rules run. `stop` ends the action. All the `when` rules of an event run, in the order written.
+```
+when putting an item in a container and the coal is hot, say "Too hot!"
+when someone (called thief) takes a treasure and thief is not player, say "[The thief] grins."
+```
 
-`player.prepare` finds the action by working out the -ing form of `prepare`.
+`when`, `before` and `after` take any condition with something happening in it, and it can be written in any order. The rule is kept with whichever actions could make its condition true, so with `or` each side needs an action, and `and` can't join two.
+
+Of the `when` rules of an action whose conditions are true, the closest answers in place of the rest, unless it says `pass`. A rule is closer than another if its condition implies the other's: a crown is a treasure, the player is someone, and anything with a condition added implies the same without it. If neither implies the other, the newest is closer. Conditions are asked again after a `pass`. All `before` and `after` rules run. `stop` ends the action. All the `when` rules of an event run, in the order written.
+
+The preposition is not checked: a rule about putting in the box also answers putting on it.
+
+## Doing
+
+An action and what follows it is a predicate. As a statement it tells: `the guard takes the lamp`. In a condition it asks, and is true while that is going on: `if the guard is taking the lamp`, or `takes`. With no subject it is about the player: `if taking the lamp`. There is no passive.
+
+`player.take lamp` tells too. It finds the action by working out the -ing form of `take`.
+
+## Descriptions
+
+`someone`, `a lit lamp` and `some visible person other than the player` are descriptions: patterns for things, as holes are for words. Asking matches things against them. `(called thief)` after one names what matched, for the rest of the condition and the body, but not out of `or` or `not`. As the subject of a state, a description asks if there is such a thing: `if someone is asleep`.
+
+Telling needs a thing. `random` makes a description into one, as in `someone random in the den takes the lamp`, and it is an error if nothing fits. `someone takes the lamp` can't be read as a statement, and `the guard takes a treasure` is an error when it runs.
+
+## Becoming
+
+```
+when the lamp becomes lit and the player is in the cave, say "Bats scatter."
+when something (called x) becomes not lit, say "[The x] goes out."
+```
+
+`becomes` goes where any condition has `is`, and the rule runs each time that goes from false to true, straight after the change and in the middle of whatever made it. All such rules run. Nothing prevents a rule from seeing a change half made, or two from setting each other off for ever. As a statement, `the lamp becomes lit` is the same as `the lamp is lit`.
+
+Setting up a story, `initialize` included, is not becoming, and neither is undo or restore.
+
+## Looking into conditions
+
+A packet can be asked about without being run. `@implies(a, b)` is whether one condition being true means another is, `@values(condition, place)` is what a variable would have to be, and `@closest(rules)` picks from lists that begin with conditions. They unfold a condition through every definition in it, so it doesn't matter what words it is written in. What they can't work out, such as `x > 5` implying `x > 3`, they treat as unrelated.
+
+`@watch(condition, body)` notes everything a condition looks at while it is asked, and asks again when one of those changes. `@watch-each` asks it of every thing, as `it`. The answers are not kept in the world, but worked out again from it after undo or restore.
 
 ## Limits
 

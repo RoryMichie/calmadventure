@@ -1,13 +1,18 @@
 // Events, actions, and the rules that answer them.
 //
-// The when rules of an action are tried closest first: those about the noun
-// itself, then its kind, then that kind's parent, up to those about nothing
-// in particular. Among those about the same noun, the second noun decides in
-// the same way; then one with a condition goes before one without; then the
-// newest goes first. The first that applies takes the place of the rest,
-// unless it says pass. Before and after rules all run. Stop, anywhere, ends the
-// action there. An event has no such contest: all its when rules run, in
-// the order they were written.
+// Doing something is a predicate. Told, it happens: the guard takes the
+// lamp. Asked, it is a condition, true while it is being done: if the guard
+// is taking the lamp. With nobody mentioned it is about the player: when
+// taking the lamp.
+//
+// "when", "before" and "after" take any condition with an action or event in
+// it, and the rule is kept with whichever ones could make it true. Of the
+// when rules of an action whose conditions are true, the closest answers in
+// place of the rest: the one whose condition implies the others', or the
+// newest, where neither implies the other. It can say pass, to go on to the
+// next. Before and after rules all run. Stop, anywhere, ends the action
+// there. An event has no such contest: all its when rules run, in the order
+// they were written.
 
 event is a kind
 action is a kind of event
@@ -17,84 +22,116 @@ when-rules is a property
 before-rules is a property
 after-rules is a property
 
-def in declaration: (name: fresh) is an action of (who: rest) = @object(name)
+def in declaration: (name: fresh) is an event = @verb(name)
+def in declaration: (name: fresh) is an action of (who: rest) = @verb(name)
 def at g: (what) is an action of (who) {
   what is an action
   what's performer is who
 }
 
+happening is a variable // the action or event going on
 actor is a variable
 noun is a variable
 second noun is a variable
 remaining rules is a variable
 finished is a variable
 
-// What a rule is about: when taking (the lamp), putting (an item in the box),
-// going (north provided the lamp is lit). It is a list of the noun, the
-// second noun and the condition, any of which may be nothing.
+// Asking whether something is being done
 
-def in concern: (one) = @list(one, nothing, nothing)
-def in concern: (one) (between: preposition) (two) = @list(one, two, nothing)
-def in concern: provided (test: unrun condition) = @list(nothing, nothing, @packet(test))
-def in concern: (one) provided (test: unrun condition) = @list(one, nothing, @packet(test))
-def in concern: (one) (between: preposition) (two) provided (test: unrun condition) = @list(one, two, @packet(test))
-def at b1: anything = @list(nothing, nothing, nothing)
+def in preposition: to = nothing
+def in preposition: with = nothing
+def in preposition: in = nothing
+def in preposition: on = nothing
+def in preposition: into = nothing
+def in preposition: onto = nothing
+def in preposition: from = nothing
+def in preposition: about = nothing
 
-// A rule is that list with the rule's packet after it
+def in objects: (what: unrun tight description) = @about(noun, @packet(what))
+def in objects: (between: preposition) (other: unrun tight description) = @about(second noun, @packet(other))
+def in objects: (what: unrun tight description) (between: preposition) (other: unrun tight description knowing what) = @if(@about(noun, @packet(what)), {@about(second noun, @packet(other))}, false)
 
-def rule about (concern) doing (body) = @join(concern, @list(@packet(body)))
-def answer (happening) with (rule) {
-  if happening is an action {
-    put rule at the front of happening's when-rules
-  } else {
-    put rule at the end of happening's when-rules
+def (act) done by (who: unrun description) = @if(@equal(happening, act), {@about(actor, @packet(who))}, false)
+
+def in condition at e: (act: doing) = act done by player
+def in condition at e: (act: doing) (objects: unrun objects) = @if(act done by player, @packet(objects), false)
+def in condition at e: (who: unrun description) is (act: doing) = asked act of @packet(who) and {true}
+def in condition at e: (who: unrun description) is (act: doing) (objects: unrun objects knowing who) = asked act of @packet(who) and @packet(objects)
+def in condition at e: (who: unrun description) (act: does) = asked act of @packet(who) and {true}
+def in condition at e: (who: unrun description) (act: does) (objects: unrun objects knowing who) = asked act of @packet(who) and @packet(objects)
+def in condition at e: (who: unrun private description) is not (act: doing) = @not(asked act of @packet(who) and {true})
+def in condition at e: (who: unrun private description) is not (act: doing) (objects: unrun private objects) = @not(asked act of @packet(who) and @packet(objects))
+def asked (act) of (who) and (objects) = @if(@equal(happening, act), {@if(@about(actor, @packet(who)), @packet(objects), false)}, false)
+
+// Rules. One is a list of its condition and its body.
+
+def when (test: unrun condition) (body: tail knowing test) {
+  for each act in actions in @packet(test) {
+    if act is an action {
+      put @list(@packet(test), @packet(body)) at the front of act's when-rules
+    } else {
+      put @list(@packet(test), @packet(body)) at the end of act's when-rules
+    }
   }
 }
-def when (happening) (body: tail) = answer happening with rule about anything doing @packet(body)
-def when (happening) (concern: concern) (body: tail) = answer happening with rule about concern doing @packet(body)
-def before (happening) (body: tail) = put (rule about anything doing @packet(body)) at the front of happening's before-rules
-def before (happening) (concern: concern) (body: tail) = put (rule about concern doing @packet(body)) at the front of happening's before-rules
-def after (happening) (body: tail) = put (rule about anything doing @packet(body)) at the end of happening's after-rules
-def after (happening) (concern: concern) (body: tail) = put (rule about concern doing @packet(body)) at the end of happening's after-rules
-
-def in condition at e: (x: phrase) suits (wanted: phrase) = whether wanted is nothing or @is-a(x, wanted)
-def in condition at e: (rule: phrase) is conditional = whether @item(rule, 3) is a packet
-def in condition at e: (rule: phrase) holds = whether not rule is conditional or @run(@item(rule, 3))
-def in condition at e: (rule: phrase) applies = whether noun suits @item(rule, 1) and second noun suits @item(rule, 2) and rule holds
-
-// The rules that suit a thing, by going up from it through its kinds. The
-// order they were in is kept within each, so sorting by the least important
-// part first leaves the most important in charge.
-def at b1: (rules) with item (n) closest to (x) {
-  if x is a thing {
-    (rules where @item(it, n) is x) joined to rules with item n closest to @kind-of(x)
-  } else {
-    rules where @item(it, n) is nothing
-  }
+def before (test: unrun condition) (body: tail knowing test) {
+  for each act in actions in @packet(test), put @list(@packet(test), @packet(body)) at the front of act's before-rules
 }
-def at b1: conditional first of (rules) = (rules where it is conditional) joined to (rules where not it is conditional)
-def at b1: closest first of (rules) = ((conditional first of rules) with item 2 closest to second noun) with item 1 closest to noun
+def after (test: unrun condition) (body: tail knowing test) {
+  for each act in actions in @packet(test), put @list(@packet(test), @packet(body)) at the end of act's after-rules
+}
+def at b1: values of (where: place) in (test) = @values(@packet(test), where)
+def at b1: actions in (test) = checked values of happening in @packet(test)
+def at b1: checked (actions) {
+  if actions is nothing, @fail("this needs something that happens, such as taking the lamp. For something that is so, say becomes: when the lamp becomes lit. Each side of an [']or['] needs its own")
+  if actions is empty, @fail("this can never be true, since only one thing happens at a time. For either of two, say [']or[']")
+  actions
+}
 
-def follow rule (rule) = @run(@item(rule, 4))
 def follow all (rules) {
   for each rule in rules {
-    if rule applies, follow rule rule
+    if @run(@item(rule, 1)), @run(@item(rule, 2))
   }
 }
-// A condition is asked when its rule's turn comes, as one that passed may
-// have changed the answer
-def follow first of (rules) {
-  if rules {
-    remaining rules is @from(rules, 2)
-    if @item(rules, 1) holds, follow rule @item(rules, 1) else pass
+// Conditions are asked again each time one passes, as it may have changed
+// the answers
+def follow closest of (rules) = follow number @closest(rules) of rules
+def follow number (n) of (rules) {
+  if n {
+    remaining rules is @without(rules, n)
+    @run(@item(@item(rules, n), 2))
   }
 }
-def pass = follow first of remaining rules
+def pass = follow closest of remaining rules
+
+// Becoming. This is a moment too, but there is nothing for a rule to take
+// the place of, so all of them run, each time, straight after the change.
+// A change is a list of what to watch: the condition, whether to ask it of
+// each thing, and what else has to be true at the time.
+
+def in change at e: (test: unrun becoming condition) = @list(@list(@packet(test), false, true))
+def in change at e: (what: unrun indefinite) (test: unrun becoming its condition knowing what) = @list(@list({whether it is not abstract and what and test}, true, true))
+def in change at f: (change: change) and (test: unrun condition knowing change) = each of change as one, @list(@item(one, 1), @item(one, 2), {whether @run(@item(one, 3)) and test})
+def in change at f: (test: unrun private condition) and (change: change) = each of change as one, @list(@item(one, 1), @item(one, 2), {whether @run(@item(one, 3)) and test})
+def in change at f1: (x: private change) or (y: private change) = x joined to y
+def when (change: change) (body: tail knowing change) {
+  for each one in change {
+    if @item(one, 2) {
+      @watch-each(@item(one, 1), {if @run(@item(one, 3)), body})
+    } else {
+      @watch(@item(one, 1), {if @run(@item(one, 3)), body})
+    }
+  }
+}
 
 // Performing
 
-def perform (act) by (who) on (what) and (other) = enact act by who on what and other, then put back actor, noun, second noun, remaining rules
-def enact (act) by (who) on (what) and (other), then put back (old actor), (old noun), (old second), (old rules) {
+def perform (act) by (who) on (what) and (other) = enact act by who on what and other, then put back happening, actor, noun, second noun, remaining rules
+def enact (act) by (who) on (what) and (other), then put back (old act), (old actor), (old noun), (old second), (old rules) {
+  make sure of who
+  make sure of what
+  make sure of other
+  happening is act
   actor is who
   noun is what
   second noun is other
@@ -105,29 +142,34 @@ def enact (act) by (who) on (what) and (other), then put back (old actor), (old 
   @attempt({
     follow all act's before-rules
     if act is an action {
-      follow first of closest first of act's when-rules
+      follow closest of act's when-rules
     } else {
       follow all act's when-rules
     }
     follow all act's after-rules
   })
+  happening is old act
   actor is old actor
   noun is old noun
   second noun is old second
   remaining rules is old rules
 }
+def make sure of (x) {
+  if x is a thing and x is abstract, @fail("[@name(x)] is a kind of thing, and this needs to know which one. To pick one, say: a random [@name(x)]")
+}
 
-def in preposition: to = nothing
-def in preposition: with = nothing
-def in preposition: in = nothing
-def in preposition: on = nothing
-def in preposition: into = nothing
-def in preposition: onto = nothing
-def in preposition: from = nothing
-def in preposition: about = nothing
+def at g: (who) (act: does) = perform act by who on nothing and nothing
+def at g: (who) (act: does) (what: tight phrase) = perform act by who on what and nothing
+def at g: (who) (act: does) (between: preposition) (other: tight phrase) = perform act by who on nothing and other
+def at g: (who) (act: does) (what: tight phrase) (between: preposition) (other: tight phrase) = perform act by who on what and other
 def at b: (who).(verb: word) = perform @action-called(verb) by who on nothing and nothing
 def at b: (who).(verb: word) (what) = perform @action-called(verb) by who on what and nothing
 def at b: (who).(verb: word) (what) (between: preposition) (other) = perform @action-called(verb) by who on what and other
+
+// What the player is told of something done: one thing if they did it, and
+// another if they saw it done
+
+def report (mine) or (theirs) = if actor is player {say mine} else if actor is visible {say theirs}
 
 // The events every story has
 
@@ -141,6 +183,7 @@ game over is a bool
 
 def begin play {
   for each one in all instances of entity, one's initialize
+  @begin-watching()
   happen play begins
   if story title is not "", say story title
   if story author is not "", say "by [story author]"

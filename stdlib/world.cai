@@ -73,6 +73,8 @@ def in place: (owner: tight phrase)'s (name: property) = @reference(owner, name)
 def in place: its (name: property) = @reference(@it(), name)
 def at g: (thing) is (adjective: property) = @set(@reference(thing, adjective), true)
 def at g: (thing) is not (adjective: property) = @set(@reference(thing, adjective), false)
+def at g: (thing) becomes (adjective: property) = @set(@reference(thing, adjective), true)
+def at g: (thing) becomes not (adjective: property) = @set(@reference(thing, adjective), false)
 def in condition at e: (x: phrase) is (adjective: property) = @get(@reference(x, adjective))
 def in condition at e: (x: phrase) is not (adjective: property) = @not(@get(@reference(x, adjective)))
 
@@ -187,6 +189,9 @@ def play begins here = @move(player, @it())
 
 def in condition at e: (x: phrase) is see-through = whether x is not openable or x is open
 def in condition at e: (x: phrase) is not see-through = whether not x is see-through
+def in condition at e: (x: phrase) is visible = @contains(everything visible, x)
+def in condition at e: (x: phrase) is not visible = @not(@contains(everything visible, x))
+def at b1: everything visible = everything in player's location joined to everything in player
 def at b1: everything in (holder) {
   @contents(holder) joined to everything inside each of @contents(holder)
 }

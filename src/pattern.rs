@@ -65,10 +65,15 @@ fn parse_kind(text: &str) -> Result<Kind, String> {
         found
     };
     let mut unrun = take("unrun");
+    let private = take("private");
+    let becoming = take("becoming");
+    let its = take("its");
     let binding = if take("loose") {
         Binding::Loose
     } else if take("tight") {
         Binding::Tight
+    } else if take("untold") {
+        Binding::Untold
     } else {
         Binding::Any
     };
@@ -94,7 +99,10 @@ fn parse_kind(text: &str) -> Result<Kind, String> {
         "variable" => Kind::Variable,
         "property" => Kind::Property,
         "symbol" => Kind::Symbol,
-        _ => Kind::Group { group: group.into(), unrun, binding, many, knowing },
+        "naming" => Kind::Naming,
+        "doing" => Kind::Doing,
+        "does" => Kind::Does,
+        _ => Kind::Group { group: group.into(), unrun, binding, many, knowing, private, its, becoming },
     })
 }
 
