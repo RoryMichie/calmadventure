@@ -3,8 +3,8 @@
 //!
 //! A group of patterns is matched at a position once, giving every place
 //! a reading could end, with the best reading for each. Better is: more
-//! literal characters; then things named in full; then fewer patterns
-//! used. Readings equal in all three become a `Node::Choice`, which is an
+//! literal characters; then things named in full; then more guards passed;
+//! then fewer patterns used. Readings equal in all become a `Node::Choice`, an
 //! error in source and "Which do you mean" in play.
 //!
 //! Patterns that begin with a hole of their own group (`(a) + (b)`) are
@@ -21,6 +21,7 @@ use std::rc::Rc;
 pub struct Score {
     literal: u32,
     exact: u32,
+    guards: u32,
     patterns: u32,
 }
 
@@ -29,6 +30,7 @@ impl Score {
         Score {
             literal: self.literal + other.literal,
             exact: self.exact + other.exact,
+            guards: self.guards + other.guards,
             patterns: self.patterns + other.patterns,
         }
     }
@@ -37,8 +39,8 @@ impl Score {
         Score { literal: count as u32, ..Score::default() }
     }
 
-    fn rank(self) -> (u32, u32, std::cmp::Reverse<u32>) {
-        (self.literal, self.exact, std::cmp::Reverse(self.patterns))
+    fn rank(self) -> (u32, u32, u32, std::cmp::Reverse<u32>) {
+        (self.literal, self.exact, self.guards, std::cmp::Reverse(self.patterns))
     }
 }
 
@@ -373,7 +375,7 @@ impl Matcher {
                 return;
             }
             let Some(args) = self.guarded(vm, def.1, args, start, pos) else { return };
-            let score = score.plus(Score { patterns: 1, ..Score::default() });
+            let score = score.plus(Score { patterns: 1, guards: def.1.guard.is_some() as u32, ..Score::default() });
             let node = Rc::new(Node::Call { def: index, args });
             add(out, start, Reading { end: pos, level: def.1.level, score, node });
             return;
@@ -718,12 +720,12 @@ impl Matcher {
                         None => continue,
                     }
                 };
-                let score = Score { literal: words.len() as u32, exact: 0, patterns: 1 };
+                let score = Score { literal: words.len() as u32, patterns: 1, ..Score::default() };
                 add(found, pos, Reading { end, level: 100, score, node: Rc::new(node) });
             }
         }
         if let Some(Meta::Value(value)) = self.at(pos).and_then(|s| vm.world.meta_of(s)) {
-            let score = Score { literal: 1, exact: 0, patterns: 1 };
+            let score = Score { literal: 1, patterns: 1, ..Score::default() };
             add(found, pos, Reading { end: pos + 1, level: 100, score, node: Rc::new(Node::Literal(value.clone())) });
         }
     }
@@ -814,7 +816,7 @@ impl Matcher {
                 if !words.split(' ').all(known) {
                     continue;
                 }
-                let score = Score { literal: words.len() as u32, exact: names.contains(&words) as u32, patterns: 1 };
+                let score = Score { literal: words.len() as u32, exact: names.contains(&words) as u32, patterns: 1, guards: 0 };
                 add(&mut found, pos, Reading { end, level: 100, score, node: Rc::new(Node::Object(id)) });
             }
         }

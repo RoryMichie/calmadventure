@@ -154,6 +154,13 @@ fn a_guard_decides_whether_a_pattern_fits() {
 }
 
 #[test]
+fn a_general_command_answers_what_a_guarded_one_refuses() {
+    let source = "The apple is an item in the den\nthe apple is edible\nThe fence is an item in the den\ndef in amount: (n: digits) = @number(n)\ndef in even: (n: amount) provided n mod 2 is 0 = n\ndef in snack: (x: visible) provided x is edible = x\nwhen typing \"split [n: amount]\", say \"That's not even.\"\nwhen typing \"split [n: even]\", say n / 2\nwhen typing \"nibble [x: snack]\", say \"Yum.\"\nwhen typing \"nibble [x: visible]\", say \"[the x] would break your teeth.\"";
+    let answers = play(source, 1, &["split 6", "split 7", "split hairs", "nibble apple", "nibble fence", "nibble moon"]);
+    assert_eq!(answers, ["3", "That's not even.", "I don't understand that sentence.", "Yum.", "The fence would break your teeth.", "You can't see any such thing."]);
+}
+
+#[test]
 fn a_guard_in_source_tests_only_what_cannot_change() {
     let defs = "def in even: (n: phrase) provided n mod 2 is 0 = n\ndef halve (n: even) = n / 2\ngold is a number\ngold is 4\n";
     assert_eq!(says(&format!("{defs}say (halve 6)\nsay (halve 2 + 2)")), "3\n2\n");

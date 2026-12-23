@@ -55,7 +55,7 @@ A list is narrowed the same way, as in `everything in the den where it is edible
 
 ## Which reading wins
 
-The reading with the most literal characters; then the one with more things named in full; then the one using fewer patterns. A tie after that is an error in source that shows each reading, and a question in play.
+The reading with the most literal characters; then the one with more things named in full; then the one that passed more guards; then the one using fewer patterns. So a command for `[n: even]` goes before one for `[n: amount]`, which can say what was wrong with the rest. A tie after that is an error in source that shows each reading, and a question in play.
 
 Levels say what may be an operand of what: a hole at the edge of a pattern takes only readings of its own level or tighter. A pattern open at an edge is 10 if it doesn't say, and one closed at both ends is 100. Phrases that give a value are 85, so that `count of things + 1` adds to the count.
 
