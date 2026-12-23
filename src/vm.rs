@@ -921,7 +921,7 @@ impl Vm {
                 let elems = parse_pattern(&chars(&pattern), true).or_else(fault)?;
                 self.add_def(Def {
                     group: "command".into(),
-                    level: 10,
+                    level: OPEN,
                     head: pattern.to_lowercase(),
                     elems,
                     guard: None,

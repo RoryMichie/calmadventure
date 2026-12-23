@@ -16,7 +16,7 @@ before-rules is a property
 after-rules is a property
 
 def in declaration: (name: fresh) is an action of (who: rest) = @object(name)
-def at 15: (what) is an action of (who) {
+def at g: (what) is an action of (who) {
   what is an action
   what's performer is who
 }
@@ -42,8 +42,8 @@ def before (happening) (about) (body: tail) = put @list(about, @packet(body)) at
 def after (happening) (body: tail) = put @list(nothing, @packet(body)) at the end of happening's after-rules
 def after (happening) (about) (body: tail) = put @list(about, @packet(body)) at the end of happening's after-rules
 
-def in condition at 40: (rule: phrase) applies = whether @item(rule, 1) is nothing or @is-a(noun, @item(rule, 1))
-def at 85: applicable (rules) = rules where it applies
+def in condition at e: (rule: phrase) applies = whether @item(rule, 1) is nothing or @is-a(noun, @item(rule, 1))
+def at b1: applicable (rules) = rules where it applies
 def follow rule (rule) = @run(@item(rule, 2))
 def follow all (rules) {
   for each rule in applicable rules, follow rule rule
@@ -88,9 +88,9 @@ def in preposition: in = nothing
 def in preposition: on = nothing
 def in preposition: from = nothing
 def in preposition: about = nothing
-def at 90: (who).(verb: word) = perform @action-called(verb) by who on nothing and nothing
-def at 90: (who).(verb: word) (what) = perform @action-called(verb) by who on what and nothing
-def at 90: (who).(verb: word) (what) (between: preposition) (other) = perform @action-called(verb) by who on what and other
+def at b: (who).(verb: word) = perform @action-called(verb) by who on nothing and nothing
+def at b: (who).(verb: word) (what) = perform @action-called(verb) by who on what and nothing
+def at b: (who).(verb: word) (what) (between: preposition) (other) = perform @action-called(verb) by who on what and other
 
 // The events every story has
 

@@ -49,8 +49,8 @@ def scope visible = everything in player's location joined to everything in play
 def scope reachable = everything in player's location joined to everything in player
 def scope ground = everything in player's location
 def scope directions = all instances of direction
-def in condition at 40: (x: phrase) is held by (who: phrase) = @contains(everything in who, x)
-def in condition at 40: (x: phrase) is not held by (who: phrase) = whether not x is held by who
+def in condition at e: (x: phrase) is held by (who: phrase) = @contains(everything in who, x)
+def in condition at e: (x: phrase) is not held by (who: phrase) = whether not x is held by who
 
 def in pronoun: me = player
 def in pronoun: myself = player
@@ -60,10 +60,10 @@ def in pronoun: them = last noun
 
 // A line that couldn't be read
 
-def at 85: reason of (report) = @item(report, 1)
-def at 85: failed scope of (report) = @item(report, 2)
-def at 85: choices of (report) = @item(report, 4)
-def at 85: line of (report) = @item(report, 8)
+def at b1: reason of (report) = @item(report, 1)
+def at b1: failed scope of (report) = @item(report, 2)
+def at b1: choices of (report) = @item(report, 4)
+def at b1: line of (report) = @item(report, 8)
 
 def in root: #meta-misunderstood (report: symbol) {
   if reason of report is "which" {
@@ -100,4 +100,4 @@ def complaint for (scope) {
     "You can't see any such thing."
   }
 }
-def at 85: alternatives (things) = @english-list(each of things as one, definite name of one, "or")
+def at b1: alternatives (things) = @english-list(each of things as one, definite name of one, "or")

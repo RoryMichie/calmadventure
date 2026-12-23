@@ -47,7 +47,7 @@ impl Score {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Reading {
     pub end: usize,
-    pub level: u8,
+    pub level: Level,
     pub score: Score,
     pub node: Rc<Node>,
 }
@@ -336,7 +336,7 @@ impl Matcher {
             for reading in readings {
                 for (index, def) in &growing {
                     let Some(Elem::Hole { name, kind: Kind::Group { unrun, .. } }) = def.elems.first() else { continue };
-                    if reading.level < def.level || reading.end == pos {
+                    if reading.level > def.level || reading.end == pos {
                         continue;
                     }
                     let arg = if *unrun { Arg::Unrun(reading.node.clone()) } else { Arg::Run(reading.node.clone()) };
@@ -415,14 +415,14 @@ impl Matcher {
             }
             Elem::Hole { name, kind } => {
                 let own = |g: &Name| g == group;
-                let least = match kind {
+                let latest = match kind {
                     Kind::Group { group: g, .. } if own(g) && (i == 0 || i + 1 == elems.len()) => {
                         let infix = i > 0 && matches!(&elems[0], Elem::Hole { kind: Kind::Group { group: g, .. }, .. } if own(g));
-                        def.1.level + infix as u8
+                        def.1.level - infix as Level
                     }
-                    _ => 0,
+                    _ => Level::MAX,
                 };
-                for (end, arg, more) in self.hole(vm, kind, &elems[i + 1..], pos, locals, args, least) {
+                for (end, arg, more) in self.hole(vm, kind, &elems[i + 1..], pos, locals, args, latest) {
                     args.push((name.clone(), arg));
                     next(self, vm, end, more, args);
                     args.pop();
@@ -492,7 +492,7 @@ impl Matcher {
         pos: usize,
         locals: usize,
         args: &[(Name, Arg)],
-        least: u8,
+        latest: Level,
     ) -> Vec<(usize, Arg, Score)> {
         let text = |me: &Matcher, end: usize| {
             let text: String = me.input[pos..end].iter().filter_map(|c| char_of(*c)).collect();
@@ -520,10 +520,10 @@ impl Matcher {
                     self.note(pos, || "a phrase".into(), None);
                 }
                 let arg = |node: &Rc<Node>| if *unrun { Arg::Unrun(node.clone()) } else { Arg::Run(node.clone()) };
-                let fits = |level: u8| match binding {
-                    Binding::Any => level >= least,
-                    Binding::Loose => level < TIGHT,
-                    Binding::Tight => level >= TIGHT,
+                let fits = |level: Level| match binding {
+                    Binding::Any => level <= latest,
+                    Binding::Loose => level > TIGHT,
+                    Binding::Tight => level <= TIGHT,
                 };
                 found.iter().filter(|r| fits(r.level)).map(|r| (r.end, arg(&r.node), r.score)).collect()
             }
@@ -721,12 +721,12 @@ impl Matcher {
                     }
                 };
                 let score = Score { literal: words.len() as u32, patterns: 1, ..Score::default() };
-                add(found, pos, Reading { end, level: 100, score, node: Rc::new(node) });
+                add(found, pos, Reading { end, level: CLOSED, score, node: Rc::new(node) });
             }
         }
         if let Some(Meta::Value(value)) = self.at(pos).and_then(|s| vm.world.meta_of(s)) {
             let score = Score { literal: 1, patterns: 1, ..Score::default() };
-            add(found, pos, Reading { end: pos + 1, level: 100, score, node: Rc::new(Node::Literal(value.clone())) });
+            add(found, pos, Reading { end: pos + 1, level: CLOSED, score, node: Rc::new(Node::Literal(value.clone())) });
         }
     }
 
@@ -750,7 +750,7 @@ impl Matcher {
             match inside {
                 Some((end, words)) => add(found, pos, Reading {
                     end: end + 1,
-                    level: 100,
+                    level: CLOSED,
                     score: Score::literal(end + 1 - pos),
                     node: Rc::new(Node::Packet(words.as_str().into())),
                 }),
@@ -780,7 +780,7 @@ impl Matcher {
                 at = self.skip_lines(vm, at + 1);
             }
         }
-        add(found, pos, Reading { end: at + 1, level: 100, score, node: Rc::new(Node::Host { name, args }) });
+        add(found, pos, Reading { end: at + 1, level: CLOSED, score, node: Rc::new(Node::Host { name, args }) });
     }
 
     /// A thing in a scope, by any of its words, by a pronoun, or as a
@@ -803,7 +803,7 @@ impl Matcher {
         let mut found = Vec::new();
         if let Some(Meta::Value(Value::Object(id))) = self.at(pos).and_then(|s| vm.world.meta_of(s)) {
             if things.contains(id) {
-                found.push(Reading { end: pos + 1, level: 100, score: Score::literal(1), node: Rc::new(Node::Object(*id)) });
+                found.push(Reading { end: pos + 1, level: CLOSED, score: Score::literal(1), node: Rc::new(Node::Object(*id)) });
             }
             return found;
         }
@@ -817,7 +817,7 @@ impl Matcher {
                     continue;
                 }
                 let score = Score { literal: words.len() as u32, exact: names.contains(&words) as u32, patterns: 1, guards: 0 };
-                add(&mut found, pos, Reading { end, level: 100, score, node: Rc::new(Node::Object(id)) });
+                add(&mut found, pos, Reading { end, level: CLOSED, score, node: Rc::new(Node::Object(id)) });
             }
         }
         if vm.world.groups.contains_key("pronoun") {

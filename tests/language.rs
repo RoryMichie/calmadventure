@@ -50,6 +50,19 @@ fn arithmetic_binds_as_usual() {
 }
 
 #[test]
+fn levels_are_letters_and_near_them() {
+    // Just before *, just after it, and just before +, which are in order
+    let defs = "def at c-1: (x) pow (y) = x * x\ndef at c1: (x) then (y) = x * 10 + y\ndef at d-1: (x) plus (y) = x + y\n";
+    assert_eq!(says(&format!("{defs}say 2 * 3 pow 2")), "18\n");
+    assert_eq!(says(&format!("{defs}say 1 then 2 * 3")), "16\n");
+    assert_eq!(says(&format!("{defs}say 1 plus 2 then 3")), "24\n");
+    for wrong in ["40", "b10", "b-", "bb", "b0"] {
+        let message = error(&format!("def at {wrong}: (x) plus (y) = x"));
+        assert!(message.contains("is not a level"), "{message}");
+    }
+}
+
+#[test]
 fn bare_code_runs_now_and_braces_wait() {
     let source = "gold is a number\ngold is 5\nnow is a variable\nlater is a variable\nnow is gold\nlater is {gold}\ngold is 9\nsay now\nsay later";
     assert_eq!(says(source), "5\n9\n");

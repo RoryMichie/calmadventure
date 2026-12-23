@@ -149,9 +149,26 @@ pub fn parse_pattern(text: &[Sym], for_player: bool) -> Result<Vec<Elem>, String
     Ok(elems)
 }
 
-/// How tightly a pattern binds when it doesn't say: one with a phrase at
-/// either edge loosely, and one closed at both ends as tightly as a name.
-pub fn default_level(elems: &[Elem]) -> u8 {
+/// Read a level: a letter, or a little after or before one, as in b1 and
+/// b-1.
+pub fn parse_level(text: &str) -> Result<Level, String> {
+    let wrong = || format!("\"{text}\" is not a level; one is a letter, like b, or up to 9 after or before it, like b1 or b-1");
+    let first = text.bytes().next().filter(u8::is_ascii_lowercase).ok_or_else(wrong)?;
+    let (digits, sign) = match text[1..].strip_prefix('-') {
+        Some(rest) => (rest, -1),
+        None => (&text[1..], 1),
+    };
+    let offset = match digits.as_bytes() {
+        [] if sign == 1 => 0,
+        [digit @ b'1'..=b'9'] => (digit - b'0') as Level,
+        _ => return Err(wrong()),
+    };
+    Ok(letter(first) + sign * offset)
+}
+
+/// When a pattern groups if it doesn't say: late with a phrase at either
+/// edge, and as soon as a name when closed at both.
+pub fn default_level(elems: &[Elem]) -> Level {
     let open = |e: Option<&Elem>| matches!(e, Some(Elem::Hole { kind: Kind::Group { .. }, .. }));
-    if open(elems.first()) || open(elems.last()) { 10 } else { 100 }
+    if open(elems.first()) || open(elems.last()) { OPEN } else { CLOSED }
 }

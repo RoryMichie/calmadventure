@@ -20,8 +20,8 @@ The player's root reaches only the groups its holes name, and none of those lead
 
 ```
 def shout (words) = say "[words]!"
-def at 50: (x) + (y) = @add(x, y)
-def in condition at 40: (x: phrase) is (y: phrase) = @equal(x, y)
+def at d: (x) + (y) = @add(x, y)
+def in condition at e: (x: phrase) is (y: phrase) = @equal(x, y)
 def scope held = @contents(player)
 replace def shout (words) = say words
 ```
@@ -38,7 +38,7 @@ A hole is `(name: kind)`. The kinds:
 * `fresh`: words that need not mean anything yet.
 * `block`, `declarations`, `variable`, `property`, `symbol`: as the kernel uses them.
 
-`tight` and `loose` before a group limit it to levels from 90 up, and below. `knowing <hole>` after a group makes the names introduced in an earlier hole usable in this one, which is how the body of `when typing "take [item: held]"` can say `item`.
+`tight` before a group limits it to what groups by level b, and `loose` to what groups after. `knowing <hole>` after a group makes the names introduced in an earlier hole usable in this one, which is how the body of `when typing "take [item: held]"` can say `item`.
 
 ## Guards
 
@@ -58,7 +58,7 @@ A list is narrowed the same way, as in `everything in the den where it is edible
 
 The reading with the most literal characters; then the one with more things named in full; then the one that passed more guards; then the one using fewer patterns. So a command for `[n: even]` goes before one for `[n: number]`, which can say what was wrong with the rest. A tie after that is an error in source that shows each reading, and a question in play.
 
-Levels say what may be an operand of what: a hole at the edge of a pattern takes only readings of its own level or tighter. A pattern open at an edge is 10 if it doesn't say, and one closed at both ends is 100. Phrases that give a value are 85, so that `count of things + 1` adds to the count.
+A level says when a pattern groups. It is a letter, a before b, or up to 9 either side of one: `b1` is just after b and `b-1` just before it. A hole at the edge of a pattern, of the pattern's own group, takes only what groups by then. A pattern open at an edge is h if it doesn't say, and one closed at both ends is a. Phrases that give a value are b1, so that `count of things + 1` adds to the count. The letters in use are listed at the top of `kernel.cai`.
 
 ## Order
 

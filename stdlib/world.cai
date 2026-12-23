@@ -13,34 +13,34 @@ def (name: property) is a property = nothing
 // Kinds. A kind is a thing others take their properties from.
 
 abstract is a property
-def at 15: (kind) is a kind {
+def at g: (kind) is a kind {
   @set-it(kind)
   kind's abstract is true
 }
-def at 15: (kind) is a kind of (parent) {
+def at g: (kind) is a kind of (parent) {
   @become(kind, parent)
   kind is a kind
 }
-def at 15: (thing) is (article: a-or-an) (kind) {
+def at g: (thing) is (article: a-or-an) (kind) {
   @become(thing, kind)
   thing's abstract is false
   @set-it(thing)
 }
-def at 15: (thing) is (article: a-or-an) (kind) in (holder) {
+def at g: (thing) is (article: a-or-an) (kind) in (holder) {
   @become(thing, kind)
   thing's abstract is false
   @move(thing, holder)
   @set-it(thing)
 }
-def at 85: all instances of (kind) = @instances(kind) where it is not abstract
-def at 85: a new (kind) = made ready @create(kind)
-def at 85: made ready (thing) {
+def at b1: all instances of (kind) = @instances(kind) where it is not abstract
+def at b1: a new (kind) = made ready @create(kind)
+def at b1: made ready (thing) {
   thing's abstract is false
   thing's initialize
   thing
 }
-def in condition at 40: (x: phrase) is (article: a-or-an) (kind: phrase) = @is-a(x, kind)
-def in condition at 40: (x: phrase) is not (article: a-or-an) (kind: phrase) = @not(@is-a(x, kind))
+def in condition at e: (x: phrase) is (article: a-or-an) (kind: phrase) = @is-a(x, kind)
+def in condition at e: (x: phrase) is not (article: a-or-an) (kind: phrase) = @not(@is-a(x, kind))
 
 // Types of value. A quote is a text that hasn't been said, so it counts as
 // one. These give the names @type uses.
@@ -56,46 +56,46 @@ def in value-type: property = @list("property")
 def in value-type: variable = @list("variable")
 def in value-type: place = @list("place")
 def in value-type: stream = @list("stream")
-def at 85: type of (x) = @type(@packet(x))
-def in condition at 40: (x: phrase) is (article: a-or-an) (type: value-type) = @contains(type, type of @packet(x))
-def in condition at 40: (x: phrase) is not (article: a-or-an) (type: value-type) = @not(@contains(type, type of @packet(x)))
+def at b1: type of (x) = @type(@packet(x))
+def in condition at e: (x: phrase) is (article: a-or-an) (type: value-type) = @contains(type, type of @packet(x))
+def in condition at e: (x: phrase) is not (article: a-or-an) (type: value-type) = @not(@contains(type, type of @packet(x)))
 // Said of a variable, those words also declare one, so asking has to be the
 // closer fit
-def in condition at 40: (name: variable) is a (type: value-type) = @contains(type, type of @get(@reference(name)))
+def in condition at e: (name: variable) is a (type: value-type) = @contains(type, type of @get(@reference(name)))
 
 // Properties. "it" is the thing last introduced, or the one whose property
 // is being read.
 
 def it = @it()
-def at 90: (owner)'s (name: property) = @get(@reference(owner, name))
+def at b: (owner)'s (name: property) = @get(@reference(owner, name))
 def its (name: property) = @get(@reference(@it(), name))
 def in place: (owner: tight phrase)'s (name: property) = @reference(owner, name)
 def in place: its (name: property) = @reference(@it(), name)
-def at 15: (thing) is (adjective: property) = @set(@reference(thing, adjective), true)
-def at 15: (thing) is not (adjective: property) = @set(@reference(thing, adjective), false)
-def in condition at 40: (x: phrase) is (adjective: property) = @get(@reference(x, adjective))
-def in condition at 40: (x: phrase) is not (adjective: property) = @not(@get(@reference(x, adjective)))
+def at g: (thing) is (adjective: property) = @set(@reference(thing, adjective), true)
+def at g: (thing) is not (adjective: property) = @set(@reference(thing, adjective), false)
+def in condition at e: (x: phrase) is (adjective: property) = @get(@reference(x, adjective))
+def in condition at e: (x: phrase) is not (adjective: property) = @not(@get(@reference(x, adjective)))
 
 initialize is a property
 def to initialize (thing) (body: tail) = @set(@reference(thing, initialize), @packet(body))
 
 description is a property
 def description (text) = @set(@reference(@it(), description), text)
-def at 15: (thing) is also called (word) = @alias(thing, word)
+def at g: (thing) is also called (word) = @alias(thing, word)
 
 // Where things are
 
-def at 85: location of (thing) = @location(thing)
-def at 85: contents of (holder) = @contents(holder)
-def at 90: (thing)'s location = @location(thing)
-def at 90: (holder)'s contents = @contents(holder)
-def at 15: (thing) is in (holder) = @move(thing, holder)
-def at 15: (thing) is on (holder) = @move(thing, holder)
+def at b1: location of (thing) = @location(thing)
+def at b1: contents of (holder) = @contents(holder)
+def at b: (thing)'s location = @location(thing)
+def at b: (holder)'s contents = @contents(holder)
+def at g: (thing) is in (holder) = @move(thing, holder)
+def at g: (thing) is on (holder) = @move(thing, holder)
 def move (thing) to (holder) = @move(thing, holder)
 def remove (thing) from play = @move(thing, nothing)
-def in condition at 40: (x: phrase) is in (holder: phrase) = @equal(@location(x), holder)
-def in condition at 40: (x: phrase) is on (holder: phrase) = @equal(@location(x), holder)
-def in condition at 40: (x: phrase) has (y: phrase) = @equal(@location(y), x)
+def in condition at e: (x: phrase) is in (holder: phrase) = @equal(@location(x), holder)
+def in condition at e: (x: phrase) is on (holder: phrase) = @equal(@location(x), holder)
+def in condition at e: (x: phrase) has (y: phrase) = @equal(@location(y), x)
 
 // Names in text: [the lamp], [a lamp]. One declared with no article, as
 // Bob is, is given none.
@@ -103,10 +103,10 @@ def in condition at 40: (x: phrase) has (y: phrase) = @equal(@location(y), x)
 def in text-part: [the (thing: unrun phrase)] = {definite name of thing}
 def in text-part: [a (thing: unrun phrase)] = {indefinite name of thing}
 def in text-part: [an (thing: unrun phrase)] = {indefinite name of thing}
-def at 85: definite name of (x) {
+def at b1: definite name of (x) {
   if x is player {"you"} else if @is-a(x, x) and not @proper(x) {@concat("the ", @name(x))} else {x}
 }
-def at 85: indefinite name of (x) {
+def at b1: indefinite name of (x) {
   if x is player {"you"} else if @is-a(x, x) and not @proper(x) {@indefinite(@name(x))} else {x}
 }
 def (things) listed = @english-list(each of things as one, indefinite name of one)
@@ -175,8 +175,8 @@ down is also called "d"
 inside is also called "in"
 outside is also called "out"
 
-def at 85: the way (direction) from (room) = @get(@reference(room, direction))
-def at 15: (there) is (direction) of (here) {
+def at b1: the way (direction) from (room) = @get(@reference(room, direction))
+def at g: (there) is (direction) of (here) {
   @set(@reference(here, direction), there)
   @set(@reference(there, direction's opposite), here)
 }
@@ -185,14 +185,14 @@ def play begins here = @move(player, @it())
 // What can be reached from where. A shut container keeps its contents to
 // itself.
 
-def in condition at 40: (x: phrase) is see-through = whether x is not openable or x is open
-def in condition at 40: (x: phrase) is not see-through = whether not x is see-through
-def at 85: everything in (holder) {
+def in condition at e: (x: phrase) is see-through = whether x is not openable or x is open
+def in condition at e: (x: phrase) is not see-through = whether not x is see-through
+def at b1: everything in (holder) {
   @contents(holder) joined to everything inside each of @contents(holder)
 }
-def at 85: everything inside each of (holders) = flattened each of holders as one, everything showing in one
-def at 85: everything showing in (one) = if (one is see-through) and one is not a person {everything in one} else empty list
-def at 85: flattened (lists) = flattened lists onto empty list
-def at 85: flattened (lists) onto (so far) {
+def at b1: everything inside each of (holders) = flattened each of holders as one, everything showing in one
+def at b1: everything showing in (one) = if (one is see-through) and one is not a person {everything in one} else empty list
+def at b1: flattened (lists) = flattened lists onto empty list
+def at b1: flattened (lists) onto (so far) {
   if lists is empty {so far} else {flattened @from(lists, 2) onto (so far joined to first of lists)}
 }

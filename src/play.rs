@@ -6,7 +6,7 @@ use crate::vm::{Outcome, Request, Signal, Vm};
 use crate::world::World;
 use std::path::PathBuf;
 
-const MAGIC: &[u8] = b"CalmAdventure 1\n";
+const MAGIC: &[u8] = b"CalmAdventure 2\n";
 const MAX_UNDO: usize = 200;
 
 pub struct Game {

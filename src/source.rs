@@ -230,19 +230,18 @@ impl Vm {
             scope = words.get(1).map(|w| Name::from(*w));
             at += "scope ".len();
         } else if intro_end.is_some_and(|p| input[p] == ':' as Sym) {
-            let number = |text: &str| text.parse::<u8>().map_err(|_| format!("\"{text}\" is not a level from 0 to 254"));
             let known = match words[..] {
                 ["in", name] => {
                     group = name.into();
                     true
                 }
-                ["at", number_text] => {
-                    level = Some(number(number_text)?);
+                ["at", written] => {
+                    level = Some(parse_level(written)?);
                     true
                 }
-                ["in", name, "at", number_text] => {
+                ["in", name, "at", written] => {
                     group = name.into();
-                    level = Some(number(number_text)?);
+                    level = Some(parse_level(written)?);
                     true
                 }
                 _ => false,

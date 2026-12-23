@@ -127,8 +127,23 @@ pub enum Elem {
     Hole { name: Name, kind: Kind },
 }
 
-/// What a hole takes by level, when it says: `loose` only what binds
-/// below `TIGHT`, `tight` only the rest.
+/// When a pattern groups: the smaller, the sooner. A letter is `STEP`
+/// after the one before it, and `b1` and `b-1` are one either side of `b`.
+pub type Level = i16;
+pub const STEP: Level = 20;
+
+/// The level of a letter alone.
+pub const fn letter(letter: u8) -> Level {
+    (letter - b'a') as Level * STEP
+}
+
+/// Names, numbers, and patterns closed at both ends.
+pub const CLOSED: Level = letter(b'a');
+/// Patterns with a phrase at an edge.
+pub const OPEN: Level = letter(b'h');
+
+/// What a hole takes by level, when it says: `tight` only what groups by
+/// `TIGHT`, `loose` only the rest.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum Binding {
     Any,
@@ -136,7 +151,7 @@ pub enum Binding {
     Tight,
 }
 
-pub const TIGHT: u8 = 90;
+pub const TIGHT: Level = letter(b'b');
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Kind {
@@ -173,7 +188,7 @@ pub enum Body {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Def {
     pub group: Name,
-    pub level: u8,
+    pub level: Level,
     pub head: String,
     pub elems: Vec<Elem>,
     /// The definition of what comes after `provided`: a test of what the
