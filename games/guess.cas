@@ -10,14 +10,14 @@ story author starts as "CalmComputers"
 secret starts at 0
 guesses starts at 0
 
-def in root: #meta-play-start {
+def in root: #play-start {
   say story title
   say "by [story author]"
   secret is a random number from 1 to 100
   say "I'm thinking of a number from 1 to 100. What is it?"
 }
 
-def in root: #meta-command-start (guess: digits) #meta-command-end {
+def in root: #command-start (guess: digits) #command-end {
   @begin-turn()
   guesses += 1
   let n be @number(guess)
@@ -31,10 +31,10 @@ def in root: #meta-command-start (guess: digits) #meta-command-end {
   }
 }
 
-def in root: #meta-command-start undo #meta-command-end = @undo()
-def in root: #meta-command-start quit #meta-command-end = @quit()
+def in root: #command-start undo #command-end = @undo()
+def in root: #command-start quit #command-end = @quit()
 
 // Anything else the player types
-def in root: #meta-misunderstood (report: symbol) = say "That isn't a number."
+def in root: #misunderstood (report: symbol) = say "That isn't a number."
 
-def in root: #meta-status = say "Guesses: [guesses]" without a new line
+def in root: #status = say "Guesses: [guesses]" without a new line

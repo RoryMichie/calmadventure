@@ -14,7 +14,7 @@ pub type Name = Rc<str>;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Meta {
-    /// Written `#meta-name` in source.
+    /// Written `#name` in source.
     Named(String),
     /// A finished value standing in a stream as one symbol.
     Value(Value),
@@ -355,7 +355,7 @@ pub struct World {
 pub const OBJECT_KEYS: u32 = 1 << 30;
 
 impl World {
-    /// The symbol for `#meta-name`, new if the name is.
+    /// The symbol for `#name`, new if the name is.
     pub fn meta(&mut self, name: &str) -> Sym {
         let name = name.to_lowercase();
         let found = self.metas.iter().position(|m| matches!(m, Meta::Named(n) if *n == name));
@@ -419,7 +419,7 @@ pub fn show(world: &World, stream: &[Sym]) -> String {
         match world.meta_of(sym) {
             None => out.push(char::from_u32(sym as u32).unwrap_or('\u{fffd}')),
             Some(Meta::Named(name)) => {
-                out.push_str("#meta-");
+                out.push('#');
                 out.push_str(name);
             }
             Some(Meta::Value(Value::Object(id))) => out.push_str(&world.objects[*id as usize].name),

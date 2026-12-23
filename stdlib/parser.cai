@@ -9,14 +9,14 @@ last noun is a variable
 
 def when typing "(pattern: raw except ")" (body: tail knowing pattern) = @command(pattern, @packet(body))
 
-def in root: #meta-play-start = begin play
+def in root: #play-start = begin play
 
 // The line that is always in view, where there is one: the runs of spaces
 // lay it out. A story has its own by saying "replace def status line".
-def in root: #meta-status = say status line without a new line
+def in root: #status = say status line without a new line
 def status line = "[location of player]     Turns: [turns]"
 
-def in root: #meta-command-start (line: unrun command) #meta-command-end {
+def in root: #command-start (line: unrun command) #command-end {
   pending is nothing
   if game over {
     say "The story is over. You can restart, undo or quit."
@@ -31,7 +31,7 @@ def in root: #meta-command-start (line: unrun command) #meta-command-end {
 
 // These don't take a turn, and work when the story is over
 
-def in root: #meta-command-start (line: always) #meta-command-end = nothing
+def in root: #command-start (line: always) #command-end = nothing
 def in always: undo = @undo()
 def in always: restart = @restart()
 def in always: quit = @quit()
@@ -45,7 +45,7 @@ def repeat (what) = if what is nothing, say "There is nothing to repeat." else @
 // An answer to "Which do you mean"
 
 def scope choice = if pending is nothing, empty list else @item(pending, 4)
-def in root: #meta-command-start (answer: choice) #meta-command-end = @retry(pending, answer)
+def in root: #command-start (answer: choice) #command-end = @retry(pending, answer)
 
 // Scopes: where the things a command names are looked for
 
@@ -70,7 +70,7 @@ def at b1: failed scope of (report) = @item(report, 2)
 def at b1: choices of (report) = @item(report, 4)
 def at b1: line of (report) = @item(report, 8)
 
-def in root: #meta-misunderstood (report: symbol) {
+def in root: #misunderstood (report: symbol) {
   if reason of report is "which" {
     pending is report
     say "Which do you mean, [alternatives choices of report]?"

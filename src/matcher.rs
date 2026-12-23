@@ -652,7 +652,11 @@ impl Matcher {
                 if end == pos { Vec::new() } else { vec![(end, text(self, end), none)] }
             }
             Kind::Rest => {
-                let end = line_end(self);
+                // Source has a newline here, and this may be a comment with
+                // anything in it. A command has none, and ends with a
+                // metacharacter.
+                let newline = (pos..self.input.len()).find(|p| self.is(*p, '\n'));
+                let end = newline.unwrap_or_else(|| line_end(self));
                 vec![(end, text(self, end), none)]
             }
             Kind::Line => {

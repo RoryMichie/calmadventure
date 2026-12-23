@@ -294,7 +294,7 @@ impl Vm {
         self.execute(stream)
     }
 
-    /// What the root pattern `#meta-status` says, for a line that is always
+    /// What the root pattern `#status` says, for a line that is always
     /// in view. Nothing, if there isn't one or it goes wrong.
     pub fn status(&mut self) -> String {
         let asked = self.world.meta("status");
@@ -334,7 +334,7 @@ impl Vm {
     }
 
     /// Hand a report of a stream that couldn't be read to the pattern
-    /// `#meta-misunderstood (report: symbol)`. The report is a list: the
+    /// `#misunderstood (report: symbol)`. The report is a list: the
     /// reason, the scope, the words it stopped at, the choices, where they
     /// were in the stream, the stream, and the whole line as text.
     fn misunderstand(&mut self, stream: &Rc<Vec<Sym>>, far: Far, choice: Option<&Node>) -> Outcome {
@@ -749,6 +749,13 @@ impl Vm {
             };
             let stuck = rest(matcher, at);
             let stuck = if stuck.is_empty() { "at the end".to_string() } else { format!("from \"{stuck}\"") };
+            if let Some(Meta::Named(name)) = matcher.input.get(at).and_then(|sym| self.world.meta_of(*sym)) {
+                return Err(format!(
+                    "{file}:{}: I can't read this {stuck}. #{name} is a metacharacter, which can't go here. For an ordinary #, write \\#.\n  {}",
+                    line_at(matcher, at),
+                    rest(matcher, start)
+                ));
+            }
             return Err(format!("{file}:{}: I can't read this {stuck}. Expected {}.\n  {}", line_at(matcher, at), wanted.join(", or "), rest(matcher, start)));
         };
         if let Some(Node::Choice { start, end, options }) = find_choice(&reading.node) {

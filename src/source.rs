@@ -70,20 +70,20 @@ impl Vm {
         if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
 
-    /// Text as a stream, with `#meta-name` made one symbol. `##meta-name`
-    /// is the way to write the name itself.
+    /// Text as a stream, with `#name` made one symbol. A # that no letter
+    /// follows is only a #, and so is `\#`.
     pub fn read_source(&mut self, text: &str) -> Vec<Sym> {
         let text = text.strip_prefix('\u{feff}').unwrap_or(text).replace("\r\n", "\n");
         let mut stream = Vec::with_capacity(text.len());
         let mut rest = text.as_str();
         while let Some(c) = rest.chars().next() {
-            if rest.starts_with("##meta-") {
-                stream.extend(chars("#meta-"));
-                rest = &rest["##meta-".len()..];
-            } else if rest.get(..6).is_some_and(|m| m.eq_ignore_ascii_case("#meta-")) {
-                let name: String = rest[6..].chars().take_while(|c| c.is_alphanumeric() || *c == '-').collect();
+            if rest.starts_with("\\#") {
+                stream.push('#' as Sym);
+                rest = &rest[2..];
+            } else if c == '#' && rest[1..].starts_with(char::is_alphabetic) {
+                let name: String = rest[1..].chars().take_while(|c| c.is_alphanumeric() || *c == '-').collect();
                 stream.push(self.world.meta(&name));
-                rest = &rest[6 + name.len()..];
+                rest = &rest[1 + name.len()..];
             } else {
                 stream.push(c as Sym);
                 rest = &rest[c.len_utf8()..];
@@ -111,7 +111,10 @@ impl Vm {
     /// Both passes over one file, unless it has been read before.
     fn run_source(&mut self, text: &str, file: &str) {
         let already = self.errors.len();
-        let input = Rc::new(self.read_source(text));
+        let mut input = self.read_source(text);
+        // The last line ends as the others do
+        input.push('\n' as Sym);
+        let input = Rc::new(input);
         let print = self.fingerprint(&input);
         if !Rc::make_mut(&mut self.world.seen).insert(print) {
             return;

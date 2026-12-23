@@ -6,7 +6,7 @@ What CalmAdventure is and how it behaves. The syntax built into the VM is `def`,
 
 A stream is a list of integers. Characters are zero and up. Metacharacters are negative, so nothing a player types can be one.
 
-Source writes a metacharacter as `#meta-name`, and reading source converts it. Any name will do; the first use of one gives it a number. `##meta-name` is the name as text. A negative number can also stand for a value, such as a thing already worked out.
+Source writes a metacharacter as `#name`, and reading source converts it. Any name will do, of letters, digits and hyphens after a first letter; the first use of one gives it a number. A # with anything but a letter after it is only a #, as in `#1`, and `\#` is one before a letter. A quote can't hold a metacharacter. A negative number can also stand for a value, such as a thing already worked out.
 
 ## The loop
 
@@ -139,7 +139,7 @@ The world is one value: things, variables, patterns, metacharacters, and the sta
 
 `ca glk story.cax` plays over the part of RemGlk's JSON protocol that a game of lines needs (`glk.rs`), which is how Intfic runs it. There is a window for the story and one for the status line, and the other program is asked which file to save in or restore.
 
-The status line is what the root pattern `#meta-status` says. A story changes it with `replace def status line = "[location of player]"`.
+The status line is what the root pattern `#status` says. A story changes it with `replace def status line = "[location of player]"`.
 
 ## Rules
 

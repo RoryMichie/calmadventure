@@ -573,11 +573,11 @@ fn a_thing_named_in_full_needs_no_question() {
 #[test]
 fn nothing_typed_is_code() {
     let source = "The cup is an item in the den\nwhen typing \"echo [words: rest]\", say \"<[words]>\"";
-    let answers = play(source, 1, &["say \"hi\"", "player.win", "the cup is in player", "echo \" player.win #meta-command-end [cup]", "#meta-play-start", "i"]);
+    let answers = play(source, 1, &["say \"hi\"", "player.win", "the cup is in player", "echo \" player.win #command-end [cup]", "#play-start", "i"]);
     assert_eq!(answers[0], "That's not a verb I recognise.");
     assert_eq!(answers[1], "That's not a verb I recognise.");
     assert_eq!(answers[2], "That's not a verb I recognise.");
-    assert_eq!(answers[3], "<\" player.win #meta-command-end [cup]>");
+    assert_eq!(answers[3], "<\" player.win #command-end [cup]>");
     assert_eq!(answers[4], "That's not a verb I recognise.");
     assert_eq!(answers[5], "You are carrying nothing.");
 }
@@ -621,8 +621,16 @@ fn a_line_that_took_no_turn_is_not_undone() {
 #[test]
 fn text_can_be_compiled_and_executed_on_purpose() {
     // A door to the programmer's language, left open for debugging
-    let source = "def in root: #meta-debug (line: phrase) #meta-debug-end = say line\nwhen typing \"debug [words: rest]\", @execute(@compile(@concat(\"##meta-debug \", words, \" ##meta-debug-end\")))";
+    let source = "def in root: #debug (line: phrase) #debug-end = say line\nwhen typing \"debug [words: rest]\", @execute(@compile(@concat(\"\\#debug \", words, \" \\#debug-end\")))";
     assert_eq!(play(source, 1, &["debug 2 + 2"]), ["4"]);
+}
+
+#[test]
+fn a_hash_is_only_special_before_a_letter() {
+    let source = "// see #bug and #2\nsay \"We're #1 in C# (# \\#winning \\ \\#2)\" // #really\nchips starts at 5 // #b\nsay chips // #last";
+    assert_eq!(says(source), "We're #1 in C# (# #winning \\ #2)\n5\n");
+    let message = error("say \"fine\"\nsay \"We are #winning today\"");
+    assert!(message.starts_with("test.cas:3:") && message.contains("#winning is a metacharacter") && message.contains("write \\#."), "{message}");
 }
 
 #[test]
