@@ -690,8 +690,11 @@ fn another_program_can_play_it() {
 fn a_game_can_do_without_the_library() {
     let (answers, status) = with_stack(|| {
         let mut vm = Vm::default();
-        vm.compile_text(include_str!("../games/guess.cas"), "guess.cas").unwrap_or_else(|e| panic!("{}", e.join("\n")));
-        let (mut game, _) = Game::start(vm.world, 1, "unused.sav".into());
+        let source = concat!(include_str!("../games/guess.cas"), "\nthe dice are fixed\n");
+        vm.compile_text(source, "guess.cas").unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        assert!(vm.world.fixed_dice);
+        let (mut game, opening) = Game::start(vm.world, 1, "unused.sav".into());
+        assert!(opening.starts_with("Guess the Number\nby CalmComputers\n"), "{opening}");
         let mut answers = vec![game.turn("look"), game.turn("0"), game.turn("101"), game.turn("undo")];
         let status = game.status();
         answers.extend((1..=100).map(|n| game.turn(&n.to_string())).take_while(|a| !a.contains("That's it")));

@@ -16,10 +16,6 @@ def in root: #meta-play-start = begin play
 def in root: #meta-status = say status line without a new line
 def status line = "[location of player]     Turns: [turns]"
 
-// So that a story plays out the same way each time while it is tested.
-// Building it with --release leaves this out.
-def the dice are fixed = @fix-dice()
-
 def in root: #meta-command-start (line: unrun command) #meta-command-end {
   pending is nothing
   if game over {

@@ -4,10 +4,15 @@
 
 use kernel.cai
 
+story title starts as "Guess the Number"
+story author starts as "CalmComputers"
+
 secret starts at 0
 guesses starts at 0
 
 def in root: #meta-play-start {
+  say story title
+  say "by [story author]"
   secret is a random number from 1 to 100
   say "I'm thinking of a number from 1 to 100. What is it?"
 }

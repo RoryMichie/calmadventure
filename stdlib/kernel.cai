@@ -79,6 +79,10 @@ def at b2: -(x) = @subtract(0, x)
 def at b1: a random number from (low) to (high) = @random(low, high)
 def at b1: random item of (items) = @item(items, @random(1, @count(items)))
 
+// So that a story plays out the same way each time while it is tested.
+// Building it with --release leaves this out.
+def the dice are fixed = @fix-dice()
+
 // Conditions: what may stand where a phrase asks something. Here "is"
 // asks; anywhere else it tells. A condition can call something by a name,
 // as in "someone (called thief)", for what comes after "and" and for the
