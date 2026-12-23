@@ -256,6 +256,7 @@ impl Vm {
 
         // The head runs to ` = `, or to a brace that isn't part of it
         let mut p = at;
+        let mut provided = None;
         let (head_end, body_start, tail) = loop {
             if p >= line_end {
                 return Err("a def needs = and what it means, or a block".into());
@@ -267,11 +268,14 @@ impl Vm {
             } else if input[p] == '{' as Sym && hole_at(&input, p + 1, '(', ')').is_none() && p > at {
                 break (p, p, true);
             } else {
+                if provided.is_none() && input[p..].starts_with(&chars(" provided ")) {
+                    provided = Some(p);
+                }
                 p += 1;
             }
         };
         let end = matcher.skim_line(self, body_start, None);
-        let elems = parse_pattern(&input[at..head_end], false)?;
+        let elems = parse_pattern(&input[at..provided.unwrap_or(head_end)], false)?;
         let mut holes: Vec<&Name> = Vec::new();
         for elem in &elems {
             if let Elem::Hole { name, .. } = elem {
@@ -281,16 +285,30 @@ impl Vm {
                 holes.push(name);
             }
         }
-        let def = Def {
+        // The guard counts as part of the head, so one pattern can be
+        // defined several times with different ones
+        let body = |from: usize, to: usize, group: &str| Body::Source { text: Rc::new(input[from..to].to_vec()), line, group: group.into() };
+        let mut def = Def {
             group: if scope.is_some() { "scope".into() } else { group },
             level: level.unwrap_or_else(|| default_level(&elems)),
             head: show(&self.world, &input[at..head_end]).split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase(),
             elems,
-            body: Body::Source { text: Rc::new(input[body_start..end].to_vec()), line, tail },
+            guard: None,
+            body: body(body_start, end, if tail { "tail" } else { "phrase" }),
             file: file.into(),
             line,
             compiled: Default::default(),
         };
+        if let Some(from) = provided {
+            let guard = Def {
+                group: "guard".into(),
+                head: format!("in {}: {}", def.group, def.head),
+                body: body(from + " provided ".len(), head_end, "condition"),
+                compiled: Default::default(),
+                ..def.clone()
+            };
+            def.guard = Some(self.add_def(guard, replace)?);
+        }
         let index = self.add_def(def, replace)?;
         if let Some(name) = scope {
             self.world.scopes.insert(name, index);

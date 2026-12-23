@@ -63,6 +63,13 @@ const WRITES: &[&str] = &[
     "use", "undo", "restart", "quit", "save", "restore",
 ];
 
+/// The host calls that depend on nothing but what they are given.
+const SETTLED: &[&str] = &[
+    "nothing", "true", "false", "number", "quote", "character", "text", "concat", "list", "add", "subtract", "multiply",
+    "divide", "remainder", "less", "equal", "not", "type", "if", "run", "join", "count", "item", "contains", "from",
+    "indefinite", "english-list", "capital",
+];
+
 /// Groups the VM looks in by name, which may be empty.
 const KNOWN_GROUPS: &[&str] = &["phrase", "root", "declaration", "blank", "skim", "tail", "command", "pronoun", "verbatim"];
 
@@ -150,6 +157,7 @@ impl Vm {
     pub fn execute(&mut self, stream: Vec<Sym>) -> Outcome {
         let stream = Rc::new(stream);
         let mut matcher = Matcher::new(stream.clone(), Vec::new());
+        matcher.runs_now = true;
         let found = matcher.group(self, 0, &"root".into(), 0);
         if let Some(signal) = matcher.fault.take() {
             return Err(signal);
@@ -331,12 +339,12 @@ impl Vm {
                 self.eval(&code.node, &Some(Rc::new(frame)))
             }
             Body::Packet(value) => Ok(value.clone()),
-            Body::Source { tail, .. } => match self.compiled(index) {
+            Body::Source { group, .. } => match self.compiled(index) {
                 Err(message) => fault(message),
                 Ok(node) => {
                     let result = self.eval(&node, &Some(Rc::new(Frame { vars, parent: None })));
                     match result {
-                        Ok(value) if *tail => self.run(value),
+                        Ok(value) if &**group == "tail" => self.run(value),
                         result => result,
                     }
                 }
@@ -351,18 +359,66 @@ impl Vm {
         })
     }
 
+    /// Whether what a pattern's holes hold passes its guard.
+    pub fn passes(&mut self, guard: usize, args: &[(Name, Arg)]) -> Result<bool, Signal> {
+        self.matching += 1;
+        let mut vars = Vec::with_capacity(args.len());
+        let mut result = Ok(Value::Nothing);
+        for (name, arg) in args {
+            let value = match arg {
+                Arg::Run(node) => self.eval(node, &None),
+                Arg::Unrun(node) => Ok(Value::Code(Rc::new(Code { node: node.clone(), env: None }))),
+            };
+            match value {
+                Ok(value) => vars.push((name.clone(), value)),
+                Err(signal) => {
+                    result = Err(signal);
+                    break;
+                }
+            }
+        }
+        if result.is_ok() {
+            result = self.call(guard, vars);
+        }
+        self.matching -= 1;
+        result.map(|value| self.truth(&value))
+    }
+
+    /// Whether code gives the same thing whenever it runs, so that its
+    /// value can be known while source is being read. In a body, the holes
+    /// have been seen to separately.
+    pub fn settled(&mut self, node: &Node, in_body: bool, depth: usize) -> bool {
+        match node {
+            Node::Literal(_) | Node::Object(_) => true,
+            Node::Local(_) | Node::Packet(_) => in_body,
+            Node::Variable(_) | Node::Choice { .. } => false,
+            Node::Block(nodes) | Node::List(nodes) => nodes.iter().all(|n| self.settled(n, in_body, depth)),
+            Node::Host { name, args } => SETTLED.contains(&name.as_str()) && args.iter().all(|n| self.settled(n, in_body, depth)),
+            Node::Call { def, args } => {
+                depth < 20
+                    && args.iter().all(|(_, arg)| match arg {
+                        Arg::Run(node) | Arg::Unrun(node) => self.settled(node, in_body, depth),
+                    })
+                    && self.settled_def(*def, depth + 1)
+            }
+        }
+    }
+
+    pub fn settled_def(&mut self, def: usize, depth: usize) -> bool {
+        self.compiled(def).is_ok_and(|body| self.settled(&body, true, depth))
+    }
+
     /// A pattern's body as matched code, matching it if it hasn't been.
     pub fn compiled(&mut self, index: usize) -> Result<Rc<Node>, String> {
         let def = self.world.defs[index].clone();
         if let Some(node) = &*def.compiled.borrow() {
             return Ok(node.clone());
         }
-        let Body::Source { text, line, tail } = &def.body else { return Err("a packet needs no matching".into()) };
+        let Body::Source { text, line, group } = &def.body else { return Err("a packet needs no matching".into()) };
         let locals = def.elems.iter().filter_map(|e| if let Elem::Hole { name, .. } = e { Some(name.clone()) } else { None }).collect();
         let mut matcher = Matcher::new(text.clone(), locals);
-        let group: Name = if *tail { "tail" } else { "phrase" }.into();
         let start = matcher.skip_lines(self, 0);
-        let node = self.whole(&mut matcher, start, &group, 1, &def.file, *line)?;
+        let node = self.whole(&mut matcher, start, group, 1, &def.file, *line)?;
         *def.compiled.borrow_mut() = Some(node.clone());
         Ok(node)
     }
@@ -468,9 +524,9 @@ impl Vm {
                 self.render_into(&value, out, saying)?;
             }
             Value::Quote { parts, it } => {
-                let outer = self.world.it;
-                if it.is_some() {
-                    self.world.it = *it;
+                let outer = self.world.it.clone();
+                if let Some(it) = it {
+                    self.world.it = Some(Value::Object(*it));
                 }
                 for part in parts.iter() {
                     if let Value::Text(text) = part {
@@ -516,7 +572,7 @@ impl Vm {
             }
             Place::Property(object, property) => match self.world.property(object, property) {
                 Some(code @ Value::Code(_)) => {
-                    let outer = self.world.it.replace(object);
+                    let outer = self.world.it.replace(Value::Object(object));
                     let result = self.run(code);
                     self.world.it = outer;
                     result
@@ -617,11 +673,19 @@ impl Vm {
 
             "map" | "filter" => {
                 let items = args.list()?;
-                let hole: Name = plain_name(&args.text(self)?).into();
+                // With no name for the item, it is `it`
+                let hole: Option<Name> = if args.values.len() > 1 { Some(plain_name(&args.text(self)?).into()) } else { None };
                 let body = args.next()?;
                 let mut out = Vec::new();
                 for item in items.iter() {
-                    let result = self.run_with(&body, &hole, item.clone())?;
+                    let result = if let Some(hole) = &hole {
+                        self.run_with(&body, hole, item.clone())?
+                    } else {
+                        let outer = self.world.it.replace(item.clone());
+                        let result = self.run(body.clone());
+                        self.world.it = outer;
+                        result?
+                    };
                     if name == "map" {
                         out.push(result);
                     } else if self.truth(&result) {
@@ -803,10 +867,10 @@ impl Vm {
                 let inside = self.world.objects.iter().enumerate().filter(|(_, o)| o.location == Some(holder));
                 list(inside.map(|(id, _)| Value::Object(id as u32)).collect())
             }
-            "it" => Ok(self.world.it.map_or(Value::Nothing, Value::Object)),
+            "it" => Ok(self.world.it.clone().unwrap_or(Value::Nothing)),
             "set-it" => {
                 let object = args.object()?;
-                self.world.it = Some(object);
+                self.world.it = Some(Value::Object(object));
                 Ok(Value::Object(object))
             }
             "name" => {
@@ -860,6 +924,7 @@ impl Vm {
                     level: 10,
                     head: pattern.to_lowercase(),
                     elems,
+                    guard: None,
                     body: Body::Packet(body),
                     file: "a command".into(),
                     line: 0,

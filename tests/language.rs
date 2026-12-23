@@ -140,6 +140,29 @@ fn a_value_can_be_asked_its_type() {
 }
 
 #[test]
+fn where_picks_from_a_list_by_it() {
+    let source = "The apple is an item in the den\nthe apple is edible\nThe fence is an item in the den\ndef scope snacks = everything in player's location where it is edible\nwhen typing \"nibble [snack: snacks]\", say \"You nibble [the snack].\"";
+    assert_eq!(play(source, 1, &["nibble apple", "nibble fence"]), ["You nibble the apple.", "You can't see any such thing."]);
+    assert_eq!(says("say count of (@list(1, 5, 9) where it > 3)\nsay @list(1, 5, 9) where it > 3 and it < 9"), "2\n5\n");
+}
+
+#[test]
+fn a_guard_decides_whether_a_pattern_fits() {
+    let source = "The brass key is an item in the den\nThe iron key is an item in the den\nthe iron key is edible\ndef in amount: (n: digits) = @number(n)\ndef in size: (n: amount) provided n mod 2 is 0 = \"even\"\ndef in size: (n: amount) provided n mod 2 is not 0 = \"odd\"\ndef in small: (n: amount) provided n < 10 = n\ndef in snack: (thing: visible) provided thing is edible = thing\nwhen typing \"judge [s: size]\", say s\nwhen typing \"count [n: small]\", say n + 1\nwhen typing \"nibble [x: snack]\", say \"You nibble [the x].\"";
+    let answers = play(source, 1, &["judge 6", "judge 7", "count 9", "count 10", "nibble key", "nibble brass"]);
+    assert_eq!(answers, ["even", "odd", "10", "I don't understand that sentence.", "You nibble the iron key.", "I don't understand that sentence."]);
+}
+
+#[test]
+fn a_guard_in_source_tests_only_what_cannot_change() {
+    let defs = "def in even: (n: phrase) provided n mod 2 is 0 = n\ndef halve (n: even) = n / 2\ngold is a number\ngold is 4\n";
+    assert_eq!(says(&format!("{defs}say (halve 6)\nsay (halve 2 + 2)")), "3\n2\n");
+    assert!(error(&format!("{defs}halve 7")).starts_with("test.cas:6:"));
+    let message = error(&format!("{defs}halve gold"));
+    assert!(message.contains("already known"), "{message}");
+}
+
+#[test]
 fn names_take_articles_unless_they_are_proper() {
     let source = "The lamp is an item\nAn umbrella is an item\nBob is a person\nsay \"[the lamp], [an umbrella], [the Bob].\"\nsay \"Here is [the lamp]. [the lamp] shines.\"";
     assert_eq!(says(source), "The lamp, an umbrella, Bob.\nHere is the lamp. The lamp shines.\n");

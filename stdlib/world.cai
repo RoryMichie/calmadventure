@@ -32,7 +32,7 @@ def at 15: (thing) is (article: a-or-an) (kind) in (holder) {
   @move(thing, holder)
   @set-it(thing)
 }
-def at 85: all instances of (kind) = those of @instances(kind) where one, not one's abstract
+def at 85: all instances of (kind) = @instances(kind) where it is not abstract
 def at 85: a new (kind) = made ready @create(kind)
 def at 85: made ready (thing) {
   thing's abstract is false

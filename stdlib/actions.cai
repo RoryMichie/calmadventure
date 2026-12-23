@@ -43,7 +43,7 @@ def after (happening) (body: tail) = put @list(nothing, @packet(body)) at the en
 def after (happening) (about) (body: tail) = put @list(about, @packet(body)) at the end of happening's after-rules
 
 def in condition at 40: (rule: phrase) applies = whether @item(rule, 1) is nothing or @is-a(noun, @item(rule, 1))
-def at 85: applicable (rules) = those of rules where rule, rule applies
+def at 85: applicable (rules) = rules where it applies
 def follow rule (rule) = @run(@item(rule, 2))
 def follow all (rules) {
   for each rule in applicable rules, follow rule rule

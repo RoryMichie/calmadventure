@@ -69,6 +69,9 @@ pub struct Matcher {
     pub input: Rc<Vec<Sym>>,
     pub far: Far,
     pub fault: Option<Signal>,
+    /// Whether what is matched runs at once, as a command does, so that
+    /// guards can look at the world.
+    pub runs_now: bool,
     memo: HashMap<Key, Rc<Vec<Reading>>>,
     busy: HashSet<Key>,
     /// What a group being matched has given so far, for when matching it
@@ -116,6 +119,7 @@ impl Matcher {
             input,
             far: Far::default(),
             fault: None,
+            runs_now: false,
             memo: HashMap::new(),
             busy: HashSet::new(),
             seeds: HashMap::new(),
@@ -368,8 +372,9 @@ impl Matcher {
             if matches!(elems.last(), Some(Elem::Literal(_) | Elem::Either(_))) && self.joined(pos) {
                 return;
             }
+            let Some(args) = self.guarded(vm, def.1, args, start, pos) else { return };
             let score = score.plus(Score { patterns: 1, ..Score::default() });
-            let node = Rc::new(Node::Call { def: index, args: args.clone() });
+            let node = Rc::new(Node::Call { def: index, args });
             add(out, start, Reading { end: pos, level: def.1.level, score, node });
             return;
         };
@@ -420,6 +425,58 @@ impl Matcher {
                     next(self, vm, end, more, args);
                     args.pop();
                 }
+            }
+        }
+    }
+
+    /// What a pattern's holes hold, if they pass its guard. Of things
+    /// that nothing had chosen between, those that pass are kept.
+    fn guarded(&mut self, vm: &mut Vm, def: &Def, args: &[(Name, Arg)], start: usize, end: usize) -> Option<Vec<(Name, Arg)>> {
+        let mut args = args.to_vec();
+        let Some(guard) = def.guard else { return Some(args) };
+        let undecided = args.iter().enumerate().find_map(|(i, (_, arg))| match arg {
+            Arg::Run(node) => match &**node {
+                Node::Choice { start, end, options } => Some((i, *start, *end, options.clone())),
+                _ => None,
+            },
+            _ => None,
+        });
+        if let Some((i, from, to, options)) = undecided {
+            let mut kept: Option<Rc<Node>> = None;
+            for option in options {
+                args[i].1 = Arg::Run(option.clone());
+                if self.guarded(vm, def, &args, start, end).is_some() {
+                    kept = Some(kept.map_or(option.clone(), |k| either(from, to, &k, &option)));
+                }
+            }
+            args[i].1 = Arg::Run(kept?);
+            return Some(args);
+        }
+        // Source is read long before it runs, so a guard there can only
+        // test what will never be different
+        let known = self.runs_now
+            || (vm.settled_def(guard, 0)
+                && args.iter().all(|(_, arg)| match arg {
+                    Arg::Run(node) | Arg::Unrun(node) => vm.settled(node, false, 0),
+                }));
+        if !known {
+            let before = self.far.wanted.len();
+            self.note(end, || format!("something already known, for \"{}\"", def.head), None);
+            // This says more than the rest of what could have come here
+            if self.far.at == end && self.far.wanted.len() > before {
+                self.far.wanted.rotate_right(1);
+            }
+            return None;
+        }
+        match vm.passes(guard, &args) {
+            Ok(true) => Some(args),
+            Ok(false) => {
+                self.note(start, || def.head.clone(), None);
+                None
+            }
+            Err(signal) => {
+                self.fault = Some(signal);
+                None
             }
         }
     }

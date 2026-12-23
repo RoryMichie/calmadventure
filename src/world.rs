@@ -164,8 +164,9 @@ pub enum Kind {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Body {
     /// Matched the first time it is wanted, so that it can use patterns
-    /// defined after it. `tail` is the form written with braces.
-    Source { text: Rc<Vec<Sym>>, line: usize, tail: bool },
+    /// defined after it. `group` is what it is read as: a phrase, a tail
+    /// when written in braces, or the condition of a guard.
+    Source { text: Rc<Vec<Sym>>, line: usize, group: Name },
     Packet(Value),
 }
 
@@ -175,6 +176,9 @@ pub struct Def {
     pub level: u8,
     pub head: String,
     pub elems: Vec<Elem>,
+    /// The definition of what comes after `provided`: a test of what the
+    /// holes hold, without which this isn't a reading.
+    pub guard: Option<usize>,
     pub body: Body,
     pub file: Name,
     pub line: usize,
@@ -209,7 +213,8 @@ pub struct World {
     pub objects: Vec<Object>,
     pub variables: Vec<Value>,
     pub properties: Vec<String>,
-    pub it: Option<u32>,
+    /// What `it` is: a thing, or an item of the list being gone through.
+    pub it: Option<Value>,
     pub random: u64,
     pub seen: BTreeSet<u64>,
 }

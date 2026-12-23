@@ -5,7 +5,7 @@
 looking is an action of person
 examining is an action of person
 
-def at 85: things to notice in (holder) = those of @contents(holder) where one, not one's scenery and one is not player
+def at 85: things to notice in (holder) = @contents(holder) where it is not scenery and it is not player
 
 when looking {
   say "[location of actor]"

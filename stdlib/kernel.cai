@@ -96,6 +96,9 @@ def stop = @stop()
 def at 85: count of (items) = @count(items)
 def at 85: first of (items) = @item(items, 1)
 def at 85: each of (items) as (item: fresh) (body: tail knowing item) = @map(items, item, @packet(body))
+// Each item is "it" to the test. The longer form gives it a name, for when
+// one test is inside another.
+def at 45: (items) where (test: unrun condition) = @filter(items, @packet(test))
 def at 85: those of (items) where (item: fresh) (test: test knowing item) = @filter(items, item, @packet(test))
 def at 50: (items) joined to (more) = @join(items, more)
 

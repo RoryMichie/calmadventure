@@ -40,6 +40,19 @@ A hole is `(name: kind)`. The kinds:
 
 `tight` and `loose` before a group limit it to levels from 90 up, and below. `knowing <hole>` after a group makes the names introduced in an earlier hole usable in this one, which is how the body of `when typing "take [item: held]"` can say `item`.
 
+## Guards
+
+```
+def in amount: (n: digits) = @number(n)
+def in even: (n: amount) provided n mod 2 is 0 = n
+```
+
+What follows `provided` is a condition on what the holes hold. If it fails, this isn't a reading, and the matcher looks for another. Where a word could mean several things, those that pass are kept, so a guard can save a question. The guard is part of the head: the same pattern can be defined several times with different ones.
+
+A command runs as soon as it is matched, so its guards can look at anything in the world. Source runs later, so a guard there is only tried on what can't change by then, such as `6` or `2 + 2`; `gold` is refused.
+
+A list is narrowed the same way, as in `everything in the den where it is edible`. The test calls each item `it`.
+
 ## Which reading wins
 
 The reading with the most literal characters; then the one with more things named in full; then the one using fewer patterns. A tie after that is an error in source that shows each reading, and a question in play.
