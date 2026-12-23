@@ -100,7 +100,7 @@ def happen (what) = perform what by player on nothing and nothing
 
 story title is a text
 story author is a text
-game over is a truth state
+game over is a bool
 
 def begin play {
   for each one in all instances of entity, one's initialize

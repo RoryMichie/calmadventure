@@ -23,7 +23,7 @@ pub enum Meta {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Value {
     Nothing,
-    Truth(bool),
+    Bool(bool),
     Number(i64),
     Text(Rc<str>),
     /// Text and packets, unravelled only when said. `it` is the object
@@ -37,6 +37,26 @@ pub enum Value {
     Place(Place),
     List(Rc<Vec<Value>>),
     Stream(Rc<Vec<Sym>>),
+}
+
+impl Value {
+    /// What `@type` calls it.
+    pub fn type_name(&self) -> &'static str {
+        match self {
+            Value::Nothing => "nothing",
+            Value::Bool(_) => "bool",
+            Value::Number(_) => "number",
+            Value::Text(_) => "text",
+            Value::Quote { .. } => "quote",
+            Value::Code(_) => "packet",
+            Value::Object(_) => "thing",
+            Value::Property(_) => "property",
+            Value::Variable(_) => "variable",
+            Value::Place(_) => "place",
+            Value::List(_) => "list",
+            Value::Stream(_) => "stream",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

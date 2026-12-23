@@ -40,7 +40,7 @@ pub const HOST_CALLS: &[&str] = &[
     // Values
     "nothing", "true", "false", "number", "quote", "character", "text", "concat", "list", "stream",
     // Arithmetic and comparison
-    "add", "subtract", "multiply", "divide", "remainder", "less", "equal", "not",
+    "add", "subtract", "multiply", "divide", "remainder", "less", "equal", "not", "type",
     // Running
     "if", "while", "run", "attempt", "stop", "fail",
     // Lists
@@ -424,7 +424,7 @@ impl Vm {
 
     pub fn truth(&self, value: &Value) -> bool {
         match value {
-            Value::Nothing | Value::Truth(false) | Value::Number(0) => false,
+            Value::Nothing | Value::Bool(false) | Value::Number(0) => false,
             Value::Text(text) => !text.is_empty(),
             Value::List(items) => !items.is_empty(),
             _ => true,
@@ -442,7 +442,7 @@ impl Vm {
     fn render_into(&mut self, value: &Value, out: &mut String, saying: bool) -> Result<(), Signal> {
         match value {
             Value::Nothing => {}
-            Value::Truth(truth) => out.push_str(if *truth { "true" } else { "false" }),
+            Value::Bool(truth) => out.push_str(if *truth { "true" } else { "false" }),
             Value::Number(number) => out.push_str(&number.to_string()),
             Value::Text(text) => out.push_str(text),
             Value::Object(id) => out.push_str(&self.world.objects[*id as usize].name),
@@ -532,7 +532,7 @@ impl Vm {
 
     fn host(&mut self, name: &str, args: Vec<Value>) -> Outcome {
         let mut args = Args { name, values: args.into_iter() };
-        let truth = |t: bool| Ok(Value::Truth(t));
+        let truth = |t: bool| Ok(Value::Bool(t));
         let list = |items: Vec<Value>| Ok(Value::List(Rc::new(items)));
         match name {
             "nothing" => Ok(Value::Nothing),
@@ -581,6 +581,7 @@ impl Vm {
                 let value = args.next()?;
                 truth(!self.truth(&value))
             }
+            "type" => Ok(Value::Text(args.next()?.type_name().into())),
 
             "if" => {
                 let test = args.next()?;
@@ -933,7 +934,7 @@ impl Args<'_> {
     fn wrong<T>(&self, wanted: &str, got: &Value) -> Result<T, Signal> {
         let got = match got {
             Value::Nothing => "nothing",
-            Value::Truth(_) => "true or false",
+            Value::Bool(_) => "a bool",
             Value::Number(_) => "a number",
             Value::Text(_) | Value::Quote { .. } => "text",
             Value::Code(_) => "a packet",

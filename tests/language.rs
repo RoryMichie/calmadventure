@@ -132,6 +132,14 @@ fn a_property_routine_knows_what_it_belongs_to() {
 }
 
 #[test]
+fn a_value_can_be_asked_its_type() {
+    let source = "The lamp is an item\nn is a number\nv is a variable\nsay type of n\nsay type of \"a\"\nsay type of text of \"a\"\nsay type of lamp\nsay type of {n}\nsay type of v\nsay type of empty list";
+    assert_eq!(says(source), "number\nquote\ntext\nthing\npacket\nnothing\nlist\n");
+    let source = "The lamp is an item\nn is a number\nif n is a number, say 1\nif n is not a text, say 2\nif \"a\" is a text, say 3\nif lamp is a thing and lamp is an item, say 4\nif {n} is a packet, say 5\nif lamp is a number, say 6\nn is \"five\"\nif n is a text, say 7\ndone is a bool\nif done is a bool and not done, say 8\nsay type of (whether done)";
+    assert_eq!(says(source), "1\n2\n3\n4\n5\n7\n8\nbool\n");
+}
+
+#[test]
 fn names_take_articles_unless_they_are_proper() {
     let source = "The lamp is an item\nAn umbrella is an item\nBob is a person\nsay \"[the lamp], [an umbrella], [the Bob].\"\nsay \"Here is [the lamp]. [the lamp] shines.\"";
     assert_eq!(says(source), "The lamp, an umbrella, Bob.\nHere is the lamp. The lamp shines.\n");

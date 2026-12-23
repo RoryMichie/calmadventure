@@ -42,6 +42,27 @@ def at 85: made ready (thing) {
 def in condition at 40: (x: phrase) is (article: a-or-an) (kind: phrase) = @is-a(x, kind)
 def in condition at 40: (x: phrase) is not (article: a-or-an) (kind: phrase) = @not(@is-a(x, kind))
 
+// Types of value. A quote is a text that hasn't been said, so it counts as
+// one. These give the names @type uses.
+
+def in value-type: number = @list("number")
+def in value-type: text = @list("text", "quote")
+def in value-type: quote = @list("quote")
+def in value-type: bool = @list("bool")
+def in value-type: list = @list("list")
+def in value-type: thing = @list("thing")
+def in value-type: packet = @list("packet")
+def in value-type: property = @list("property")
+def in value-type: variable = @list("variable")
+def in value-type: place = @list("place")
+def in value-type: stream = @list("stream")
+def at 85: type of (x) = @type(@packet(x))
+def in condition at 40: (x: phrase) is (article: a-or-an) (type: value-type) = @contains(type, type of @packet(x))
+def in condition at 40: (x: phrase) is not (article: a-or-an) (type: value-type) = @not(@contains(type, type of @packet(x)))
+// Said of a variable, those words also declare one, so asking has to be the
+// closer fit
+def in condition at 40: (name: variable) is a (type: value-type) = @contains(type, type of @get(@reference(name)))
+
 // Properties. "it" is the thing last introduced, or the one whose property
 // is being read.
 

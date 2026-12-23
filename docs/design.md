@@ -64,6 +64,10 @@ Names are global. The names of holes hide them, decided where the code is writte
 
 `is` tells, except in a `condition` hole, where it asks.
 
+## Types
+
+A value is nothing, a bool, number, text, quote, packet, thing, property, variable, place, list or stream. Values have types, and variables and holes don't. `@type(x)` and `type of x` give the name of one, and a condition can ask `x is a number`. A quote counts as a text when asked that way. Naming a hole runs it, so asking about a packet in one takes `type of @packet(hole)`.
+
 ## While matching
 
 Anything that would change a snapshot is an error while a line is being matched: setting, moving, random numbers, `def` and undo. Speaking is not a change.
