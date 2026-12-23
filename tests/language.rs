@@ -238,6 +238,12 @@ fn a_property_routine_knows_what_it_belongs_to() {
 }
 
 #[test]
+fn a_quote_from_a_property_routine_is_about_its_owner() {
+    let source = "dog is a kind of item\ndog's noise is \"woof\"\ndog's greeting is {\"[it] says [its noise]\"}\ndog's pal is nothing\ndog's intro is {\n  let me be it\n  \"[me] and [its pal's greeting], [its noise]\"\n}\nRex is a dog\nRex's noise is \"arf\"\nFido is a dog\nRex's pal is Fido\nThe stone is an item\nsay Rex's greeting\nsay Rex's intro";
+    assert_eq!(says(source), "Rex says arf\nRex and Fido says woof, arf\n");
+}
+
+#[test]
 fn a_value_can_be_asked_its_type() {
     let source = "The lamp is an item\nn is a number\nv is a variable\nsay type of n\nsay type of \"a\"\nsay type of text of \"a\"\nsay type of lamp\nsay type of {n}\nsay type of v\nsay type of empty list";
     assert_eq!(says(source), "number\nquote\ntext\nthing\npacket\nnothing\nlist\n");

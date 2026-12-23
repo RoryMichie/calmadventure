@@ -886,7 +886,11 @@ impl Vm {
                     let outer = self.world.it.replace(Value::Object(object));
                     let result = self.run(code);
                     self.world.it = outer;
-                    result
+                    // It is said later, but is still about this
+                    match result {
+                        Ok(Value::Quote { parts, it: None }) => Ok(Value::Quote { parts, it: Some(object) }),
+                        result => result,
+                    }
                 }
                 Some(Value::Quote { parts, it: None }) => Ok(Value::Quote { parts, it: Some(object) }),
                 Some(value) => Ok(value),
