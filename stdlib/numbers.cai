@@ -1,0 +1,66 @@
+// Numbers as a player types them, in digits or in words up to a million:
+// when typing "count to [limit: number]". In source, (n: number) would take
+// only a number written there; a plain (n) takes anything.
+
+def in number: (n: digits) = @number(n)
+def in number: -(n: digits) = -@number(n)
+def in number: zero = 0
+def in number: (n: below-thousand) = n
+def in number: (n: thousands) = n
+def in number: (n: thousands) (rest: below-thousand) = n + rest
+def in number: (n: thousands) and (rest: below-thousand) = n + rest
+
+def in thousands: (n: below-thousand) thousand = n * 1000
+def in thousands: a thousand = 1000
+
+def in below-thousand: (n: below-hundred) = n
+def in below-thousand: (n: hundreds) = n
+def in below-thousand: (n: hundreds) (rest: below-hundred) = n + rest
+def in below-thousand: (n: hundreds) and (rest: below-hundred) = n + rest
+
+def in hundreds: (n: units) hundred = n * 100
+def in hundreds: a hundred = 100
+
+def in below-hundred: (n: units) = n
+def in below-hundred: (n: teens) = n
+def in below-hundred: (n: tens) = n
+def in below-hundred: (n: tens) (rest: units) = n + rest
+// A hyphen joins two words into one, so these are written out
+def in below-hundred: twenty-(rest: units) = 20 + rest
+def in below-hundred: thirty-(rest: units) = 30 + rest
+def in below-hundred: forty-(rest: units) = 40 + rest
+def in below-hundred: fifty-(rest: units) = 50 + rest
+def in below-hundred: sixty-(rest: units) = 60 + rest
+def in below-hundred: seventy-(rest: units) = 70 + rest
+def in below-hundred: eighty-(rest: units) = 80 + rest
+def in below-hundred: ninety-(rest: units) = 90 + rest
+
+def in units: one = 1
+def in units: two = 2
+def in units: three = 3
+def in units: four = 4
+def in units: five = 5
+def in units: six = 6
+def in units: seven = 7
+def in units: eight = 8
+def in units: nine = 9
+
+def in teens: ten = 10
+def in teens: eleven = 11
+def in teens: twelve = 12
+def in teens: thirteen = 13
+def in teens: fourteen = 14
+def in teens: fifteen = 15
+def in teens: sixteen = 16
+def in teens: seventeen = 17
+def in teens: eighteen = 18
+def in teens: nineteen = 19
+
+def in tens: twenty = 20
+def in tens: thirty = 30
+def in tens: forty = 40
+def in tens: fifty = 50
+def in tens: sixty = 60
+def in tens: seventy = 70
+def in tens: eighty = 80
+def in tens: ninety = 90

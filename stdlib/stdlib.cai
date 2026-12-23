@@ -4,4 +4,5 @@ use kernel.cai
 use world.cai
 use actions.cai
 use parser.cai
+use numbers.cai
 use verbs.cai

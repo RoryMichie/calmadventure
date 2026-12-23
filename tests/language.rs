@@ -154,6 +154,21 @@ fn a_guard_decides_whether_a_pattern_fits() {
 }
 
 #[test]
+fn numbers_can_be_typed_in_digits_or_words() {
+    let source = "def in even: (n: number) provided n mod 2 is 0 = n\nwhen typing \"split [n: even]\", say n / 2\nwhen typing \"split [n: number]\", say \"Odd.\"\nwhen typing \"say [n: number]\", say n";
+    let cases = [
+        ("say 42", "42"), ("say -7", "-7"), ("say zero", "0"), ("say six", "6"), ("say sixteen", "16"), ("say sixty", "60"),
+        ("say Twenty-One", "21"), ("say twenty one", "21"), ("say a hundred", "100"), ("say one hundred and five", "105"),
+        ("say nine hundred ninety-nine thousand nine hundred and ninety nine", "999999"), ("say a thousand and one", "1001"),
+        ("say two thousand three hundred", "2300"), ("split six", "3"), ("split seven", "Odd."),
+        ("say sixish", "I don't understand that sentence."), ("say twenty eleven", "I don't understand that sentence."),
+    ];
+    let lines: Vec<&str> = cases.iter().map(|(line, _)| *line).collect();
+    let wanted: Vec<&str> = cases.iter().map(|(_, answer)| *answer).collect();
+    assert_eq!(play(source, 1, &lines), wanted);
+}
+
+#[test]
 fn a_general_command_answers_what_a_guarded_one_refuses() {
     let source = "The apple is an item in the den\nthe apple is edible\nThe fence is an item in the den\ndef in amount: (n: digits) = @number(n)\ndef in even: (n: amount) provided n mod 2 is 0 = n\ndef in snack: (x: visible) provided x is edible = x\nwhen typing \"split [n: amount]\", say \"That's not even.\"\nwhen typing \"split [n: even]\", say n / 2\nwhen typing \"nibble [x: snack]\", say \"Yum.\"\nwhen typing \"nibble [x: visible]\", say \"[the x] would break your teeth.\"";
     let answers = play(source, 1, &["split 6", "split 7", "split hairs", "nibble apple", "nibble fence", "nibble moon"]);

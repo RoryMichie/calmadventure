@@ -43,9 +43,10 @@ A hole is `(name: kind)`. The kinds:
 ## Guards
 
 ```
-def in amount: (n: digits) = @number(n)
-def in even: (n: amount) provided n mod 2 is 0 = n
+def in even: (n: number) provided n mod 2 is 0 = n
 ```
+
+`number` is a group in the standard library: digits, or words up to a million.
 
 What follows `provided` is a condition on what the holes hold. If it fails, this isn't a reading, and the matcher looks for another. Where a word could mean several things, those that pass are kept, so a guard can save a question. The guard is part of the head: the same pattern can be defined several times with different ones.
 
@@ -55,7 +56,7 @@ A list is narrowed the same way, as in `everything in the den where it is edible
 
 ## Which reading wins
 
-The reading with the most literal characters; then the one with more things named in full; then the one that passed more guards; then the one using fewer patterns. So a command for `[n: even]` goes before one for `[n: amount]`, which can say what was wrong with the rest. A tie after that is an error in source that shows each reading, and a question in play.
+The reading with the most literal characters; then the one with more things named in full; then the one that passed more guards; then the one using fewer patterns. So a command for `[n: even]` goes before one for `[n: number]`, which can say what was wrong with the rest. A tie after that is an error in source that shows each reading, and a question in play.
 
 Levels say what may be an operand of what: a hole at the edge of a pattern takes only readings of its own level or tighter. A pattern open at an edge is 10 if it doesn't say, and one closed at both ends is 100. Phrases that give a value are 85, so that `count of things + 1` adds to the count.
 
