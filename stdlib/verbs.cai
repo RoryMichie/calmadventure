@@ -1,9 +1,10 @@
 // The standard actions, their usual rules, and the words for them.
 //
 // What is wrong at the moment, such as a box being locked, is refused in
-// the trying, so it holds whatever a story says about the doing. What can't
-// be done with a thing at all is refused in the doing, so that a story can
-// say how it is done with one: when opening the letter.
+// the trying. What can't be done with a thing at all is refused in the
+// doing, so that a story can say how it is done with one: when opening the
+// letter, say "You slit it open." instead. What is said of something done
+// is a rule of its own, so that a story can change only that.
 
 // Looking
 
@@ -67,30 +68,28 @@ when someone tries to take {
 when someone takes {
   if noun is a gen-actor, refuse player "I don't suppose [the noun] would care for that."
   move noun to actor
-  report "Taken." or "[the actor] takes [the noun]."
 }
+when someone has taken, report "Taken." or "[the actor] takes [the noun]."
 
 when someone tries to drop {
   if noun is not in actor, refuse player "You don't have [the noun]."
 }
-when someone drops {
-  move noun to actor's location
-  report "Dropped." or "[the actor] drops [the noun]."
-}
+when someone drops, move noun to actor's location
+when someone has dropped, report "Dropped." or "[the actor] drops [the noun]."
 
 when someone tries to put {
   if noun is second noun, refuse player "You can't put something inside itself."
   if second noun is a container and second noun is not see-through, refuse player "[the second noun] is closed."
 }
 when someone puts {
+  if second noun is not a container and second noun is not a supporter, refuse player "You can't put things there."
+  move noun to second noun
+}
+when someone has put {
   if second noun is a container {
-    move noun to second noun
     report "You put [the noun] into [the second noun]." or "[the actor] puts [the noun] into [the second noun]."
-  } else if second noun is a supporter {
-    move noun to second noun
-    report "You put [the noun] on [the second noun]." or "[the actor] puts [the noun] on [the second noun]."
   } else {
-    refuse player "You can't put things there."
+    report "You put [the noun] on [the second noun]." or "[the actor] puts [the noun] on [the second noun]."
   }
 }
 
@@ -113,20 +112,20 @@ when typing "give [item: held] to [who: visible]", player.give item to who
 going is an action of gen-actor
 waiting is an action of person
 
-when something goes {
-  leave by the way noun from actor's location
-}
+when something goes, leave by the way noun from actor's location
 def leave by (there) {
   if there is nothing, refuse player "You can't go that way."
   if actor is not player and actor is visible, say "[the actor] leaves."
   move actor to there
+}
+when something has gone and done as usual {
   if actor is player {
     player.look
   } else if actor is visible {
     say "[the actor] arrives."
   }
 }
-when someone waits, report "Time passes." or "[the actor] waits."
+when someone has waited, report "Time passes." or "[the actor] waits."
 
 when typing "go/walk/run [way: directions]", player.go way
 when typing "[way: directions]", player.go way
@@ -146,12 +145,12 @@ when someone tries to open and noun is openable {
 when someone opens {
   if noun is not openable, refuse player "That's not something you can open."
   noun is open
-  if actor is not player {
-    if actor is visible, say "[the actor] opens [the noun]."
-  } else if noun is a container and things to notice in noun {
-    say "You open [the noun], revealing [(things to notice in noun) listed]."
+}
+when someone has opened {
+  if noun is a container and things to notice in noun {
+    report "You open [the noun], revealing [(things to notice in noun) listed]." or "[the actor] opens [the noun]."
   } else {
-    say "You open [the noun]."
+    report "You open [the noun]." or "[the actor] opens [the noun]."
   }
 }
 
@@ -161,8 +160,8 @@ when someone tries to close and noun is openable {
 when someone closes {
   if noun is not openable, refuse player "That's not something you can close."
   noun is not open
-  report "You close [the noun]." or "[the actor] closes [the noun]."
 }
+when someone has closed, report "You close [the noun]." or "[the actor] closes [the noun]."
 
 when someone tries to lock and noun is lockable {
   if noun is locked, refuse player "It's locked at the moment."
@@ -172,8 +171,8 @@ when someone tries to lock and noun is lockable {
 when someone locks {
   if noun is not lockable, refuse player "That doesn't seem to be something you can lock."
   noun is locked
-  report "You lock [the noun]." or "[the actor] locks [the noun]."
 }
+when someone has locked, report "You lock [the noun]." or "[the actor] locks [the noun]."
 
 when someone tries to unlock and noun is lockable {
   if noun is not locked, refuse player "It's unlocked at the moment."
@@ -182,8 +181,8 @@ when someone tries to unlock and noun is lockable {
 when someone unlocks {
   if noun is not lockable, refuse player "That doesn't seem to be something you can unlock."
   noun is not locked
-  report "You unlock [the noun]." or "[the actor] unlocks [the noun]."
 }
+when someone has unlocked, report "You unlock [the noun]." or "[the actor] unlocks [the noun]."
 
 when typing "open [item: reachable]", player.open item
 when typing "close/shut [item: reachable]", player.close item
@@ -197,8 +196,8 @@ eating is an action of person
 when someone eats {
   if noun is not edible, refuse player "That's plainly inedible."
   remove noun from play
-  report "You eat [the noun]. Not bad." or "[the actor] eats [the noun]."
 }
+when someone has eaten, report "You eat [the noun]. Not bad." or "[the actor] eats [the noun]."
 when typing "eat [item: reachable]", player.eat item
 
 // Endings
@@ -206,11 +205,7 @@ when typing "eat [item: reachable]", player.eat item
 winning is an action of gen-actor
 losing is an action of gen-actor
 
-when winning {
-  game over is true
-  say "*** You have won ***"
-}
-when losing {
-  game over is true
-  say "*** You have lost ***"
-}
+when winning, game over is true
+when the player has won, say "*** You have won ***"
+when losing, game over is true
+when the player has lost, say "*** You have lost ***"

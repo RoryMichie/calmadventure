@@ -101,16 +101,31 @@ when someone (called thief) takes a treasure and thief is not player, say "[The 
 
 An action has four stages, and a rule can be about any of them:
 
-* `when trying to take the lamp`: before it happens. All of these run, newest first, until one stops it. `before taking the lamp` is the same.
-* `when taking the lamp`: how it is done. Only the closest runs.
-* `when the player has taken the lamp`: it worked. All run. `after taking the lamp` is the same.
-* `when failing to take the lamp`: it was stopped, in the trying or the doing. All run.
+* `when trying to take the lamp`: before it happens. `before taking the lamp` is the same.
+* `when taking the lamp`: how it is done.
+* `when the player has taken the lamp`: it worked. `after taking the lamp` is the same.
+* `when failing to take the lamp`: it was stopped, in the trying or the doing.
 
-`refuse "Mucky!"` says something and stops. `refuse player` says it only if the player is the one doing it. The library refuses in the trying what is wrong at the moment, such as a box being locked, so that holds whatever a story says about the doing. What can't be done with a thing at all it refuses in the doing, so a story can have `when opening the letter`.
+`refuse "Mucky!"` says something and stops, in the first two. `refuse player` says it only if the player is the one doing it.
+
+Every rule adds to the others, unless it ends in `instead`:
+
+```
+when the player has taken the crown, say "It's heavy."
+when the player has taken the crown, say "You lift it with both hands." instead
+when opening the letter, say "You slit it open." instead
+when trying to take the statue, say "You heave." instead
+```
+
+The first is said after "Taken.", and the second in place of it; the crown is taken either way. The third does the opening itself. The last skips the library's checks, so that even something fixed can be taken. If the action isn't to happen, the word is `refuse`, or the player will count as having done it.
+
+`instead` replaces the rules at the same stage that are less close, and closer ones still run. A rule is closer than another if its condition implies the other's: a crown is a treasure, the player is someone, and anything with a condition added implies the same without it. If neither implies the other, the newest is closer.
+
+Which rules run is settled before any of them do, so `instead` belongs to a whole rule, and when it applies goes in the condition. The closest go first in the trying and doing, and last in the other two and for events, so that what a story adds is said after what the library says.
+
+The library refuses in the trying what is wrong at the moment, such as a box being locked, and in the doing what can't be done with a thing at all, so a story can do that instead. What it says of something done is a rule of its own at the third stage, and it says nothing there if the doing was done instead.
 
 A rule takes any condition with something happening in it, and it can be written in any order. The rule is kept with whichever actions could make its condition true, so with `or` each side needs an action, and `and` can't join two. `has` is a moment only if nothing else in the condition is one: `when dropping the lamp and the player has taken the crown` is about dropping.
-
-Of the `when` rules of an action whose conditions are true, the closest answers in place of the rest, unless it says `pass`. A rule is closer than another if its condition implies the other's: a crown is a treasure, the player is someone, and anything with a condition added implies the same without it. If neither implies the other, the newest is closer. Conditions are asked again after a `pass`. All the `when` rules of an event run, in the order written.
 
 The preposition is not checked: a rule about putting in the box also answers putting on it.
 
@@ -155,7 +170,7 @@ The library knows the pasts of common irregular verbs. `"shewn" is the past of s
 
 ## Looking into conditions
 
-A packet can be asked about without being run. `@implies(a, b)` is whether one condition being true means another is, `@moments(condition, place)` is each way it could be true, as what a variable would have to be, and `@closest(rules)` picks from lists that begin with conditions. They unfold a condition through every definition in it, so it doesn't matter what words it is written in. What they can't work out, such as `x > 5` implying `x > 3`, they treat as unrelated.
+A packet can be asked about without being run. `@implies(a, b)` is whether one condition being true means another is, `@moments(condition, place)` is each way it could be true, as what a variable would have to be, and `@follow(rules, general first)` runs a list of rules as above. They unfold a condition through every definition in it, so it doesn't matter what words it is written in. What they can't work out, such as `x > 5` implying `x > 3`, they treat as unrelated.
 
 `@watch(condition, body)` notes everything a condition looks at while it is asked, and asks again when one of those changes. `@watch-each` asks it of every thing, as `it`. The answers are not kept in the world, but worked out again from it after undo or restore.
 

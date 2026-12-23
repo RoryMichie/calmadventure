@@ -21,7 +21,7 @@ fn story(rooms: usize) -> String {
         writeln!(s, "The lamp{i} is an item in the chamber{i}\ndescription \"A lamp.\"").unwrap();
         writeln!(s, "The red box{i} is a container in the chamber{i}\nthe red box{i} is openable").unwrap();
         writeln!(s, "The coin{i} is an item in the red box{i}\nThe table{i} is a supporter in the chamber{i}").unwrap();
-        writeln!(s, "when taking the lamp{i} {{\n  visits += 1\n  if visits > 3 and lamp{i} is not open, say \"Again?\"\n  pass\n}}").unwrap();
+        writeln!(s, "when taking the lamp{i} {{\n  visits += 1\n  if visits > 3 and lamp{i} is not open, say \"Again?\"\n}}\nwhen the player has taken the lamp{i}, visits += 1").unwrap();
         if i % 3 == 0 {
             writeln!(s, "gesturing{i} is an action of person\nwhen gesturing{i}, say \"You gesture.\"\nwhen typing \"gesture{i} at [thing: visible]\", say \"You gesture at [the thing].\"").unwrap();
         }

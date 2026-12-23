@@ -51,7 +51,7 @@ when lighting, refuse "You can't set fire to that."
 when lighting the lamp {
   lamp is lit
   say "The lamp catches."
-}
+} instead
 when typing "light [item: reachable]", player.light item
 
 // Too heavy until it's empty of pride

@@ -204,22 +204,51 @@ fn names_take_articles_unless_they_are_proper() {
 }
 
 #[test]
-fn the_most_specific_when_wins_and_pass_goes_on() {
-    let source = "The coal is an item in the den\nThe ember is an item in the den\nwhen taking the coal, say \"Mucky!\"\nwhen taking the ember {\n  say \"Hot!\"\n  pass\n}";
+fn a_rule_adds_unless_it_is_instead() {
+    let source = "The coal is an item in the den\nThe ember is an item in the den\nwhen taking the coal, say \"Mucky!\" instead\nwhen taking the ember {\n  say \"Hot!\"\n}";
     let answers = play(source, 1, &["take coal", "take ember", "i"]);
     assert_eq!(answers, ["Mucky!", "Hot!\nTaken.", "You are carrying an ember."]);
 }
 
 #[test]
+fn instead_works_at_every_stage() {
+    // Said instead, but still done
+    let source = "when the player has taken the crown, say \"Heavy!\" instead\nafter taking the lamp {\n  say \"Bright!\"\n} instead\nwhen the player has taken a treasure, say \"treasure\"\nwhen the player has taken the cup, say \"Cup.\"";
+    assert_eq!(guarded(source, &["take crown", "take lamp", "take cup", "i"]), ["Heavy!", "Bright!", "Taken.\nCup.", "You are carrying a lamp, a cup, and a crown."]);
+    // Even what is fixed can be taken if a rule is instead of the checks
+    let source = "the cup is fixed\nwhen trying to take the cup, say \"Heave!\" instead";
+    assert_eq!(guarded(source, &["take cup"]), ["Heave!\nTaken."]);
+    let source = "when trying to take something, refuse \"No.\"\nwhen failing to take something, say \"fail\"\nwhen failing to take the cup, say \"Bah!\" instead\nwhen failing to take the crown, say \"Tch.\"";
+    assert_eq!(guarded(source, &["take lamp", "take cup", "take crown"]), ["No.\nfail", "No.\nBah!", "No.\nfail\nTch."]);
+    let source = "when every turn, say \"tick\"\nwhen every turn and the lamp is lit, say \"hiss\" instead\nwhen typing \"light\", the lamp is lit";
+    assert_eq!(guarded(source, &["wait", "light"]), ["Time passes.\ntick", "hiss"]);
+}
+
+#[test]
+fn only_what_is_less_close_is_replaced() {
+    let source = "when taking the crown, say \"crown\"\nwhen taking a treasure, say \"treasure\" instead\nwhen taking an item, say \"item\"";
+    assert_eq!(guarded(source, &["take crown", "take cup"]), ["crown\ntreasure", "item\nTaken."]);
+    // Another action done by the one that is instead still reports
+    let source = "when taking the crown {\n  the guard takes the cup\n  say \"crown\"\n} instead";
+    assert_eq!(guarded(source, &["take crown"]), ["The guard takes the cup.\ncrown"]);
+}
+
+#[test]
+fn after_is_only_about_what_was_just_done() {
+    let source = "after taking the lamp and the player has taken the crown, say \"both\"";
+    assert_eq!(guarded(source, &["take lamp", "take crown", "drop lamp", "take lamp"]), ["Taken.", "Taken.", "Dropped.", "Taken.\nboth"]);
+}
+
+#[test]
 fn the_closest_kind_wins_whatever_the_order() {
-    let source = "treasure is a kind of item\ncrown is a kind of treasure\nThe gold crown is a crown in the den\nThe ring is a treasure in the den\nThe stick is an item in the den\nwhen taking the gold crown {\n  say \"gold crown\"\n  pass\n}\nwhen taking a crown {\n  say \"old crown\"\n  pass\n}\nwhen taking a crown {\n  say \"new crown\"\n  pass\n}\nwhen taking a treasure {\n  say \"treasure\"\n  pass\n}\nwhen taking an item {\n  say \"item\"\n  pass\n}\nwhen taking {\n  say \"anything\"\n  pass\n}";
+    let source = "treasure is a kind of item\ncrown is a kind of treasure\nThe gold crown is a crown in the den\nThe ring is a treasure in the den\nThe stick is an item in the den\nwhen taking the gold crown, say \"gold crown\"\nwhen taking a crown, say \"old crown\"\nwhen taking a crown, say \"new crown\"\nwhen taking a treasure, say \"treasure\"\nwhen taking an item, say \"item\"\nwhen taking, say \"anything\"";
     let answers = play(source, 1, &["take gold crown", "take ring", "take stick"]);
     assert_eq!(answers, ["gold crown\nnew crown\nold crown\ntreasure\nitem\nanything\nTaken.", "treasure\nitem\nanything\nTaken.", "item\nanything\nTaken."]);
 }
 
 #[test]
 fn a_rule_can_have_a_second_noun_and_a_condition() {
-    let source = "The coal is an item in the den\nThe cup is an item in the den\nThe box is a container in the den\nThe sack is a container in the den\nThe safe is a container in the den\nhot is an adjective\nwhen putting an item in the box, say \"box\"\nwhen putting the coal in a container, say \"coal in container\"\nwhen putting the coal in the box, say \"coal in box\"\nwhen putting an item in a container and the coal is hot, say \"too hot\"\nwhen dropping and the coal is hot {\n  say \"hot drop\"\n  pass\n}\nwhen typing \"heat\", the coal is hot";
+    let source = "The coal is an item in the den\nThe cup is an item in the den\nThe box is a container in the den\nThe sack is a container in the den\nThe safe is a container in the den\nhot is an adjective\nwhen putting an item in the box, say \"box\" instead\nwhen putting the coal in a container, say \"coal in container\" instead\nwhen putting the coal in the box, say \"coal in box\" instead\nwhen putting an item in a container and the coal is hot, say \"too hot\" instead\nwhen dropping and the coal is hot, say \"hot drop\"\nwhen typing \"heat\", the coal is hot";
     let answers = play(source, 1, &[
         "take coal", "take cup", "put coal in box", "put coal in sack", "put cup in box", "put cup in sack", "take cup", "heat",
         "put cup in sack", "put cup in box", "drop cup",
@@ -230,9 +259,9 @@ fn a_rule_can_have_a_second_noun_and_a_condition() {
 }
 
 #[test]
-fn a_condition_is_asked_when_its_turn_comes() {
-    let source = "The coal is an item in the den\nhot is an adjective\nwhen taking an item and coal is not hot, say \"cool\"\nwhen taking the coal {\n  say \"It flares up.\"\n  coal is hot\n  pass\n}\nbefore waiting and coal is hot, say \"It glows.\"\nwhen every turn and coal is hot, say \"Tick.\"";
-    assert_eq!(play(source, 1, &["wait", "take coal", "wait"]), ["Time passes.", "It flares up.\nTaken.\nTick.", "It glows.\nTime passes.\nTick."]);
+fn which_rules_run_is_settled_before_any_do() {
+    let source = "The coal is an item in the den\nhot is an adjective\nwhen taking an item and coal is not hot, say \"cool\"\nwhen taking the coal {\n  say \"It flares up.\"\n  coal is hot\n}\nbefore waiting and coal is hot, say \"It glows.\"\nwhen every turn and coal is hot, say \"Tick.\"";
+    assert_eq!(play(source, 1, &["wait", "take coal", "wait"]), ["Time passes.", "It flares up.\ncool\nTaken.\nTick.", "It glows.\nTime passes.\nTick."]);
 }
 
 const GUARD: &str = "The guard is a person in the den\nThe lamp is an item in the den\nThe cup is an item in the den\nlit is an adjective\nasleep is an adjective\ntreasure is a kind of item\nThe crown is a treasure in the den\n";
@@ -252,14 +281,14 @@ fn a_predicate_tells_as_a_statement_and_asks_in_a_condition() {
 
 #[test]
 fn a_rule_with_no_subject_is_about_the_player() {
-    let source = "when typing \"order\", the guard takes the lamp\nwhen someone takes the lamp {\n  say \"someone\"\n  pass\n}\nwhen taking the lamp {\n  say \"you\"\n  pass\n}\nwhen someone other than the player takes something {\n  say \"not you\"\n  pass\n}";
+    let source = "when typing \"order\", the guard takes the lamp\nwhen someone takes the lamp, say \"someone\"\nwhen taking the lamp, say \"you\"\nwhen someone other than the player takes something, say \"not you\"";
     assert_eq!(guarded(source, &["order", "drop lamp", "take lamp"])[0], "not you\nsomeone\nThe guard takes the lamp.");
     assert_eq!(guarded(source, &["take lamp"]), ["you\nsomeone\nTaken."]);
 }
 
 #[test]
 fn a_description_can_call_what_it_finds_something() {
-    let source = "when typing \"order\", the guard takes the crown\nwhen someone (called thief) takes a treasure (called prize) and thief is not player, say \"[the thief] grabs [the prize]!\"\nwhen typing \"check\" {\n  if someone asleep (called sleeper) exists, say \"[the sleeper] snores.\" else say \"All awake.\"\n}\nwhen typing \"drug\", the guard is asleep";
+    let source = "when typing \"order\", the guard takes the crown\nwhen someone (called thief) takes a treasure (called prize) and thief is not player, say \"[the thief] grabs [the prize]!\" instead\nwhen typing \"check\" {\n  if someone asleep (called sleeper) exists, say \"[the sleeper] snores.\" else say \"All awake.\"\n}\nwhen typing \"drug\", the guard is asleep";
     assert_eq!(guarded(source, &["check", "order", "drug", "check"]), ["All awake.", "The guard grabs the crown!", "", "The guard snores."]);
     // Neither side of an or can promise to have found anything
     let message = error(&format!("{ROOM}{GUARD}if someone (called x) is asleep or lamp is lit, say x"));
@@ -268,7 +297,7 @@ fn a_description_can_call_what_it_finds_something() {
 
 #[test]
 fn what_a_rule_calls_things_is_safe_from_other_rules() {
-    let source = "The maid is a person in the den\nwhen typing \"order\", the guard takes the lamp\nwhen someone (called who) takes the lamp and who is not player {\n  the maid takes the cup\n  say \"[the who], lamp\"\n}\nwhen someone (called who) takes the cup, say \"[the who], cup\"";
+    let source = "The maid is a person in the den\nwhen typing \"order\", the guard takes the lamp\nwhen someone (called who) takes the lamp and who is not player {\n  the maid takes the cup\n  say \"[the who], lamp\"\n} instead\nwhen someone (called who) takes the cup, say \"[the who], cup\" instead";
     assert_eq!(guarded(source, &["order"]), ["The maid, cup\nThe guard, lamp"]);
 }
 
@@ -285,18 +314,18 @@ fn telling_needs_a_thing_and_random_makes_one() {
 #[test]
 fn a_condition_that_implies_another_is_closer() {
     // Through a definition, and in whatever order it is written
-    let source = "def in condition at e: (x: phrase) is precious = whether x is a treasure and x is lit\nwhen taking something and the noun is precious, say \"precious\"\nwhen the noun is a treasure and taking, say \"treasure\"\nwhen typing \"polish\", the crown is lit";
+    let source = "def in condition at e: (x: phrase) is precious = whether x is a treasure and x is lit\nwhen taking something and the noun is precious, say \"precious\" instead\nwhen the noun is a treasure and taking, say \"treasure\" instead\nwhen typing \"polish\", the crown is lit";
     assert_eq!(guarded(source, &["take crown"]), ["treasure"]);
     assert_eq!(guarded(source, &["polish", "take crown"])[1], "precious");
     // Neither implies the other, so the newest
-    let source = "when taking the crown, say \"crown\"\nwhen taking an item and lamp is lit, say \"by lamplight\"\nwhen typing \"light\", the lamp is lit";
+    let source = "when taking the crown, say \"crown\" instead\nwhen taking an item and lamp is lit, say \"by lamplight\" instead\nwhen typing \"light\", the lamp is lit";
     assert_eq!(guarded(source, &["take crown"]), ["crown"]);
     assert_eq!(guarded(source, &["light", "take crown"])[1], "by lamplight");
 }
 
 #[test]
 fn or_puts_a_rule_with_both_actions() {
-    let source = "when taking the lamp or dropping the lamp {\n  say \"Careful!\"\n  pass\n}";
+    let source = "when taking the lamp or dropping the lamp, say \"Careful!\"";
     assert_eq!(guarded(source, &["take lamp", "drop lamp", "take cup"]), ["Careful!\nTaken.", "Careful!\nDropped.", "Taken."]);
 }
 
@@ -349,7 +378,7 @@ fn a_loop_of_becoming_is_an_error_like_any_other() {
 
 #[test]
 fn an_action_can_be_met_at_every_stage() {
-    let source = "the cup is fixed\nwhen trying to take something, say \"try\"\nwhen taking the lamp {\n  say \"do\"\n  pass\n}\nwhen the player has taken something (called x), say \"has [the x]\"\nwhen failing to take something, say \"fail\"\nwhen someone fails to take the crown, say \"[the actor] can't\"\nwhen trying to take the crown, refuse \"No.\"\nwhen someone other than player tries to take the crown, refuse \"Not you.\"\nwhen typing \"order\", the guard takes the crown";
+    let source = "the cup is fixed\nwhen trying to take something, say \"try\"\nwhen taking the lamp, say \"do\"\nwhen the player has taken something (called x), say \"has [the x]\"\nwhen failing to take something, say \"fail\"\nwhen someone fails to take the crown, say \"[the actor] can't\"\nwhen trying to take the crown, refuse \"No.\"\nwhen someone other than player tries to take the crown, refuse \"Not you.\"\nwhen typing \"order\", the guard takes the crown";
     assert_eq!(guarded(source, &["take lamp", "take cup", "take crown", "order"]), [
         "try\ndo\nTaken.\nhas the lamp", "try\nThat's fixed in place.\nfail", "No.\nfail\nYou can't", "Not you.\nThe guard can't",
     ]);
@@ -357,13 +386,13 @@ fn an_action_can_be_met_at_every_stage() {
 
 #[test]
 fn a_refusal_holds_whatever_a_story_says_of_the_doing() {
-    let source = "the cup is fixed\nwhen taking the cup, say \"Mine!\"\nafter taking the cup, say \"after\"\nThe letter is an item in the den\nwhen opening the letter, say \"You slit it open.\"";
+    let source = "the cup is fixed\nwhen taking the cup, say \"Mine!\" instead\nafter taking the cup, say \"after\"\nThe letter is an item in the den\nwhen opening the letter, say \"You slit it open.\" instead";
     assert_eq!(guarded(source, &["take cup", "open letter", "open lamp"]), ["That's fixed in place.", "You slit it open.", "That's not something you can open."]);
 }
 
 #[test]
 fn has_is_a_moment_alone_and_the_past_beside_one() {
-    let source = "when the player has taken the lamp and the player has taken the cup, say \"both\"\nwhen dropping something and the player has taken the crown {\n  say \"crowned\"\n  pass\n}\nwhen the player has dropped the cup or the player has dropped the lamp, say \"clatter\"";
+    let source = "when the player has taken the lamp and the player has taken the cup, say \"both\"\nwhen dropping something and the player has taken the crown, say \"crowned\"\nwhen the player has dropped the cup or the player has dropped the lamp, say \"clatter\"";
     assert_eq!(guarded(source, &["take lamp", "drop lamp", "take cup", "take crown", "drop cup", "take cup"]), [
         "Taken.", "Dropped.\nclatter", "Taken.\nboth", "Taken.", "crowned\nDropped.\nclatter", "Taken.\nboth",
     ]);

@@ -7,20 +7,21 @@
 //
 // An action goes through these, and a rule can be about any of them:
 //
-//   when trying to take the lamp         before it happens. These can stop
-//                                        it, and all run until one does
-//   when taking the lamp                 how it is done. Only the closest
-//                                        runs, unless it says pass
-//   when the player has taken the lamp   it worked. All run
-//   when failing to take the lamp        it was stopped. All run
+//   when trying to take the lamp         before it happens
+//   when taking the lamp                 how it is done
+//   when the player has taken the lamp   it worked
+//   when failing to take the lamp        it was stopped
 //
 // "Before taking" and "after taking" are short for the first and third.
-// Refuse says something and stops.
+// Refuse says something and stops, in the first two.
 //
 // A rule takes any condition with an action or event in it, and is kept
 // with whichever ones could make it true. It is closer than another if its
-// condition implies the other's, or if neither does and it is newer. An
-// event only happens, so all its when rules run, in the order written.
+// condition implies the other's, or if neither does and it is newer. All
+// whose conditions are true run, but one ending in "instead" takes the
+// place of any at the same stage that it is closer than. The closest go
+// first in the trying and doing, and last in the other two, and for events,
+// so that what a story adds is said after what the library says.
 
 event is a kind
 action is a kind of event
@@ -53,7 +54,7 @@ doer is a variable
 done to is a variable
 done with is a variable
 stage is a variable
-remaining rules is a variable
+replaced is a bool // whether a rule did it instead of the usual ones
 
 // What is being done, in the four forms it comes in
 
@@ -129,45 +130,54 @@ def in condition at e: (x: phrase) has not been (test: unrun kept past condition
 def in condition at e: (x: phrase) has been (test: unrun kept past condition) (since: window) = @was-so(x, test, since)
 def in condition at e: (x: phrase) has not been (test: unrun kept past condition) (since: window) = @not(@was-so(x, test, since))
 
-// Rules. One is a list of its condition and its body.
+// Rules. One is a list of its condition, its body, and whether it is
+// instead of others.
 
-def when (test: unrun condition) (body: tail knowing test) = sort @packet(test) by @moments(@packet(test), place of happening) doing @packet(body)
-def sort (test) by (moments) doing (body) {
+def when (test: unrun condition) (body: tail knowing test) = sort @packet(test) into @list(@packet(test), @packet(body), false)
+def when (test: unrun condition) (body: tail knowing test) instead = sort @packet(test) into @list(@packet(test), @packet(body), true)
+def before (test: unrun condition) (body: tail knowing test) = keep trying @list(@packet(test), @packet(body), false)
+def before (test: unrun condition) (body: tail knowing test) instead = keep trying @list(@packet(test), @packet(body), true)
+def after (test: unrun condition) (body: tail knowing test) = keep after @list(@packet(test), @packet(body), false)
+def after (test: unrun condition) (body: tail knowing test) instead = keep after @list(@packet(test), @packet(body), true)
+
+def sort (test) into (rule) = sort rule by @moments(@packet(test), place of happening)
+def sort (rule) by (moments) {
   if moments is empty, @fail("this can never be true, since only one thing happens at a time. For either of two, say [']or[']")
   if count of (moments where @item(it, 1) is nothing) is count of moments {
-    keep done @packet(test) for done actions in @packet(test) doing @packet(body)
+    keep done rule for @pasts(@item(rule, 1), place of happening)
   } else {
     if count of (moments where @item(it, 1) is nothing) > 0, needs a moment
-    for each moment in moments, keep @packet(test) with @item(moment, 1) at @item(moment, 2) doing @packet(body)
+    for each moment in moments, keep rule with @item(moment, 1) at @item(moment, 2)
   }
 }
 def needs a moment = @fail("this needs something that happens, such as taking the lamp. For something that is so, say becomes: when the lamp becomes lit. Each side of an [']or['] needs its own")
 
-def keep (test) with (act) at (stage) doing (body) {
+def keep (rule) with (act) at (stage) {
   if stage is "trying" {
-    put @list(@packet(test), @packet(body)) at the front of act's trying-rules
+    put rule at the front of act's trying-rules
   } else if stage is "failing" {
-    put @list(@packet(test), @packet(body)) at the end of act's failing-rules
-  } else if act is an action {
-    put @list(@packet(test), @packet(body)) at the front of act's when-rules
+    put rule at the front of act's failing-rules
   } else {
-    put @list(@packet(test), @packet(body)) at the end of act's when-rules
+    put rule at the front of act's when-rules
   }
 }
 // When the player has taken the lamp: with nothing else happening in it,
 // "has" is the moment it comes true
-def done actions in (test) = @pasts(@packet(test), place of happening)
-def keep done (test) for (actions) doing (body) {
+def keep done (rule) for (actions) {
   if actions is empty, needs a moment
-  for each act in actions, put @list({@freshly(@packet(test))}, @packet(body)) at the end of act's done-rules
+  for each act in actions, put freshly rule at the front of act's done-rules
 }
-
-def before (test: unrun condition) (body: tail knowing test) {
-  for each act in actions in @packet(test), put @list(@packet(test), @packet(body)) at the front of act's trying-rules
+def freshly (rule) = @list({@freshly(@item(rule, 1))}, @item(rule, 2), @item(rule, 3))
+def keep trying (rule) {
+  for each act in actions in @item(rule, 1), put rule at the front of act's trying-rules
 }
-def after (test: unrun condition) (body: tail knowing test) {
-  for each act in actions in @packet(test), put @list(@packet(test), @packet(body)) at the end of act's done-rules
+// After taking the lamp is made the same as when the player has taken it,
+// so that the two can be compared
+def keep after (rule) {
+  for each act in actions in @item(rule, 1), put freshly after rule at the front of act's done-rules
 }
+def after (rule) = @list(having done @item(rule, 1), @item(rule, 2), @item(rule, 3))
+def having done (test) = {@recall("done", 0, @list(place of happening, place of doer, place of done to, place of done with), @packet(test))}
 def at b1: actions in (test) = checked each of @moments(@packet(test), place of happening) as one, @item(one, 1)
 def checked (actions) {
   if actions is empty or actions contains nothing, needs a moment
@@ -183,24 +193,9 @@ def (when: each-turn) (body: tail) = when every turn, body
 def (when: each-turn) if (test: unrun condition) (body: tail knowing test) = when every turn {@if(test, @packet(body))}
 def (when: each-turn) unless (test: unrun private condition) (body: tail) = when every turn {unless test, body}
 
-def follow all (rules) {
-  for each rule in rules {
-    if @run(@item(rule, 1)), @run(@item(rule, 2))
-  }
-}
-// Conditions are asked again each time one passes, as it may have changed
-// the answers
-def follow closest of (rules) = follow number @closest(rules) of rules
-def follow number (n) of (rules) {
-  if n {
-    remaining rules is @without(rules, n)
-    @run(@item(@item(rules, n), 2))
-  }
-}
-def pass = follow closest of remaining rules
-
-// Becoming. This is a moment too, but there is nothing for a rule to take
-// the place of, so all of them run, each time, straight after the change.
+// Becoming. This is a moment too, but the library does nothing at it for a
+// rule to be instead of. All of them run, each time, straight after the
+// change.
 // A change is a list of what to watch: the condition, whether to ask it of
 // each thing, and what else has to be true at the time.
 
@@ -229,27 +224,28 @@ def perform (act) by (who) on (what) and (other) {
     unless @is-a(who, act's performer), @fail("[who] can't do that action")
   }
   if who is player and what is an item, last noun is what
-  enact act by who on what and other, then put back happening, stage, actor, noun, second noun, remaining rules
+  enact act by who on what and other, then put back happening, stage, actor, noun, second noun, replaced
 }
-def enact (act) by (who) on (what) and (other), then put back (old act), (old stage), (old actor), (old noun), (old second), (old rules) {
+def enact (act) by (who) on (what) and (other), then put back (old act), (old stage), (old actor), (old noun), (old second), (old replaced) {
   set act by who on what and other
+  replaced is false
   if act is an action, @did(false, @list(act, who, what, other))
   if @attempt({
     stage is "trying"
-    follow all act's trying-rules
+    @follow(act's trying-rules, false)
     stage is "doing"
-    if act is an action, follow closest of act's when-rules else follow all act's when-rules
+    replaced is @follow(act's when-rules, whether act is not an action)
   }) {
     if act is an action, @did(true, @list(act, who, what, other))
     stage is "done"
-    @attempt({follow all act's done-rules})
+    @attempt({@follow(act's done-rules, true)})
   } else {
     stage is "failing"
-    @attempt({follow all act's failing-rules})
+    @attempt({@follow(act's failing-rules, true)})
   }
   set old act by old actor on old noun and old second
   stage is old stage
-  remaining rules is old rules
+  replaced is old replaced
 }
 def set (act) by (who) on (what) and (other) {
   happening is act
@@ -283,9 +279,15 @@ def at b: (who).(verb: word) (what) = perform @action-called(verb) by who on wha
 def at b: (who).(verb: word) (what) (between: preposition) (other) = perform @action-called(verb) by who on what and other
 
 // What the player is told of something done: one thing if they did it, and
-// another if they saw it done
+// another if they saw it done. This is for the usual way of doing it, so
+// when a rule has done it instead, what that says is left to stand.
 
-def report (mine) or (theirs) = if actor is player {say mine} else if actor is visible {say theirs}
+def in condition at e: done as usual = whether not replaced
+def report (mine) or (theirs) {
+  if done as usual {
+    if actor is player {say mine} else if actor is visible {say theirs}
+  }
+}
 
 // The events every story has
 

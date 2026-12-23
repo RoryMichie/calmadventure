@@ -56,7 +56,7 @@ pub const HOST_CALLS: &[&str] = &[
     // Patterns and streams
     "command", "use", "compile", "execute", "retry",
     // Conditions, looked into as well as run
-    "verb", "about", "call", "find", "moments", "pasts", "mark", "implies", "closest", "without", "watch", "watch-each",
+    "verb", "about", "call", "find", "moments", "pasts", "mark", "implies", "follow", "watch", "watch-each",
     "begin-watching",
     // The past
     "turn", "did", "recall", "freshly", "was-so", "past-of",
@@ -99,6 +99,8 @@ pub struct Vm {
     named: BTreeMap<Name, Value>,
     /// Whether what `@recall` last found is what is being done now.
     struck: bool,
+    /// Whether `@recall` need only look at what is being done now.
+    only_current: bool,
     /// What has been looked at, while a watched condition is asked.
     pub(crate) reads: Option<BTreeSet<Read>>,
     pub(crate) watching: Option<Watching>,
@@ -127,6 +129,7 @@ impl Vm {
             depth: 0,
             named: BTreeMap::new(),
             struck: false,
+            only_current: false,
             reads: None,
             watching: None,
             unfolded: HashMap::new(),
@@ -312,6 +315,50 @@ impl Vm {
         Ok(self.truth(&result?))
     }
 
+    /// Run those of some rules whose conditions are true, and give whether
+    /// one took the place of the rest. A rule is a list of its condition,
+    /// its body, and whether it does that; the newest is first. They are
+    /// put in order from the closest, or the newest where neither of two is
+    /// closer, and one that says `instead` replaces all that come after it
+    /// there. All of that is settled before any runs. They can then be run
+    /// from the other end.
+    fn follow(&mut self, rules: &[Value], general_first: bool) -> Result<bool, Signal> {
+        struct Live {
+            test: Rc<Code>,
+            body: Value,
+            instead: bool,
+            named: BTreeMap<Name, Value>,
+        }
+        let mut live: Vec<Live> = Vec::new();
+        for rule in rules {
+            let Value::List(parts) = rule else { return fault("a rule has to be a list") };
+            let [Value::Code(test), body, instead] = &parts[..] else {
+                return fault("a rule has to be a list of a condition, a body, and whether it is instead of others");
+            };
+            self.named.clear();
+            let result = self.eval(&test.node, &test.env)?;
+            if self.truth(&result) {
+                live.push(Live { test: test.clone(), body: body.clone(), instead: self.truth(instead), named: self.take_named() });
+            }
+        }
+        let mut chosen: Vec<Live> = Vec::new();
+        let mut replaced = false;
+        while !live.is_empty() && !replaced {
+            let closest = (0..live.len()).find(|i| !(0..live.len()).any(|j| j != *i && self.closer(&live[j].test, &live[*i].test)));
+            let rule = live.remove(closest.unwrap_or(0));
+            replaced = rule.instead;
+            chosen.push(rule);
+        }
+        if general_first {
+            chosen.reverse();
+        }
+        for rule in chosen {
+            self.put_named(rule.named);
+            self.run(rule.body)?;
+        }
+        Ok(replaced)
+    }
+
     /// Whether anything done since a turn passes a test, the latest first.
     /// The test is run with the variables at `places` as they were then.
     fn recall(&mut self, tried: bool, since: i64, places: &[Value], test: &Value) -> Result<bool, Signal> {
@@ -324,8 +371,10 @@ impl Vm {
         let now: Vec<Value> = slots.iter().map(|s| self.world.variables[*s].clone()).collect();
         let deeds = self.world.deeds.clone();
         // What is being done comes first, for a rule about its being done
-        let current = deeds.iter().find(|d| d.what == now);
-        for deed in current.into_iter().chain(deeds.iter().rev()) {
+        let current = deeds.iter().rfind(|d| d.what == now);
+        let only_current = std::mem::replace(&mut self.only_current, false);
+        let others = if only_current { &[] } else { &deeds[..] };
+        for deed in current.into_iter().chain(others.iter().rev()) {
             let turn = if tried { Some(deed.tried) } else { deed.done };
             if turn.is_none_or(|t| t < since) || deed.what.len() != slots.len() {
                 continue;
@@ -339,9 +388,11 @@ impl Vm {
             }
             if self.truth(&result?) {
                 self.struck |= deed.what == now;
+                self.only_current = only_current;
                 return Ok(true);
             }
         }
+        self.only_current = only_current;
         Ok(false)
     }
 
@@ -1179,9 +1230,14 @@ impl Vm {
             // Whether a condition is true, and what is being done now is
             // one of the things that it says has been done
             "freshly" => {
-                let test = args.next()?;
+                let test = args.code()?;
+                // Where only one thing has to have been done, it can only
+                // be this one, so there is no need to go through the rest
+                let one = logic::most_recalled(&self.requirements(&test)) <= 1;
                 let outer = std::mem::replace(&mut self.struck, false);
-                let result = self.run(test);
+                let outer_only = std::mem::replace(&mut self.only_current, one);
+                let result = self.eval(&test.node, &test.env);
+                self.only_current = outer_only;
                 let struck = std::mem::replace(&mut self.struck, outer);
                 truth(self.truth(&result?) && struck)
             }
@@ -1200,33 +1256,11 @@ impl Vm {
                 let (a, b) = (self.requirements(&a), self.requirements(&b));
                 truth(logic::implies(&self.world, &a, &b))
             }
-            // Of some lists that each begin with a condition, the place of
-            // the one whose condition is true and that no other such is
-            // closer than; the earliest, if there are several
-            "closest" => {
-                let mut live: Vec<(usize, Rc<Code>)> = Vec::new();
-                for (index, rule) in args.list()?.iter().enumerate() {
-                    let Value::List(parts) = rule else { return fault("@closest needs a list of lists") };
-                    let Some(Value::Code(test)) = parts.first() else { return fault("@closest needs each list to begin with a condition") };
-                    let result = self.eval(&test.node, &test.env)?;
-                    if self.truth(&result) {
-                        live.push((index, test.clone()));
-                    }
-                }
-                let count = live.len();
-                let chosen = (0..count).find(|i| !(0..count).any(|j| j != *i && self.closer(&live[j].1, &live[*i].1)));
-                let Some(chosen) = chosen else { return Ok(Value::Nothing) };
-                let (index, test) = live.swap_remove(chosen);
-                // Asked once more so that what it calls things is what its
-                // rule finds them called
-                if count > 1 {
-                    self.eval(&test.node, &test.env)?;
-                }
-                Ok(Value::Number(index as i64 + 1))
-            }
-            "without" => {
-                let (items, place) = (args.list()?, args.number()?);
-                list(items.iter().enumerate().filter(|(i, _)| *i as i64 + 1 != place).map(|(_, v)| v.clone()).collect())
+            "follow" => {
+                let rules = args.list()?;
+                let general_first = args.next()?;
+                let general_first = self.truth(&general_first);
+                truth(self.follow(&rules, general_first)?)
             }
             "watch" | "watch-each" => {
                 let (test, body) = (args.next()?, args.next()?);

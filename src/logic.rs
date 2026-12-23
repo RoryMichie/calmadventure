@@ -176,9 +176,20 @@ impl Unfolder<'_> {
             ("false", []) => Held::Term(truth(false)),
             ("nothing", []) => Held::Fixed(Value::Nothing),
             ("it", []) => Held::Term(self.it.clone()),
-            ("run", [what]) => {
+            ("run" | "freshly", [what]) => {
                 let held = self.unfold(what, scope);
                 self.run(held)
+            }
+            // Out of a list that is already made, as a rule is
+            ("item", [items, place]) => {
+                let (items, place) = (self.unfold(items, scope), self.unfold(place, scope));
+                let (items, place) = (self.term(items), self.term(place));
+                if let (Known(Value::List(values)), Known(Value::Number(place))) = (&*items, &*place) {
+                    if let Some(value) = usize::try_from(place - 1).ok().and_then(|i| values.get(i)) {
+                        return Held::Fixed(value.clone());
+                    }
+                }
+                Held::Term(Rc::new(Host("item".into(), vec![items, place])))
             }
             ("about", [value, packet]) => {
                 let value = self.unfold(value, scope);
@@ -313,6 +324,16 @@ pub fn implies(world: &World, a: &Term, b: &Term) -> bool {
     if let (Not(a), Not(b)) = (a, b) {
         return implies(world, b, a);
     }
+    // Having taken a crown is having taken a treasure
+    if let (Host(x, xs), Host(y, ys)) = (a, b) {
+        if let (true, [x_which, x_since, _, x_test], [y_which, y_since, _, y_test]) = (x == "recall" && y == "recall", &xs[..], &ys[..]) {
+            let inside = |term: &Term| if let Host(_, inside) = term { inside.first().cloned() } else { None };
+            return x_which == y_which
+                && x_since == y_since
+                && x_since.known()
+                && matches!((inside(x_test), inside(y_test)), (Some(x), Some(y)) if implies(world, &x, &y));
+        }
+    }
     let object = |term: &Term| if let Known(Value::Object(id)) = term { Some(*id) } else { None };
     // A crown is a treasure, and the gold crown is a crown
     if let Some((what, wide)) = b.host("is-a") {
@@ -379,6 +400,18 @@ pub fn moments(term: &Term, variable: u32) -> Vec<Moment> {
             Some((Variable(id), Known(value)) | (Known(value), Variable(id))) if *id == variable => vec![(Some(value.clone()), None)],
             _ => vec![(None, None)],
         },
+    }
+}
+
+/// The most questions about what has been done that have to be answered for
+/// a condition to be true.
+pub fn most_recalled(term: &Term) -> usize {
+    match term {
+        Host(name, _) if name == "recall" => 1,
+        And(parts) | Host(_, parts) => parts.iter().map(|p| most_recalled(p)).sum(),
+        Or(parts) => parts.iter().map(|p| most_recalled(p)).max().unwrap_or(0),
+        Not(inner) => most_recalled(inner),
+        _ => 0,
     }
 }
 
