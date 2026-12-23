@@ -97,6 +97,8 @@ def move (thing) to (holder) = @move(thing, holder)
 def remove (thing) from play = @move(thing, nothing)
 def in condition at e: (x: phrase) is in (holder: phrase) = @equal(@location(x), holder)
 def in condition at e: (x: phrase) is on (holder: phrase) = @equal(@location(x), holder)
+def in condition at e: (x: phrase) is not in (holder: phrase) = @not(@equal(@location(x), holder))
+def in condition at e: (x: phrase) is not on (holder: phrase) = @not(@equal(@location(x), holder))
 def in condition at e: (x: phrase) has (y: phrase) = @equal(@location(y), x)
 
 // Names in text: [the lamp], [a lamp]. One declared with no article, as

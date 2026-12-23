@@ -133,6 +133,7 @@ def (name: variable) is a (type: variable-type) = nothing
 // Places: what can be told to be something
 
 def in place: (name: variable) = @reference(name)
+def at b1: place of (where: place) = where
 def at g: (where: place) is (value) = @set(where, @packet(value))
 def at g: (where: place) += (amount) = @set(where, @add(@get(where), amount))
 def at g: (where: place) -= (amount) = @set(where, @subtract(@get(where), amount))

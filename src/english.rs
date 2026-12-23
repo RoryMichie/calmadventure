@@ -70,6 +70,36 @@ pub fn bases(third: &str) -> Vec<String> {
     found
 }
 
+/// What follows "has" for verbs that don't just add -ed.
+const PARTICIPLES: &[(&str, &str)] = &[
+    ("taken", "take"), ("given", "give"), ("gone", "go"), ("eaten", "eat"), ("put", "put"), ("won", "win"), ("lost", "lose"),
+    ("said", "say"), ("told", "tell"), ("read", "read"), ("seen", "see"), ("heard", "hear"), ("felt", "feel"), ("found", "find"),
+    ("lit", "light"), ("burnt", "burn"), ("broken", "break"), ("cut", "cut"), ("torn", "tear"), ("worn", "wear"), ("thrown", "throw"),
+    ("hit", "hit"), ("struck", "strike"), ("shot", "shoot"), ("fought", "fight"), ("hidden", "hide"), ("dug", "dig"), ("hung", "hang"),
+    ("held", "hold"), ("kept", "keep"), ("left", "leave"), ("let", "let"), ("met", "meet"), ("made", "make"), ("built", "build"),
+    ("bought", "buy"), ("sold", "sell"), ("paid", "pay"), ("stolen", "steal"), ("caught", "catch"), ("brought", "bring"), ("sent", "send"),
+    ("shut", "shut"), ("set", "set"), ("sat", "sit"), ("stood", "stand"), ("lain", "lie"), ("slept", "sleep"), ("woken", "wake"),
+    ("run", "run"), ("ridden", "ride"), ("driven", "drive"), ("flown", "fly"), ("swum", "swim"), ("fallen", "fall"), ("risen", "rise"),
+    ("drunk", "drink"), ("fed", "feed"), ("known", "know"), ("thought", "think"), ("understood", "understand"), ("taught", "teach"),
+    ("written", "write"), ("drawn", "draw"), ("sung", "sing"), ("spoken", "speak"), ("sworn", "swear"), ("shown", "show"),
+    ("forgotten", "forget"), ("forgiven", "forgive"), ("chosen", "choose"), ("begun", "begin"), ("done", "do"), ("bent", "bend"),
+    ("bound", "bind"), ("wound", "wind"), ("ground", "grind"), ("spun", "spin"), ("stuck", "stick"), ("swept", "sweep"), ("wept", "weep"),
+    ("beaten", "beat"), ("bitten", "bite"), ("blown", "blow"), ("frozen", "freeze"), ("shaken", "shake"), ("undone", "undo"),
+];
+
+/// The -ing forms that `taken` or `dropped` could go with.
+pub fn gerunds_of_participle(word: &str) -> Vec<String> {
+    let mut found: Vec<String> = PARTICIPLES.iter().filter(|(p, _)| *p == word).map(|(_, base)| gerund(base)).collect();
+    if let Some(stem) = word.strip_suffix("ied") {
+        found.push(format!("{stem}ying"));
+    }
+    if let Some(stem) = word.strip_suffix("ed") {
+        // The letter doubled or dropped in one is so in the other
+        found.push(format!("{stem}ing"));
+    }
+    found
+}
+
 pub fn list(items: &[String], and: &str) -> String {
     match items {
         [] => "nothing".into(),
@@ -89,7 +119,14 @@ pub fn capital(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::gerund;
+    use super::{gerund, gerunds_of_participle};
+
+    #[test]
+    fn participles() {
+        for (word, form) in [("taken", "taking"), ("dropped", "dropping"), ("carried", "carrying"), ("examined", "examining"), ("opened", "opening"), ("gone", "going")] {
+            assert!(gerunds_of_participle(word).contains(&form.to_string()), "{word}");
+        }
+    }
 
     #[test]
     fn gerunds() {

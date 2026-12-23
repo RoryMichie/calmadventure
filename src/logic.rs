@@ -1,5 +1,5 @@
 //! Asking about a condition without running it: what it requires, whether
-//! it implies another, and which values it leaves something. A packet is
+//! it implies another, and at what moments it could be true. A packet is
 //! unfolded through every definition it uses until only host calls are
 //! left, so it makes no difference what words a condition was written in.
 //!
@@ -250,6 +250,19 @@ impl Unfolder<'_> {
             let held = self.unfold(node, scope);
             args.push(self.term(held));
         }
+        // Numbers and plain quotes, as they are written
+        let fixed = |t: &Rc<Term>| if let Known(Value::Text(text)) = &**t { Some(text.to_string()) } else { None };
+        let known = match (name, &args[..]) {
+            ("number", [text]) => fixed(text).and_then(|t| t.trim().parse().ok()).map(Value::Number),
+            ("quote", [parts]) => match &**parts {
+                Host(list, parts) if list == "list" => parts.iter().map(fixed).collect::<Option<String>>().map(|t| Value::Text(t.into())),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some(value) = known {
+            return Held::Term(Rc::new(Known(value)));
+        }
         Held::Term(Rc::new(Host(name.into(), args)))
     }
 
@@ -321,28 +334,72 @@ fn is_false(value: &Value) -> bool {
     matches!(value, Nothing | Bool(false) | Number(0))
 }
 
-/// The only values a variable can have if a condition is to be true, or
-/// nothing if it doesn't say.
-pub fn values(term: &Term, variable: u32) -> Option<Vec<Value>> {
+/// A way for a condition to be true: what a variable has to be, and what
+/// `@mark` says, so far as it says either.
+pub type Moment = (Option<Value>, Option<Value>);
+
+/// Every such way. None at all means that it can never be true.
+pub fn moments(term: &Term, variable: u32) -> Vec<Moment> {
     match term {
-        Known(value) if is_false(value) => Some(Vec::new()),
-        And(parts) => parts.iter().filter_map(|p| values(p, variable)).reduce(|a, b| a.into_iter().filter(|v| b.contains(v)).collect()),
+        Known(value) if is_false(value) => Vec::new(),
         Or(parts) => {
-            let mut all = Vec::new();
+            let mut all: Vec<Moment> = Vec::new();
+            for moment in parts.iter().flat_map(|p| moments(p, variable)) {
+                if !all.contains(&moment) {
+                    all.push(moment);
+                }
+            }
+            all
+        }
+        And(parts) => {
+            let mut all: Vec<Moment> = vec![(None, None)];
+            let both = |a: &Option<Value>, b: &Option<Value>| match (a, b) {
+                (Some(a), Some(b)) if a != b => None,
+                (a, b) => Some(a.clone().or(b.clone())),
+            };
             for part in parts {
-                for value in values(part, variable)? {
-                    if !all.contains(&value) {
-                        all.push(value);
+                let ways = moments(part, variable);
+                let mut next: Vec<Moment> = Vec::new();
+                for (a, b) in all.iter().flat_map(|a| ways.iter().map(move |b| (a, b))) {
+                    if let (Some(value), Some(mark)) = (both(&a.0, &b.0), both(&a.1, &b.1)) {
+                        if !next.contains(&(value.clone(), mark.clone())) {
+                            next.push((value, mark));
+                        }
+                    }
+                }
+                all = next;
+            }
+            all
+        }
+        Host(name, args) if name == "mark" => match args.first().map(|a| &**a) {
+            Some(Known(mark)) => vec![(None, Some(mark.clone()))],
+            _ => vec![(None, None)],
+        },
+        _ => match term.host("equal") {
+            Some((Variable(id), Known(value)) | (Known(value), Variable(id))) if *id == variable => vec![(Some(value.clone()), None)],
+            _ => vec![(None, None)],
+        },
+    }
+}
+
+/// What a condition says has been done at any time so far, as values of a
+/// variable.
+pub fn pasts(term: &Term, variable: u32, found: &mut Vec<Value>) {
+    match term {
+        And(parts) | Or(parts) => parts.iter().for_each(|p| pasts(p, variable, found)),
+        Host(name, args) if name == "recall" => {
+            let [which, since, _, test] = &args[..] else { return };
+            let ever = **which == Known(Value::Text("done".into())) && **since == Known(Value::Number(0));
+            let Host(_, inside) = &**test else { return };
+            for (value, _) in inside.iter().filter(|_| ever).flat_map(|t| moments(t, variable)) {
+                if let Some(value) = value {
+                    if !found.contains(&value) {
+                        found.push(value);
                     }
                 }
             }
-            Some(all)
         }
-        Host(..) => match term.host("equal")? {
-            (Variable(id), Known(value)) | (Known(value), Variable(id)) if *id == variable => Some(vec![value.clone()]),
-            _ => None,
-        },
-        _ => None,
+        _ => {}
     }
 }
 

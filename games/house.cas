@@ -46,32 +46,24 @@ the lamp is also called "lantern"
 description "An oil lamp, [if lamp is lit, "burning steadily" else "unlit"]."
 
 lighting is an action of person
-when lighting, say "You can't set fire to that."
+when trying to light the lamp and the lamp is lit, refuse "It's already lit."
+when lighting, refuse "You can't set fire to that."
 when lighting the lamp {
-  if lamp is lit {
-    say "It's already lit."
-  } else {
-    lamp is lit
-    say "The lamp catches."
-  }
+  lamp is lit
+  say "The lamp catches."
 }
 when typing "light [item: reachable]", player.light item
 
 // Too heavy until it's empty of pride
 tries is a number
-when taking the iron key {
+when trying to take the iron key {
   tries += 1
-  if tries < 2, say "It's stiff with rust, and doesn't come loose." else pass
+  if tries < 2, refuse "It's stiff with rust, and doesn't come loose."
 }
 
-before going {
-  if noun is down and lamp is not lit {
-    say "You aren't going down there in the dark."
-    stop
-  }
-}
+when trying to go down and the lamp is not lit, refuse "You aren't going down there in the dark."
 
-after taking the will, player.win
+when the player has taken the will, player.win
 
 when every turn {
   if turns is 20, say "Somewhere, a clock strikes."

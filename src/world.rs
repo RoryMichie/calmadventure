@@ -190,6 +190,10 @@ pub enum Kind {
         its: bool,
         /// Read with `becomes` as `is`.
         becoming: bool,
+        /// Read as if `it is` came first.
+        past: bool,
+        /// Not handed over, but remembered: see `Memory`.
+        kept: bool,
     },
     /// Words that `@call` will name something by.
     Naming,
@@ -197,6 +201,10 @@ pub enum Kind {
     Doing,
     /// An action as in `takes`.
     Does,
+    /// An action as in `to take`.
+    Do,
+    /// An action as in `has taken`.
+    Done,
     Word,
     Digits,
     /// Words that need not mean anything yet.
@@ -267,6 +275,24 @@ pub struct Watch {
     pub each: bool,
 }
 
+/// A condition about `it` that something asks the past of, noticed while a
+/// story is read so that it can be followed from the start of play. It is
+/// asked of one thing, or of every thing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Memory {
+    pub test: Value,
+    pub only: Option<u32>,
+}
+
+/// Something that has been done: what, by whom, and to what. The turns are
+/// the last on which it was tried, and on which it worked, if it has.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Deed {
+    pub what: Vec<Value>,
+    pub tried: i64,
+    pub done: Option<i64>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 /// What seldom changes in play is behind an `Rc`, and so is each thing, so
 /// that a snapshot shares all that a turn didn't touch. Change those with
@@ -284,8 +310,17 @@ pub struct World {
     pub it: Option<Value>,
     pub random: u64,
     pub seen: Rc<BTreeSet<u64>>,
-    /// Actions by their -ing form, and events by name.
+    /// Actions by their -ing form, and events by name. One given a past of
+    /// its own is also here as `has shewn`.
     pub verbs: Rc<BTreeMap<String, u32>>,
+    /// Counted by `@begin-turn`.
+    pub turn: i64,
+    /// Everything that has been done, the latest last.
+    pub deeds: Rc<Vec<Deed>>,
+    pub memories: Rc<Vec<Memory>>,
+    /// The last turn on which a memory was true of a thing, for those that
+    /// have stopped being so.
+    pub remembered: Rc<BTreeMap<(usize, u32), i64>>,
     pub watches: Rc<Vec<Watch>>,
     /// Whether changes count yet. They don't while a story is set up.
     pub watching: bool,

@@ -6,8 +6,13 @@
 //!
 //! The answers are not part of the world. They follow from it, so after
 //! undo or restore they are worked out afresh before the next change.
+//!
+//! Memories are conditions followed in the same way, for "the lamp was
+//! lit". When one stops being true, the turn is written down, and that is
+//! part of the world, since nothing else in it would say so.
 
-use crate::vm::{Signal, Vm};
+use crate::matcher::{free_hole, rebuilt};
+use crate::vm::{fault, Signal, Vm};
 use crate::world::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -23,10 +28,20 @@ pub enum Read {
     Name(u32),
     /// Which things there are.
     Things,
+    /// What has been done, or was so.
+    Past,
 }
 
-/// A watch, and the thing it is being asked of if it is asked of each.
-type Key = (usize, Option<u32>);
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Source {
+    // First, so that a rule run by the same change can ask about it
+    Memory(usize),
+    Watch(usize),
+}
+
+/// What is being asked, and the thing it is being asked of if it is asked
+/// of each.
+type Key = (Source, Option<u32>);
 
 #[derive(Default)]
 pub struct Watching {
@@ -62,7 +77,10 @@ impl Vm {
 
     /// Ask a watched condition, noting what it looks at.
     fn ask(&mut self, key: Key) -> Result<bool, Signal> {
-        let test = self.world.watches[key.0].test.clone();
+        let test = match key.0 {
+            Source::Watch(index) => self.world.watches[index].test.clone(),
+            Source::Memory(index) => self.world.memories[index].test.clone(),
+        };
         let outer_reads = self.reads.replace(BTreeSet::new());
         let outer_it = self.world.it.clone();
         if let Some(object) = key.1 {
@@ -91,26 +109,35 @@ impl Vm {
         Ok(truth)
     }
 
-    fn ask_all(&mut self, watch: usize) -> Result<(), Signal> {
-        if self.world.watches[watch].each {
-            for object in 0..self.world.objects.len() as u32 {
-                self.ask((watch, Some(object)))?;
-            }
+    fn ask_all(&mut self, source: Source) -> Result<(), Signal> {
+        let one = match source {
+            Source::Watch(index) if self.world.watches[index].each => None,
+            Source::Watch(_) => Some(None),
+            Source::Memory(index) => self.world.memories[index].only.map(Some),
+        };
+        if let Some(one) = one {
+            self.ask((source, one))?;
         } else {
-            self.ask((watch, None))?;
+            for object in 0..self.world.objects.len() as u32 {
+                self.ask((source, Some(object)))?;
+            }
         }
         Ok(())
+    }
+
+    fn sources(&self) -> Vec<Source> {
+        (0..self.world.memories.len()).map(Source::Memory).chain((0..self.world.watches.len()).map(Source::Watch)).collect()
     }
 
     /// Know every answer as it stands. Called before each change, so that
     /// there is something to compare with after it.
     pub fn before_change(&mut self) -> Result<(), Signal> {
-        if !self.world.watching || self.world.watches.is_empty() || self.watching.is_some() {
+        if !self.world.watching || self.watching.is_some() || (self.world.watches.is_empty() && self.world.memories.is_empty()) {
             return Ok(());
         }
         self.watching = Some(Watching::default());
-        for watch in 0..self.world.watches.len() {
-            self.ask_all(watch)?;
+        for source in self.sources() {
+            self.ask_all(source)?;
         }
         Ok(())
     }
@@ -124,14 +151,21 @@ impl Vm {
         let mut risen = Vec::new();
         for key in keys.iter().copied().collect::<Vec<_>>() {
             let was = self.watching.as_ref().and_then(|w| w.answers.get(&key)).is_some_and(|(truth, _)| *truth);
-            if self.ask(key)? && !was {
-                risen.push((key, self.take_named()));
+            let is = self.ask(key)?;
+            match key {
+                (Source::Watch(index), object) if is && !was => risen.push((index, object, self.take_named())),
+                (Source::Memory(index), Some(object)) if was && !is => {
+                    let turn = self.world.turn;
+                    Rc::make_mut(&mut self.world.remembered).insert((index, object), turn);
+                    self.changed(Read::Past)?;
+                }
+                _ => {}
             }
         }
-        for (key, named) in risen {
-            let body = self.world.watches[key.0].body.clone();
+        for (index, object, named) in risen {
+            let body = self.world.watches[index].body.clone();
             let outer = self.world.it.clone();
-            if let Some(object) = key.1 {
+            if let Some(object) = object {
                 self.world.it = Some(Value::Object(object));
             }
             self.put_named(named);
@@ -146,9 +180,52 @@ impl Vm {
         self.before_change()?;
         Rc::make_mut(&mut self.world.watches).push(Watch { test, body, each });
         if self.watching.is_some() {
-            self.ask_all(self.world.watches.len() - 1)?;
+            self.ask_all(Source::Watch(self.world.watches.len() - 1))?;
         }
         Ok(())
+    }
+
+    /// Give each condition that asks the past of something a memory, and
+    /// put its number where the condition was.
+    pub fn remember(&mut self, node: &Rc<Node>) -> Result<Rc<Node>, String> {
+        let node = rebuilt(node, &mut |inner| self.remember(inner))?;
+        let Node::Call { def, args } = &*node else { return Ok(node) };
+        let def = self.world.defs[*def].clone();
+        let kept = def.elems.iter().find_map(|e| match e {
+            Elem::Hole { name, kind: Kind::Group { kept: true, .. } } => Some(name),
+            _ => None,
+        });
+        let Some(kept) = kept else { return Ok(node) };
+        let mut args = args.clone();
+        // What it is about comes first
+        let only = match args.first() {
+            Some((_, Arg::Run(about))) => if let Node::Object(id) = **about { Some(id) } else { None },
+            _ => None,
+        };
+        for (name, arg) in &mut args {
+            let (true, Arg::Run(test) | Arg::Unrun(test)) = (name == kept, &*arg) else { continue };
+            if let Some(hole) = free_hole(test) {
+                return Err(format!("what was so can only be remembered if it is known beforehand, and here it depends on \"{hole}\""));
+            }
+            let memory = Memory { test: Value::Code(Rc::new(Code { node: test.clone(), env: None })), only };
+            let index = self.world.memories.iter().position(|m| *m == memory).unwrap_or_else(|| {
+                Rc::make_mut(&mut self.world.memories).push(memory);
+                self.world.memories.len() - 1
+            });
+            *arg = Arg::Run(Rc::new(Node::Literal(Value::Number(index as i64))));
+        }
+        let Node::Call { def, .. } = &*node else { return Ok(node) };
+        Ok(Rc::new(Node::Call { def: *def, args }))
+    }
+
+    /// Whether a memory was true of something on or after a turn.
+    pub fn was_so(&mut self, index: usize, object: u32, since: i64) -> Result<bool, Signal> {
+        let Some(memory) = self.world.memories.get(index) else { return fault("that isn't something remembered") };
+        let test = memory.test.clone();
+        self.looked_at(Read::Past);
+        self.matching_with(object, test).map(|now| {
+            now || self.world.remembered.get(&(index, object)).is_some_and(|turn| *turn >= since)
+        })
     }
 
     /// A thing new in play hasn't become anything yet.
@@ -156,9 +233,13 @@ impl Vm {
         if self.watching.is_none() {
             return Ok(());
         }
-        for watch in 0..self.world.watches.len() {
-            if self.world.watches[watch].each {
-                self.ask((watch, Some(object)))?;
+        for source in self.sources() {
+            let each = match source {
+                Source::Watch(index) => self.world.watches[index].each,
+                Source::Memory(index) => self.world.memories[index].only.is_none(),
+            };
+            if each {
+                self.ask((source, Some(object)))?;
             }
         }
         self.changed(Read::Things)

@@ -506,13 +506,14 @@ impl Matcher {
         };
         let line_end = |me: &Matcher| (pos..me.input.len()).find(|p| me.input[*p] < 0 || me.is(*p, '\n')).unwrap_or(me.input.len());
         match kind {
-            Kind::Group { group, unrun, binding, many: false, knowing, its, becoming, .. } => {
+            Kind::Group { group, unrun, binding, many: false, knowing, its, becoming, past, .. } => {
                 let (locals, named) = match knowing {
                     Some(name) => self.knowing(vm, name, args, locals),
                     None => (locals, Vec::new()),
                 };
-                let respelled = *its || *becoming;
-                let found = if respelled { self.respelled(vm, group, pos, locals, *its, *becoming) } else { self.group(vm, pos, group, locals) };
+                let respelled = *its || *past || *becoming;
+                let before = if *past { "it is " } else if *its { "it " } else { "" };
+                let found = if respelled { self.respelled(vm, group, pos, locals, before, *becoming) } else { self.group(vm, pos, group, locals) };
                 if vm.world.scopes.contains_key(group) {
                     if found.is_empty() {
                         self.note(pos, || format!("something in {group}"), Some(group));
@@ -575,16 +576,18 @@ impl Matcher {
                 ends.into_iter().map(|(end, _)| (end, text(self, end), none)).collect()
             }
             Kind::Naming => self.words(pos).into_iter().map(|(end, _)| (end, text(self, end), none)).collect(),
-            Kind::Doing | Kind::Does => {
+            Kind::Doing | Kind::Does | Kind::Do | Kind::Done => {
+                use crate::english::{bases, gerund, gerunds_of_participle};
                 let mut found = Vec::new();
                 for (end, words) in self.words(pos) {
-                    let action = if *kind == Kind::Doing {
-                        vm.world.verbs.get(&words).copied()
-                    } else {
-                        let (first, rest) = words.split_once(' ').map_or((&*words, String::new()), |(f, r)| (f, format!(" {r}")));
-                        let gerunds = crate::english::bases(first).into_iter().map(|b| crate::english::gerund(&b) + &rest);
-                        gerunds.filter_map(|g| vm.world.verbs.get(&g).copied()).next()
+                    let (first, rest) = words.split_once(' ').map_or((&*words, String::new()), |(f, r)| (f, format!(" {r}")));
+                    let names: Vec<String> = match kind {
+                        Kind::Doing => vec![words.clone()],
+                        Kind::Do => vec![gerund(first) + &rest],
+                        Kind::Does => bases(first).iter().map(|b| gerund(b) + &rest).collect(),
+                        _ => std::iter::once(format!("has {words}")).chain(gerunds_of_participle(first).into_iter().map(|g| g + &rest)).collect(),
                     };
+                    let action = names.iter().find_map(|name| vm.world.verbs.get(name).copied());
                     if let Some(id) = action {
                         // Something done goes before a thing's name
                         let score = Score { literal: words.len() as u32, exact: 1, ..none };
@@ -710,20 +713,16 @@ impl Matcher {
         }
     }
 
-    /// Match a group as if some of the words were others: with `it` before
-    /// it, or with the first `becomes` as `is`. The rest of the line is
-    /// copied with those written in, and spaces to keep everything where
-    /// it was.
-    fn respelled(&mut self, vm: &mut Vm, group: &Name, pos: usize, locals: usize, its: bool, becoming: bool) -> Rc<Vec<Reading>> {
+    /// Match a group as if some of the words were others: with `it` or `it
+    /// is` before it, or with the first `becomes` as `is`. The rest of the
+    /// line is copied with those written in.
+    fn respelled(&mut self, vm: &mut Vm, group: &Name, pos: usize, locals: usize, before: &str, becoming: bool) -> Rc<Vec<Reading>> {
         let end = (pos..self.input.len()).find(|p| self.is(*p, '\n')).unwrap_or(self.input.len());
-        let from = if its { pos.saturating_sub(3) } else { pos };
-        let mut line = self.input[from..end].to_vec();
-        if its {
-            if pos < 3 {
-                return Rc::new(Vec::new());
-            }
-            line.splice(0..3, chars("it "));
-        }
+        let mut line = chars(before);
+        let added = line.len();
+        // Where a place in the copy is in the original
+        let back = |p: usize| (p + pos).saturating_sub(added).max(pos);
+        line.extend(&self.input[pos..end]);
         let mut least = pos;
         if becoming {
             let word = chars("becomes");
@@ -733,7 +732,8 @@ impl Matcher {
             let Some(at) = (pos..end).find(|p| starts(*p)) else {
                 return Rc::new(Vec::new());
             };
-            line.splice(at - from..at - from + word.len(), chars("is     "));
+            let at_copy = at - pos + added;
+            line.splice(at_copy..at_copy + word.len(), chars("is     "));
             least = at + word.len();
         }
         let mut matcher = Matcher::new(Rc::new(line), Vec::new());
@@ -742,20 +742,21 @@ impl Matcher {
         let found = matcher.group(vm, 0, group, locals);
         self.fault = self.fault.take().or(matcher.fault);
         for wanted in matcher.far.wanted {
-            self.note(matcher.far.at + from, || wanted, None);
+            self.note(back(matcher.far.at), || wanted, None);
         }
-        let mut found: Vec<Reading> = found.iter().filter(|r| r.end + from > least).cloned().collect();
+        let mut found: Vec<Reading> = found.iter().filter(|r| r.end > added && back(r.end) > least).cloned().collect();
         for reading in &mut found {
-            reading.end += from;
-            if its {
+            reading.end = back(reading.end);
+            if added > 0 {
                 // Nobody wrote the `it`. The extra pattern lets "someone
                 // takes the lamp" be about the taking, and not about
                 // whether there is someone who does
-                reading.score.literal = reading.score.literal.saturating_sub(2);
+                let written = before.chars().filter(|c| *c != ' ').count() as u32;
+                reading.score.literal = reading.score.literal.saturating_sub(written);
                 reading.score.patterns += 1;
             }
             if find_choice(&reading.node).is_some() {
-                reading.node = moved(&reading.node, from);
+                reading.node = moved(&reading.node, &back);
             }
         }
         Rc::new(found)
@@ -982,25 +983,46 @@ fn called(vm: &Vm, node: &Node, names: &mut Vec<Name>) {
     }
 }
 
-/// Matched code with the places of any choices in it moved along.
-fn moved(node: &Rc<Node>, by: usize) -> Rc<Node> {
-    let all = |nodes: &[Rc<Node>]| nodes.iter().map(|n| moved(n, by)).collect();
-    Rc::new(match &**node {
-        Node::Choice { start, end, options } => Node::Choice { start: start + by, end: end + by, options: options.clone() },
+/// Matched code with something done to each piece directly inside it.
+pub fn rebuilt<E>(node: &Rc<Node>, each: &mut dyn FnMut(&Rc<Node>) -> Result<Rc<Node>, E>) -> Result<Rc<Node>, E> {
+    Ok(Rc::new(match &**node {
         Node::Call { def, args } => {
-            let args = args.iter().map(|(name, arg)| (name.clone(), match arg {
-                Arg::Run(node) => Arg::Run(moved(node, by)),
-                Arg::Unrun(node) => Arg::Unrun(moved(node, by)),
-            }));
-            Node::Call { def: *def, args: args.collect() }
+            let mut new = Vec::with_capacity(args.len());
+            for (name, arg) in args {
+                new.push((name.clone(), match arg {
+                    Arg::Run(node) => Arg::Run(each(node)?),
+                    Arg::Unrun(node) => Arg::Unrun(each(node)?),
+                }));
+            }
+            Node::Call { def: *def, args: new }
         }
-        Node::Host { name, args } => Node::Host { name: name.clone(), args: all(args) },
-        Node::Block(nodes) => Node::Block(all(nodes)),
-        Node::List(nodes) => Node::List(all(nodes)),
-        Node::Named(names, inner) => Node::Named(names.clone(), moved(inner, by)),
-        Node::Deferred(names, inner) => Node::Deferred(names.clone(), moved(inner, by)),
-        other => other.clone(),
-    })
+        Node::Host { name, args } => Node::Host { name: name.clone(), args: args.iter().map(each).collect::<Result<_, E>>()? },
+        Node::Block(nodes) => Node::Block(nodes.iter().map(each).collect::<Result<_, E>>()?),
+        Node::List(nodes) => Node::List(nodes.iter().map(each).collect::<Result<_, E>>()?),
+        Node::Named(names, inner) => Node::Named(names.clone(), each(inner)?),
+        Node::Deferred(names, inner) => Node::Deferred(names.clone(), each(inner)?),
+        _ => return Ok(node.clone()),
+    }))
+}
+
+/// Matched code with the places of any choices in it corrected.
+fn moved(node: &Rc<Node>, back: &dyn Fn(usize) -> usize) -> Rc<Node> {
+    if let Node::Choice { start, end, options } = &**node {
+        return Rc::new(Node::Choice { start: back(*start), end: back(*end), options: options.clone() });
+    }
+    let done: Result<_, std::convert::Infallible> = rebuilt(node, &mut |n| Ok(moved(n, back)));
+    done.unwrap_or_else(|never| match never {})
+}
+
+/// The name of a hole that some code depends on, if it does.
+pub fn free_hole(node: &Node) -> Option<&Name> {
+    match node {
+        Node::Local(name) | Node::Packet(name) => Some(name),
+        Node::Call { args, .. } => args.iter().find_map(|(_, Arg::Run(node) | Arg::Unrun(node))| free_hole(node)),
+        Node::Host { args, .. } | Node::Block(args) | Node::List(args) => args.iter().find_map(|n| free_hole(n)),
+        Node::Named(_, inner) | Node::Deferred(_, inner) => free_hole(inner),
+        _ => None,
+    }
 }
 
 /// The first undecided choice in some matched code.

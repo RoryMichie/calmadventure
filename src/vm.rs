@@ -56,7 +56,10 @@ pub const HOST_CALLS: &[&str] = &[
     // Patterns and streams
     "command", "use", "compile", "execute", "retry",
     // Conditions, looked into as well as run
-    "verb", "about", "call", "find", "values", "implies", "closest", "without", "watch", "watch-each", "begin-watching",
+    "verb", "about", "call", "find", "moments", "pasts", "mark", "implies", "closest", "without", "watch", "watch-each",
+    "begin-watching",
+    // The past
+    "turn", "did", "recall", "freshly", "was-so", "past-of",
     // The host
     "print", "print-on", "begin-turn", "undo", "restart", "quit", "save", "restore",
 ];
@@ -65,7 +68,7 @@ pub const HOST_CALLS: &[&str] = &[
 /// matching.
 const WRITES: &[&str] = &[
     "variable", "property", "object", "create", "become", "set", "move", "set-it", "rename", "alias", "random", "command",
-    "use", "verb", "watch", "watch-each", "begin-watching", "undo", "restart", "quit", "save", "restore",
+    "use", "verb", "watch", "watch-each", "begin-watching", "did", "past-of", "undo", "restart", "quit", "save", "restore",
 ];
 
 /// The host calls that depend on nothing but what they are given.
@@ -94,6 +97,8 @@ pub struct Vm {
     depth: usize,
     /// What `@call` last named, until it is taken up by what knows it.
     named: BTreeMap<Name, Value>,
+    /// Whether what `@recall` last found is what is being done now.
+    struck: bool,
     /// What has been looked at, while a watched condition is asked.
     pub(crate) reads: Option<BTreeSet<Read>>,
     pub(crate) watching: Option<Watching>,
@@ -121,6 +126,7 @@ impl Vm {
             misunderstanding: false,
             depth: 0,
             named: BTreeMap::new(),
+            struck: false,
             reads: None,
             watching: None,
             unfolded: HashMap::new(),
@@ -296,6 +302,47 @@ impl Vm {
         let result = self.run(value);
         self.matching -= 1;
         result
+    }
+
+    /// Ask a condition about a thing.
+    pub(crate) fn matching_with(&mut self, object: u32, test: Value) -> Result<bool, Signal> {
+        self.matching += 1;
+        let result = self.run_about(Value::Object(object), test);
+        self.matching -= 1;
+        Ok(self.truth(&result?))
+    }
+
+    /// Whether anything done since a turn passes a test, the latest first.
+    /// The test is run with the variables at `places` as they were then.
+    fn recall(&mut self, tried: bool, since: i64, places: &[Value], test: &Value) -> Result<bool, Signal> {
+        self.looked_at(Read::Past);
+        let mut slots = Vec::new();
+        for place in places {
+            let Value::Place(Place::Variable(id)) = place else { return fault("@recall needs a list of variables") };
+            slots.push(*id as usize);
+        }
+        let now: Vec<Value> = slots.iter().map(|s| self.world.variables[*s].clone()).collect();
+        let deeds = self.world.deeds.clone();
+        // What is being done comes first, for a rule about its being done
+        let current = deeds.iter().find(|d| d.what == now);
+        for deed in current.into_iter().chain(deeds.iter().rev()) {
+            let turn = if tried { Some(deed.tried) } else { deed.done };
+            if turn.is_none_or(|t| t < since) || deed.what.len() != slots.len() {
+                continue;
+            }
+            for (slot, value) in slots.iter().zip(&deed.what) {
+                self.world.variables[*slot] = value.clone();
+            }
+            let result = self.run(test.clone());
+            for (slot, value) in slots.iter().zip(&now) {
+                self.world.variables[*slot] = value.clone();
+            }
+            if self.truth(&result?) {
+                self.struck |= deed.what == now;
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Run a packet with something else as `it`.
@@ -526,7 +573,7 @@ impl Vm {
                 readings.join("; or ")
             ));
         }
-        Ok(reading.node)
+        self.remember(&reading.node).map_err(|message| format!("{file}:{}: {message}", line_at(matcher, start)))
     }
 
     fn describe(&self, node: &Node) -> String {
@@ -1082,12 +1129,71 @@ impl Vm {
                 }
                 Ok(Value::Nothing)
             }
-            // The only values a place can have for a condition to be true
-            "values" => {
+            // Each way a condition could be true, as a list of what a
+            // variable would be and what @mark says, or nothing for either
+            "moments" => {
                 let condition = args.code()?;
-                let Place::Variable(variable) = args.place()? else { return fault("@values only knows about variables") };
+                let Place::Variable(variable) = args.place()? else { return fault("@moments only knows about variables") };
                 let term = self.requirements(&condition);
-                logic::values(&term, variable).map_or(Ok(Value::Nothing), list)
+                let or_nothing = |v: Option<Value>| v.unwrap_or(Value::Nothing);
+                let moments = logic::moments(&term, variable).into_iter();
+                list(moments.map(|(value, mark)| Value::List(Rc::new(vec![or_nothing(value), or_nothing(mark)]))).collect())
+            }
+            // The same variable in what a condition says has been done
+            "pasts" => {
+                let condition = args.code()?;
+                let Place::Variable(variable) = args.place()? else { return fault("@pasts only knows about variables") };
+                let term = self.requirements(&condition);
+                let mut found = Vec::new();
+                logic::pasts(&term, variable, &mut found);
+                list(found)
+            }
+            // Always true: a sign for @moments to find
+            "mark" => truth(true),
+
+            "turn" => Ok(Value::Number(self.world.turn)),
+            // Something was tried, or done: the first is whether it worked
+            "did" => {
+                let worked = args.next()?;
+                let what = args.list()?.to_vec();
+                let turn = self.world.turn;
+                self.before_change()?;
+                let deeds = Rc::make_mut(&mut self.world.deeds);
+                let mut deed = match deeds.iter().rposition(|d| d.what == what) {
+                    Some(at) => deeds.remove(at),
+                    None => Deed { what, tried: turn, done: None },
+                };
+                deed.tried = turn;
+                if matches!(worked, Value::Bool(true)) {
+                    deed.done = Some(turn);
+                }
+                deeds.push(deed);
+                self.changed(Read::Past)?;
+                Ok(Value::Nothing)
+            }
+            "recall" => {
+                let which = args.text(self)?;
+                let (since, places, test) = (args.number()?, args.list()?, args.next()?);
+                truth(self.recall(which == "tried", since, &places, &test)?)
+            }
+            // Whether a condition is true, and what is being done now is
+            // one of the things that it says has been done
+            "freshly" => {
+                let test = args.next()?;
+                let outer = std::mem::replace(&mut self.struck, false);
+                let result = self.run(test);
+                let struck = std::mem::replace(&mut self.struck, outer);
+                truth(self.truth(&result?) && struck)
+            }
+            "was-so" => {
+                let Value::Object(object) = args.next()? else { return fault("only things are remembered, so nothing else can be asked what it was") };
+                let (index, since) = (args.number()?, args.number()?);
+                truth(self.was_so(index as usize, object, since)?)
+            }
+            "past-of" => {
+                let (action, word) = (args.object()?, args.text(self)?);
+                Rc::make_mut(&mut self.world.verbs).insert(format!("has {}", plain_name(&word)), action);
+                Ok(Value::Nothing)
             }
             "implies" => {
                 let (a, b) = (args.code()?, args.code()?);
@@ -1144,6 +1250,7 @@ impl Vm {
             }
             "begin-turn" => {
                 self.turned = true;
+                self.world.turn += 1;
                 Ok(Value::Nothing)
             }
             "undo" => Err(Signal::Host(Request::Undo)),

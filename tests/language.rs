@@ -348,6 +348,56 @@ fn a_loop_of_becoming_is_an_error_like_any_other() {
 }
 
 #[test]
+fn an_action_can_be_met_at_every_stage() {
+    let source = "the cup is fixed\nwhen trying to take something, say \"try\"\nwhen taking the lamp {\n  say \"do\"\n  pass\n}\nwhen the player has taken something (called x), say \"has [the x]\"\nwhen failing to take something, say \"fail\"\nwhen someone fails to take the crown, say \"[the actor] can't\"\nwhen trying to take the crown, refuse \"No.\"\nwhen someone other than player tries to take the crown, refuse \"Not you.\"\nwhen typing \"order\", the guard takes the crown";
+    assert_eq!(guarded(source, &["take lamp", "take cup", "take crown", "order"]), [
+        "try\ndo\nTaken.\nhas the lamp", "try\nThat's fixed in place.\nfail", "No.\nfail\nYou can't", "Not you.\nThe guard can't",
+    ]);
+}
+
+#[test]
+fn a_refusal_holds_whatever_a_story_says_of_the_doing() {
+    let source = "the cup is fixed\nwhen taking the cup, say \"Mine!\"\nafter taking the cup, say \"after\"\nThe letter is an item in the den\nwhen opening the letter, say \"You slit it open.\"";
+    assert_eq!(guarded(source, &["take cup", "open letter", "open lamp"]), ["That's fixed in place.", "You slit it open.", "That's not something you can open."]);
+}
+
+#[test]
+fn has_is_a_moment_alone_and_the_past_beside_one() {
+    let source = "when the player has taken the lamp and the player has taken the cup, say \"both\"\nwhen dropping something and the player has taken the crown {\n  say \"crowned\"\n  pass\n}\nwhen the player has dropped the cup or the player has dropped the lamp, say \"clatter\"";
+    assert_eq!(guarded(source, &["take lamp", "drop lamp", "take cup", "take crown", "drop cup", "take cup"]), [
+        "Taken.", "Dropped.\nclatter", "Taken.\nboth", "Taken.", "crowned\nDropped.\nclatter", "Taken.\nboth",
+    ]);
+}
+
+#[test]
+fn was_is_this_turn_and_has_is_ever() {
+    let source = "the cup is fixed\nwhen typing \"check\" {\n  if the player has taken the lamp, say 1\n  if the player has not taken the lamp, say 2\n  if the player was taking the lamp, say 3\n  if the player was taking the lamp in the last 3 turns, say 4\n  if the player was trying to take the cup in the last 2 turns, say 5\n  if the player has taken the cup, say 6\n}\neach turn unless the player was waiting, say \"tick\"\neach turn if the player was trying to take the cup, say \"tock\"";
+    assert_eq!(guarded(source, &["check", "take lamp", "check", "wait", "take cup", "check", "check"]), [
+        "2\ntick", "Taken.\ntick", "1\n4\ntick", "Time passes.", "That's fixed in place.\ntick\ntock", "1\n5\ntick", "1\ntick",
+    ]);
+    // Blocked from waiting, so didn't wait
+    let source = "when trying to wait, refuse \"No time!\"\neach turn unless the player was waiting, say \"tick\"\neach turn if the player was trying to wait, say \"tried\"";
+    assert_eq!(guarded(source, &["wait"]), ["No time!\ntick\ntried"]);
+}
+
+#[test]
+fn what_was_so_is_remembered() {
+    let source = "The cave is a room\nThe cave is north of the den\nwhen typing \"flash\" {\n  the lamp is lit\n  the lamp is not lit\n}\nwhen typing \"check\" {\n  if the lamp was lit in the last 2 turns, say 1\n  if the lamp has been lit, say 2\n  if the player was ever in the cave, say 3\n  if something (called x) has been lit, say \"[the x]\"\n}\neach turn {\n  if the lamp was lit, say \"flash!\"\n}\nwhen typing \"ask [x: visible]\" {\n  if x has been lit, say \"yes\" else say \"no\"\n}";
+    assert_eq!(guarded(source, &["check", "flash", "check", "check", "n", "s", "check", "ask lamp", "ask cup", "undo", "undo", "undo", "undo", "undo", "undo", "undo", "undo", "check"]), [
+        "", "flash!", "1\n2\nThe lamp", "2\nThe lamp", "Cave", "Den\nYou can see a guard, a lamp, a cup, and a crown here.", "2\n3\nThe lamp", "yes", "no",
+        "Undone.", "Undone.", "Undone.", "Undone.", "Undone.", "Undone.", "Undone.", "Undone.", "",
+    ]);
+    let message = error(&format!("{ROOM}{GUARD}when typing \"near [x: visible]\" {{\n  if the lamp was in x, say 1\n}}"));
+    assert!(message.contains("depends on \"x\""), "{message}");
+}
+
+#[test]
+fn a_verb_can_be_given_its_past() {
+    let source = "shrining is an action of person\n\"shrove\" is the past of shrining\nwhen shrining, say \"ok\"\nwhen typing \"shrine\", player.shrine\nwhen the player has shrove, say \"done\"";
+    assert_eq!(guarded(source, &["shrine"]), ["ok\ndone"]);
+}
+
+#[test]
 fn before_and_after_surround_and_stop_stops() {
     let source = "The coal is an item in the den\nThe cup is an item in the den\nbefore taking, say \"You reach out.\"\nafter taking, say \"Good.\"\nbefore taking the coal {\n  say \"No.\"\n  stop\n}";
     assert_eq!(play(source, 1, &["take cup", "take coal"]), ["You reach out.\nTaken.\nGood.", "No."]);

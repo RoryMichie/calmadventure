@@ -66,6 +66,8 @@ fn parse_kind(text: &str) -> Result<Kind, String> {
     };
     let mut unrun = take("unrun");
     let private = take("private");
+    let kept = take("kept");
+    let past = take("past");
     let becoming = take("becoming");
     let its = take("its");
     let binding = if take("loose") {
@@ -102,7 +104,9 @@ fn parse_kind(text: &str) -> Result<Kind, String> {
         "naming" => Kind::Naming,
         "doing" => Kind::Doing,
         "does" => Kind::Does,
-        _ => Kind::Group { group: group.into(), unrun, binding, many, knowing, private, its, becoming },
+        "do" => Kind::Do,
+        "done" => Kind::Done,
+        _ => Kind::Group { group: group.into(), unrun, binding, many, knowing, private, its, becoming, past, kept },
     })
 }
 

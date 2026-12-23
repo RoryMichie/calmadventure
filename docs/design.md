@@ -36,11 +36,11 @@ A hole is `(name: kind)`. The kinds:
 * a scope's name: one of the things in that scope.
 * `word`, `digits`, `rest` (of the line), `line` (the same, up to a comment), `raw`, `raw except <characters>`: text.
 * `fresh`: words that need not mean anything yet.
-* `doing` and `does`: an action, as in `taking` and as in `takes`. `doing` is also an event.
+* `doing`, `does`, `do` and `done`: an action, as in `taking`, `takes`, `to take` and `has taken`. `doing` is also an event.
 * `naming`: words for `@call` to name something by.
 * `block`, `declarations`, `variable`, `property`, `symbol`: as the kernel uses them.
 
-`tight` before a group limits it to what groups by level b, and `loose` to what groups after. `untold` leaves out what groups around g, where telling is. `its` reads the hole as if the word `it` came first, and `becoming` reads the word `becomes` as `is`; both take one question, without any `and`. Names introduced in a `private` hole can't be used outside it. `knowing <hole>` after a group makes the names introduced in an earlier hole usable in this one, which is how the body of `when typing "take [item: held]"` can say `item`.
+`tight` before a group limits it to what groups by level b, and `loose` to what groups after. `untold` leaves out what groups around g, where telling is. `its` reads the hole as if the word `it` came first, `past` as if `it is` did, and `becoming` reads the word `becomes` as `is`; all three take one question, without any `and`. A `kept` hole holds the number of a memory of its condition, for `@was-so`. Names introduced in a `private` hole can't be used outside it. `knowing <hole>` after a group makes the names introduced in an earlier hole usable in this one, which is how the body of `when typing "take [item: held]"` can say `item`.
 
 ## Guards
 
@@ -99,9 +99,18 @@ when putting an item in a container and the coal is hot, say "Too hot!"
 when someone (called thief) takes a treasure and thief is not player, say "[The thief] grins."
 ```
 
-`when`, `before` and `after` take any condition with something happening in it, and it can be written in any order. The rule is kept with whichever actions could make its condition true, so with `or` each side needs an action, and `and` can't join two.
+An action has four stages, and a rule can be about any of them:
 
-Of the `when` rules of an action whose conditions are true, the closest answers in place of the rest, unless it says `pass`. A rule is closer than another if its condition implies the other's: a crown is a treasure, the player is someone, and anything with a condition added implies the same without it. If neither implies the other, the newest is closer. Conditions are asked again after a `pass`. All `before` and `after` rules run. `stop` ends the action. All the `when` rules of an event run, in the order written.
+* `when trying to take the lamp`: before it happens. All of these run, newest first, until one stops it. `before taking the lamp` is the same.
+* `when taking the lamp`: how it is done. Only the closest runs.
+* `when the player has taken the lamp`: it worked. All run. `after taking the lamp` is the same.
+* `when failing to take the lamp`: it was stopped, in the trying or the doing. All run.
+
+`refuse "Mucky!"` says something and stops. `refuse player` says it only if the player is the one doing it. The library refuses in the trying what is wrong at the moment, such as a box being locked, so that holds whatever a story says about the doing. What can't be done with a thing at all it refuses in the doing, so a story can have `when opening the letter`.
+
+A rule takes any condition with something happening in it, and it can be written in any order. The rule is kept with whichever actions could make its condition true, so with `or` each side needs an action, and `and` can't join two. `has` is a moment only if nothing else in the condition is one: `when dropping the lamp and the player has taken the crown` is about dropping.
+
+Of the `when` rules of an action whose conditions are true, the closest answers in place of the rest, unless it says `pass`. A rule is closer than another if its condition implies the other's: a crown is a treasure, the player is someone, and anything with a condition added implies the same without it. If neither implies the other, the newest is closer. Conditions are asked again after a `pass`. All the `when` rules of an event run, in the order written.
 
 The preposition is not checked: a rule about putting in the box also answers putting on it.
 
@@ -128,9 +137,25 @@ when something (called x) becomes not lit, say "[The x] goes out."
 
 Setting up a story, `initialize` included, is not becoming, and neither is undo or restore.
 
+## The past
+
+```
+each turn unless the player was waiting, say "The clock ticks."
+if the lamp was lit in the last 3 turns, say "You smell smoke."
+if the player has taken the crown, say "You still feel its weight."
+```
+
+`was` means at some point this turn, and `has` means at any time so far. `in the last 3 turns` counts this one, and `ever` is from the start of play. Something still so counts as having been.
+
+What was done is what worked: a player stopped from waiting was not waiting, but `was trying to wait`. Every different thing done is kept in the world, with the last turns it was tried and it worked. The descriptions in a question about the past are matched as things are now.
+
+Whether something was so, as in `the lamp was lit`, is followed from the start of play, so what is asked must be known when the story is compiled. The thing itself needn't be: `x was lit` follows it for every thing. `the lamp was in x` is an error, and so is asking about anything but a thing.
+
+The library knows the pasts of common irregular verbs. `"shewn" is the past of showing` adds one.
+
 ## Looking into conditions
 
-A packet can be asked about without being run. `@implies(a, b)` is whether one condition being true means another is, `@values(condition, place)` is what a variable would have to be, and `@closest(rules)` picks from lists that begin with conditions. They unfold a condition through every definition in it, so it doesn't matter what words it is written in. What they can't work out, such as `x > 5` implying `x > 3`, they treat as unrelated.
+A packet can be asked about without being run. `@implies(a, b)` is whether one condition being true means another is, `@moments(condition, place)` is each way it could be true, as what a variable would have to be, and `@closest(rules)` picks from lists that begin with conditions. They unfold a condition through every definition in it, so it doesn't matter what words it is written in. What they can't work out, such as `x > 5` implying `x > 3`, they treat as unrelated.
 
 `@watch(condition, body)` notes everything a condition looks at while it is asked, and asks again when one of those changes. `@watch-each` asks it of every thing, as `it`. The answers are not kept in the world, but worked out again from it after undo or restore.
 
