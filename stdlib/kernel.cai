@@ -1,68 +1,71 @@
-// The language, made from def and host calls. The first part says how text
-// is divided up, so it counts from the line after each definition and its
+// The language, made from match, def and host calls. The first part says how
+// text is divided up, so it counts from the line after each match and its
 // order matters. The quote comes last in it, since the lines before are
 // full of single quote marks.
 //
-// "at" says when a pattern groups, a before b before c, as * groups before
+// A match says how words are read. A def makes a routine, which only has to
+// say what it is given. Most of this file is matches, since it is where the
+// words come from. Most of a story is defs.
+//
+// "at" says when a match groups, a before b before c, as * groups before
 // + in arithmetic. b1 is just after b and b-1 just before it.
 //
 //   a  names, numbers, quotes, brackets; anything closed at both ends
 //   b  belonging: lamp's description, player.take
-//        b1 phrases that give a value: count of L    b2 -x
+//        b1 routines: count of L, and -x
+//        b2 routines that begin with what they are given: L sorted
 //   c  * and /
 //   d  + and -                                       d1 where
-//   e  asking: is, <, contains, taking the lamp
+//   e  facts: is, <, contains, the guard takes the lamp
 //   f  and                                f-1 not    f1 or
-//   g  telling: X is Y, the guard takes the lamp
+//   g  += and the like
 //   h  say, if and the like; anything with a phrase at an edge
 //
-// a and h are what a pattern is when it doesn't say.
+// a and h are what a match is when it doesn't say.
 
-def in brace-skim: (space: blank) = @nothing()
-def in brace-skim: (quote: verbatim) = @nothing()
-def in brace-skim: {(inside: many brace-skim)} = @nothing()
-def in brace-skim: (text: raw except {}"/) = @nothing()
-def in brace-skim: / = @nothing()
-def in skim: {(inside: many brace-skim)} = @nothing()
-def in skim: (quote: verbatim) = @nothing()
-def in bracket-skim: (text: raw except "]) = @nothing()
-def in bracket-skim: (quote: verbatim) = @nothing()
-def in text-skim: (text: raw except "[) = @nothing()
-def in text-skim: [(inside: many bracket-skim)] = @nothing()
-def in verbatim: "(inside: many text-skim)" = @nothing()
+match in brace-skim: (space: blank) = @nothing()
+match in brace-skim: (quote: verbatim) = @nothing()
+match in brace-skim: {(inside: many brace-skim)} = @nothing()
+match in brace-skim: (text: raw except {}"/) = @nothing()
+match in brace-skim: / = @nothing()
+match in skim: {(inside: many brace-skim)} = @nothing()
+match in skim: (quote: verbatim) = @nothing()
+match in bracket-skim: (text: raw except "]) = @nothing()
+match in bracket-skim: (quote: verbatim) = @nothing()
+match in text-skim: (text: raw except "[) = @nothing()
+match in text-skim: [(inside: many bracket-skim)] = @nothing()
+match in verbatim: "(inside: many text-skim)" = @nothing()
 
 // Code to be run by the compiler. The top level is already, so this only
 // marks it.
 
-def in declaration: compile {(inside: declarations)} = @nothing()
-def compile {(inside: block)} = inside
+match in declaration: compile {(inside: declarations)} = @nothing()
+match compile {(inside: block)} = inside
 
 // Packets. What follows the head of a phrase like if or when is a tail: a
 // comma and one phrase, or a block.
 
-def {(body: block)} = @packet(body)
-def in tail: {(body: block)} = @packet(body)
-def in tail: , (body: code) = @packet(body)
-def in branch: {(body: block)} = @packet(body)
-def in branch: (body: code) = @packet(body)
-def in test: {(test: unrun condition)} = @packet(test)
-def in test: , (test: unrun condition) = @packet(test)
-def run (what) = @run(@packet(what))
+match at b1: {(body: block)} = @packet(body)
+match in tail: {(body: block)} = @packet(body)
+match in tail: , (body: code) = @packet(body)
+match in branch: {(body: block)} = @packet(body)
+match in branch: (body: code) = @packet(body)
+def run (what) = @run(what)
 
 // Quotes. Each hole in one is a packet, run when the quote is said.
 
-def in text-part: (text: raw except "[) = text
-def in text-part: [(inside: unrun phrase)] = @packet(inside)
-def in text-part: ['] = @character(34)
-def "(parts: many text-part)" = @quote(parts)
-def say (text) = @print(text)
-def say (text) without a new line = @print-on(text)
-def at b1: text of (quote) = @text(quote)
+match in text-part: (text: raw except "[) = text
+match in text-part: [(inside: code)] = @packet(inside)
+match in text-part: ['] = @character(34)
+match "(parts: many text-part)" = @quote(parts)
+match say (text) = @print(text)
+match say (text) without a new line = @print-on(text)
+def text of (quote) = @text(quote)
 
 // Values
 
-def (digits: digits) = @number(digits)
-def ((inside)) = inside
+match (digits: digits) = @number(digits)
+match ((inside: code)) = @run(inside)
 def nothing = @nothing()
 def true = @true()
 def false = @false()
@@ -70,121 +73,143 @@ def empty list = @list()
 
 // Arithmetic
 
-def at d: (x) + (y) = @add(x, y)
-def at d: (x) - (y) = @subtract(x, y)
-def at c: (x) * (y) = @multiply(x, y)
-def at c: (x) / (y) = @divide(x, y)
-def at c: (x) mod (y) = @remainder(x, y)
-def at b2: -(x) = @subtract(0, x)
-def at b1: a random number from (low) to (high) = @random(low, high)
-def at b1: random item of (items) = @item(items, @random(1, @count(items)))
+match at d: (x) + (y) = @add(x, y)
+match at d: (x) - (y) = @subtract(x, y)
+match at c: (x) * (y) = @multiply(x, y)
+match at c: (x) / (y) = @divide(x, y)
+match at c: (x) mod (y) = @remainder(x, y)
+match at b1: -(x) = @subtract(0, x)
+def a random number from (low) to (high) = @random(low, high)
+def random item of (items) = @item(items, @random(1, @count(items)))
 
 // So that a story plays out the same way each time while it is tested.
 // Building it with --release leaves this out.
 def the dice are fixed = @fix-dice()
 
-// Conditions: what may stand where a phrase asks something. Here "is"
-// asks; anywhere else it tells. A condition can call something by a name,
-// as in "someone (called thief)", for what comes after "and" and for the
-// body to use. Either side of "or", and what follows "not", keep such
-// names to themselves, as they may not have found anything.
+// Facts. A line of code tells, and anywhere else asks: "gold is 5" on a
+// line makes it so, and "if gold is 5" finds out. A fact says how to do
+// each: what to ask, what to do to make it so, and what to do to make it
+// not so. One that leaves out either of the last two can't be told.
 
-def in condition at b: (value: untold phrase) = value
-def in condition at b1: ((inside: loose condition)) = inside
-def in condition at f1: (x: private condition) or (y: unrun private condition) = @if(x, true, @packet(y))
-def in condition at f: (x: condition) and (y: unrun condition knowing x) = @if(x, @packet(y), false)
-def in condition at f-1: not (x: private condition) = @not(x)
-def in condition at e: (x: phrase) is (y: phrase) = @equal(x, y)
-def in condition at e: (x: phrase) is not (y: phrase) = @not(@equal(x, y))
-def in condition at e: (x: phrase) < (y: phrase) = @less(x, y)
-def in condition at e: (x: phrase) > (y: phrase) = @less(y, x)
-def in condition at e: (x: phrase) <= (y: phrase) = @not(@less(y, x))
-def in condition at e: (x: phrase) >= (y: phrase) = @not(@less(x, y))
-def in condition at e: (items: phrase) contains (x: phrase) = @contains(items, x)
-def in condition at e: (items: phrase) is empty = @equal(@count(items), 0)
-def whether (test: condition) = @if(test, true, false)
+match at e: (where: code) is (value) = @fact(@equal(where, value), @set(@place(where), value))
+match at e: (x) < (y) = @less(x, y)
+match at e: (x) > (y) = @less(y, x)
+match at e: (x) <= (y) = @not(@less(y, x))
+match at e: (x) >= (y) = @not(@less(x, y))
+match at e: (items) contains (x) = @contains(items, x)
+def (items) is empty = @equal(@count(items), 0)
+
+// Facts joined up. Told, "and" makes both so, and "not" makes one not so.
+// A fact can call something by a name, as in "someone (called thief)", for
+// what comes after "and" and for the body to use. Either side of "or", and
+// anything with "not", keep such names to themselves, as they may not have
+// found anything.
+
+match at f: (x: code) and (y: code knowing x) = @and(x, y)
+match at f1: (x: private code) or (y: private code) = @or(x, y)
+match at f-1: not (x: private code) = @not(x)
+// Anything with is not, was not or has not is read without the not
+match at e: (fact: private denied code) = @not(fact)
 
 // Control
 
-def if (test: condition) (body: tail knowing test) = @if(test, @packet(body))
-def if (test: condition) (body: tail knowing test) else (other: branch) = @if(test, @packet(body), @packet(other))
-def unless (test: condition) (body: tail) = @if(@not(test), @packet(body))
-def while (test: unrun condition) (body: tail knowing test) = @while(@packet(test), @packet(body))
-def for each (item: fresh) in (items) (body: tail knowing item) = @map(items, item, @packet(body))
+match if (test: question) (body: tail knowing test) = @if(test, body)
+match if (test: question) (body: tail knowing test) else (other: branch) = @if(test, body, other)
+match unless (test: question) (body: tail) = @if(@not(test), body)
+match while (test: unrun question) (body: tail knowing test) = @while(test, body)
+match for each (item: fresh) in (items) (body: tail knowing item) = @map(items, item, body)
 def stop = @stop()
 
-def for each (item: fresh) in (low) to (high) (body: tail knowing item) = @map(@range(low, high), item, @packet(body))
-def repeat (n) times (body: tail) = @map(@range(1, n), "", @packet(body))
+match for each (item: fresh) in (low) to (high) (body: tail knowing item) = @map(@range(low, high), item, body)
+match repeat (n) times (body: tail) = @map(@range(1, n), "", body)
 
 // A name for the rest of the block. It can be told to be something else,
 // as a variable can. What this gives is what it begins as.
-def let (name: local) be (value) = @packet(value)
+match let (name: local) be (value) = @packet(value)
 
 // Lists
 
-def [] = @list()
-def [(items: listed)] = items
-def [(low) to (high)] = @range(low, high)
-def in listed: (item) = @list(item)
-def in listed: (item), (rest: listed) = @join(@list(item), rest)
+match [] = @list()
+match [(items: listed)] = items
+match [(low) to (high)] = @range(low, high)
+match in listed: (item) = @list(item)
+match in listed: (item), (rest: listed) = @join(@list(item), rest)
 
-def at b1: count of (items) = @count(items)
-def at b1: first of (items) = @item(items, 1)
-def at b1: last of (items) = @item(items, @count(items))
-def at b1: item (n) of (items) = @item(items, n)
-def at b1: total of (items) {
+def count of (items) = @count(items)
+def first of (items) = @item(items, 1)
+def last of (items) = @item(items, @count(items))
+def item (n) of (items) = @item(items, n)
+def total of (items) {
   let sum be 0
   for each one in items, sum += one
   sum
 }
-def at b1: highest of (items) = last of (items sorted)
-def at b1: lowest of (items) = first of (items sorted)
-def at b1: smaller of (x) and (y) = @if(@less(y, x), y, x)
-def at b1: larger of (x) and (y) = @if(@less(x, y), y, x)
-def at b1: shuffled (items) = @shuffle(items)
-def at d1: (items) sorted = @sort(items)
-def at d1: (items) reversed = @reverse(items)
-def at d1: (items) without (x) = @without(items, x)
-def at b1: each of (items) as (item: fresh) (body: tail knowing item) = @map(items, item, @packet(body))
+def highest of (items) = last of (items sorted)
+def lowest of (items) = first of (items sorted)
+def smaller of (x) and (y) = @if(@less(y, x), y, x)
+def larger of (x) and (y) = @if(@less(x, y), y, x)
+def shuffled (items) = @shuffle(items)
+def (items) sorted = @sort(items)
+def (items) reversed = @reverse(items)
+def (items) without (x) = @without(items, x)
+def (items) joined to (more) = @join(items, more)
+match at b1: each of (items) as (item: fresh) (body: tail knowing item) = @map(items, item, body)
 // Each item is "it" to the test. The longer form gives it a name, for when
 // one test is inside another.
-def at d1: (items) where (test: unrun condition) = @filter(items, @packet(test))
-def at b1: those of (items) where (item: fresh) (test: test knowing item) = @filter(items, item, @packet(test))
-def at d: (items) joined to (more) = @join(items, more)
+match at d1: (items) where (test: unrun question) = @filter(items, test)
+match at b1: those of (items) where (item: fresh) (test: tail knowing item) = @filter(items, item, test)
 
 // Variables
 
-def in variable-type: number = 0
-def in variable-type: text = ""
-def in variable-type: list = empty list
-def in variable-type: bool = false
-def in variable-type: variable = nothing
-def in declaration: (name: fresh) is a (type: variable-type) = @variable(name, type)
-def (name: variable) is a (type: variable-type) = nothing
+match in variable-type: number = 0
+match in variable-type: text = ""
+match in variable-type: list = empty list
+match in variable-type: bool = false
+match in variable-type: variable = nothing
+match in declaration: (name: fresh) is a (type: variable-type) = @variable(name, type)
 // Chips starts at 100: declares it, and says what it is to begin with
-def in declaration: (name: fresh) starts at (value: rest) = @variable(name, nothing)
-def in declaration: (name: fresh) starts as (value: rest) = @variable(name, nothing)
-def in declaration: (name: fresh) starts empty = @variable(name, empty list)
-def (name: variable) starts at (value) = @set(@reference(name), @packet(value))
-def (name: variable) starts as (value) = @set(@reference(name), @packet(value))
-def (name: variable) starts empty = @set(@reference(name), empty list)
+match in declaration: (name: fresh) starts at (value: rest) = @variable(name, nothing)
+match in declaration: (name: fresh) starts as (value: rest) = @variable(name, nothing)
+match in declaration: (name: fresh) starts empty = @variable(name, empty list)
+match (name: variable) starts at (value) = @set(@reference(name), value)
+match (name: variable) starts as (value) = @set(@reference(name), value)
+match (name: variable) starts empty = @set(@reference(name), empty list)
 
-// Places: what can be told to be something
+// Types of value. A quote is a text that hasn't been said, so it counts as
+// one. These give the names @type uses.
 
-def in place: (name: variable) = @reference(name)
-def at b1: place of (where: place) = where
-def at g: (where: place) is (value) = @set(where, @packet(value))
-def at g: (where: place) += (amount) = @set(where, @add(@get(where), amount))
-def at g: (where: place) -= (amount) = @set(where, @subtract(@get(where), amount))
-def put (value) at the front of (where: place) = @set(where, @join(@list(value), @get(where)))
-def put (value) at the end of (where: place) = @set(where, @join(@get(where), @list(value)))
-def add (value) to (where: place) = @set(where, @join(@get(where), @list(value)))
-def remove (value) from (where: place) = @set(where, @without(@get(where), value))
-def shuffle (where: place) = @set(where, @shuffle(@get(where)))
+match in a-or-an: a = nothing
+match in a-or-an: an = nothing
+match in value-type: number = @list("number")
+match in value-type: text = @list("text", "quote")
+match in value-type: quote = @list("quote")
+match in value-type: bool = @list("bool")
+match in value-type: list = @list("list")
+match in value-type: thing = @list("thing")
+match in value-type: packet = @list("packet")
+match in value-type: property = @list("property")
+match in value-type: variable = @list("variable")
+match in value-type: place = @list("place")
+match in value-type: stream = @list("stream")
+def type of (x) = @type(x)
+match at e: (x) is (article: a-or-an) (type: value-type) = @contains(type, @type(x))
+// On a line of its own this declares one, which has been done by the time
+// the line is told
+match at e: (name: variable) is a (type: value-type) = @fact(@contains(type, @type(@get(@reference(name)))), nothing)
+
+// Changing what a variable or a property is
+
+match at g: (where: code) += (amount) = @set(@place(where), @add(where, amount))
+match at g: (where: code) -= (amount) = @set(@place(where), @subtract(where, amount))
+match put (value) at the front of (where: code) = @set(@place(where), @join(@list(value), where))
+match put (value) at the end of (where: code) = @set(@place(where), @join(where, @list(value)))
+match add (value) to (where: code) = @set(@place(where), @join(where, @list(value)))
+match remove (value) from (where: code) = @set(@place(where), @without(where, value))
+match shuffle (where: code) = @set(@place(where), @shuffle(where))
 // The first of a list, which is no longer in it
-def at b1: draw from (where: place) {
-  if @count(@get(where)) is 0, @fail("there is nothing left to draw")
-  let drawn be first of @get(where)
-  @set(where, @from(@get(where), 2))
+match at b1: draw from (where: code) {
+  if where is empty, @fail("there is nothing left to draw")
+  let drawn be first of where
+  @set(@place(where), @from(where, 2))
   drawn
 }

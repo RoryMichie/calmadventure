@@ -6,6 +6,7 @@ pub mod english;
 pub mod glk;
 pub mod logic;
 pub mod matcher;
+mod modes;
 pub mod pattern;
 pub mod play;
 pub mod source;

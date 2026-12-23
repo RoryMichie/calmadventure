@@ -1,8 +1,8 @@
 // Events, actions, and the rules that answer them.
 //
-// Doing something is a predicate. Told, it happens: the guard takes the
-// lamp. Asked, it is a condition, true while it is being done: if the guard
-// is taking the lamp. With nobody mentioned it is about the player: when
+// Doing something is a fact like any other. Told, it happens: the guard
+// takes the lamp. Asked, it is true while it is being done: if the guard is
+// taking the lamp. With nobody mentioned it is about the player: when
 // taking the lamp.
 //
 // An action goes through these, and a rule can be about any of them:
@@ -15,13 +15,13 @@
 // "Before taking" and "after taking" are short for the first and third.
 // Refuse says something and stops, in the first two.
 //
-// A rule takes any condition with an action or event in it, and is kept
-// with whichever ones could make it true. It is closer than another if its
-// condition implies the other's, or if neither does and it is newer. All
-// whose conditions are true run, but one ending in "instead" takes the
-// place of any at the same stage that it is closer than. The closest go
-// first in the trying and doing, and last in the other two, and for events,
-// so that what a story adds is said after what the library says.
+// A rule takes any fact with an action or event in it, and is kept with
+// whichever ones could make it true. It is closer than another if its fact
+// implies the other's, or if neither does and it is newer. All whose facts
+// are true run, but one ending in "instead" takes the place of any at the
+// same stage that it is closer than. The closest go first in the trying and
+// doing, and last in the other two, and for events, so that what a story
+// adds is said after what the library says.
 
 event is a kind
 action is a kind of event
@@ -32,22 +32,19 @@ when-rules is a property
 done-rules is a property
 failing-rules is a property
 
-def in declaration: (name: fresh) is an event = @verb(name)
-def in declaration: (name: fresh) is an action of (who: rest) = @verb(name)
-def at g: (what) is an action of (who) {
-  what is an action
-  what's performer is who
-}
+match in declaration: (name: fresh) is an event = @verb(name)
+match in declaration: (name: fresh) is an action of (who: rest) = @verb(name)
+match at e: (what) is an action of (who) = what is an action and what's performer is who
 // For a verb whose past the library doesn't know: "shewn" is the past of showing
-def at g: (word) is the past of (action) = @past-of(action, word)
+match at e: (word) is the past of (action) = @past-of(action, word)
 
 actor is a variable
 noun is a variable
 second noun is a variable
 
-// The same again, with what is going on. These are what conditions ask
-// about, and are as they were while the past is being asked about, so that
-// "the player has taken the noun" can still mean the noun of now.
+// The same again, with what is going on. These are what facts ask about,
+// and are as they were while the past is being asked about, so that "the
+// player has taken the noun" can still mean the noun of now.
 
 happening is a variable
 doer is a variable
@@ -56,97 +53,94 @@ done with is a variable
 stage is a variable
 replaced is a bool // whether a rule did it instead of the usual ones
 
-// What is being done, in the four forms it comes in
+// What is being done, in the four forms it comes in. Told, one of these is
+// a list of the action and what it is done to and with.
 
-def in preposition: to = nothing
-def in preposition: with = nothing
-def in preposition: in = nothing
-def in preposition: on = nothing
-def in preposition: into = nothing
-def in preposition: onto = nothing
-def in preposition: from = nothing
-def in preposition: about = nothing
+match in preposition: to = nothing
+match in preposition: with = nothing
+match in preposition: in = nothing
+match in preposition: on = nothing
+match in preposition: into = nothing
+match in preposition: onto = nothing
+match in preposition: from = nothing
+match in preposition: about = nothing
 
-def in objects: (what: unrun tight description) = @about(done to, @packet(what))
-def in objects: (between: preposition) (other: unrun tight description) = @about(done with, @packet(other))
-def in objects: (what: unrun tight description) (between: preposition) (other: unrun tight description knowing what) = @if(@about(done to, @packet(what)), {@about(done with, @packet(other))}, false)
+match in objects: (what: unrun tight description) = @fact(@about(done to, what), @list(@tell(what), nothing))
+match in objects: (between: preposition) (other: unrun tight description) = @fact(@about(done with, other), @list(nothing, @tell(other)))
+match in objects: (what: unrun tight description) (between: preposition) (other: unrun tight description knowing what) = @fact(@and(@about(done to, what), @about(done with, other)), @list(@tell(what), @tell(other)))
 
-def in doing-it: (act: doing) = @equal(happening, act)
-def in doing-it: (act: doing) (objects: unrun objects) = @if(@equal(happening, act), @packet(objects), false)
-def in does-it: (act: does) = @equal(happening, act)
-def in does-it: (act: does) (objects: unrun objects) = @if(@equal(happening, act), @packet(objects), false)
-def in do-it: (act: do) = @equal(happening, act)
-def in do-it: (act: do) (objects: unrun objects) = @if(@equal(happening, act), @packet(objects), false)
-def in done-it: (act: done) = @equal(happening, act)
-def in done-it: (act: done) (objects: unrun objects) = @if(@equal(happening, act), @packet(objects), false)
+match in doing-it: (act: doing) = @equal(happening, act)
+match in doing-it: (act: doing) (objects: unrun objects) = @and(@equal(happening, act), objects)
+match in does-it: (act: does) = @fact(@equal(happening, act), @list(act, nothing, nothing))
+match in does-it: (act: does) (objects: unrun objects) = @fact(@and(@equal(happening, act), objects), @join(@list(act), @tell(objects)))
+match in do-it: (act: do) = @fact(@equal(happening, act), @list(act, nothing, nothing))
+match in do-it: (act: do) (objects: unrun objects) = @fact(@and(@equal(happening, act), objects), @join(@list(act), @tell(objects)))
+match in done-it: (act: done) = @equal(happening, act)
+match in done-it: (act: done) (objects: unrun objects) = @and(@equal(happening, act), objects)
 
-// Asking whether it is being done
+// Doing it, and asking whether it is being done
 
-def asked (who) about (what) = @if(@about(doer, @packet(who)), @packet(what), false)
-def asked trying (who) about (what) = @if(@mark("trying"), {asked @packet(who) about @packet(what)}, false)
-def asked failing (who) about (what) = @if(@mark("failing"), {@if(@equal(stage, "failing"), {asked @packet(who) about @packet(what)}, false)}, false)
+match at b1: asked (who: code) about (what: code) = @and(@about(doer, who), what)
+match at b1: asked trying (who: code) about (what: code) = @and(@mark("trying"), asked who about what)
+match at b1: asked failing (who: code) about (what: code) = @and(@mark("failing"), @and(@equal(stage, "failing"), asked who about what))
 
-def in condition at e: (what: unrun doing-it) = asked {@equal(it, player)} about @packet(what)
-def in condition at e: (who: unrun description) is (what: unrun doing-it knowing who) = asked @packet(who) about @packet(what)
-def in condition at e: (who: unrun private description) is not (what: unrun private doing-it) = @not(asked @packet(who) about @packet(what))
-def in condition at e: (who: unrun description) (what: unrun does-it knowing who) = asked @packet(who) about @packet(what)
+match at e: (who: unrun description) (what: unrun does-it knowing who) = @deed(asked who about what, perform @tell(what) by @tell(who))
+match at b: (who).(what: unrun do-it) = perform @tell(what) by who
+// This is after "is", so that "taking is an action" is about the action
+match at e1: (what: unrun doing-it) = asked (it is player) about what
+match at e: (who: unrun description) is (what: unrun doing-it knowing who) = asked who about what
 
-def in condition at e: trying to (what: unrun do-it) = asked trying {@equal(it, player)} about @packet(what)
-def in condition at e: (who: unrun description) is trying to (what: unrun do-it knowing who) = asked trying @packet(who) about @packet(what)
-def in condition at e: (who: unrun description) tries to (what: unrun do-it knowing who) = asked trying @packet(who) about @packet(what)
+match at e: trying to (what: unrun do-it) = asked trying (it is player) about what
+match at e: (who: unrun description) is trying to (what: unrun do-it knowing who) = asked trying who about what
+match at e: (who: unrun description) tries to (what: unrun do-it knowing who) = asked trying who about what
 
-def in condition at e: failing to (what: unrun do-it) = asked failing {@equal(it, player)} about @packet(what)
-def in condition at e: (who: unrun description) is failing to (what: unrun do-it knowing who) = asked failing @packet(who) about @packet(what)
-def in condition at e: (who: unrun description) fails to (what: unrun do-it knowing who) = asked failing @packet(who) about @packet(what)
+match at e: failing to (what: unrun do-it) = asked failing (it is player) about what
+match at e: (who: unrun description) is failing to (what: unrun do-it knowing who) = asked failing who about what
+match at e: (who: unrun description) fails to (what: unrun do-it knowing who) = asked failing who about what
 
 // Asking about the past. "Was" is about this turn, unless it says how far
 // back to go, and "has" is about any time so far.
 
-def in window: ever = 0
-def in window: in the last (n: tight phrase) turns = @turn() - n + 1
+match in window: ever = 0
+match in window: in the last (n: tight phrase) turns = @turn() - n + 1
 
-def recalled (which) since (turn) (who) about (what) = @recall(which, turn, @list(place of happening, place of doer, place of done to, place of done with), {asked @packet(who) about @packet(what)})
+def the deed = @list(@place(happening), @place(doer), @place(done to), @place(done with))
+match at b1: recalled (which) since (turn) (who: code) about (what: code) = @recall(which, turn, the deed, {asked who about what})
 
-def in condition at e: (who: unrun description) has (what: unrun done-it knowing who) = recalled "done" since 0 @packet(who) about @packet(what)
-def in condition at e: (who: unrun private description) has not (what: unrun private done-it) = @not(recalled "done" since 0 @packet(who) about @packet(what))
-def in condition at e: (who: unrun private description) has not (what: unrun private done-it) (since: window) = @not(recalled "done" since since @packet(who) about @packet(what))
-def in condition at e: (who: unrun description) has (what: unrun done-it knowing who) (since: window) = recalled "done" since since @packet(who) about @packet(what)
-def in condition at e: (who: unrun description) was (what: unrun doing-it knowing who) = recalled "done" since @turn() @packet(who) about @packet(what)
-def in condition at e: (who: unrun private description) was not (what: unrun private doing-it) = @not(recalled "done" since @turn() @packet(who) about @packet(what))
-def in condition at e: (who: unrun description) was (what: unrun doing-it knowing who) (since: window) = recalled "done" since since @packet(who) about @packet(what)
-def in condition at e: (who: unrun description) was trying to (what: unrun do-it knowing who) = recalled "tried" since @turn() @packet(who) about @packet(what)
-def in condition at e: (who: unrun private description) was not trying to (what: unrun private do-it) = @not(recalled "tried" since @turn() @packet(who) about @packet(what))
-def in condition at e: (who: unrun description) was trying to (what: unrun do-it knowing who) (since: window) = recalled "tried" since since @packet(who) about @packet(what)
+match at e: (who: unrun description) has (what: unrun done-it knowing who) = recalled "done" since 0 who about what
+match at e: (who: unrun description) has (what: unrun done-it knowing who) (since: window) = recalled "done" since since who about what
+match at e: (who: unrun description) was (what: unrun doing-it knowing who) = recalled "done" since @turn() who about what
+match at e: (who: unrun description) was (what: unrun doing-it knowing who) (since: window) = recalled "done" since since who about what
+match at e: (who: unrun description) was trying to (what: unrun do-it knowing who) = recalled "tried" since @turn() who about what
+match at e: (who: unrun description) was trying to (what: unrun do-it knowing who) (since: window) = recalled "tried" since since who about what
 
 // The past of anything else that can be asked with "is"
 
-def in condition at e: (x: phrase) was (test: unrun kept past condition) = @was-so(x, test, @turn())
-def in condition at e: (x: phrase) was not (test: unrun kept past condition) = @not(@was-so(x, test, @turn()))
-def in condition at e: (x: phrase) was ever (test: unrun kept past condition) = @was-so(x, test, 0)
-def in condition at e: (x: phrase) was never (test: unrun kept past condition) = @not(@was-so(x, test, 0))
-def in condition at e: (x: phrase) was (test: unrun kept past condition) (since: window) = @was-so(x, test, since)
-def in condition at e: (x: phrase) has been (test: unrun kept past condition) = @was-so(x, test, 0)
-def in condition at e: (x: phrase) has not been (test: unrun kept past condition) = @not(@was-so(x, test, 0))
-def in condition at e: (x: phrase) has been (test: unrun kept past condition) (since: window) = @was-so(x, test, since)
-def in condition at e: (x: phrase) has not been (test: unrun kept past condition) (since: window) = @not(@was-so(x, test, since))
+match at e: (x) was (fact: unrun kept past phrase) = @was-so(x, fact, @turn())
+match at e: (x) was (fact: unrun kept past phrase) (since: window) = @was-so(x, fact, since)
+match at e: (x) was ever (fact: unrun kept past phrase) = @was-so(x, fact, 0)
+match at e: (x) was never (fact: unrun kept past phrase) = @not(@was-so(x, fact, 0))
+match at e: (x) has been (fact: unrun kept past phrase) = @was-so(x, fact, 0)
+match at e: (x) has been (fact: unrun kept past phrase) (since: window) = @was-so(x, fact, since)
 
-// Rules. One is a list of its condition, its body, and whether it is
-// instead of others.
+// Rules. One is a list of its test, its body, and whether it is instead of
+// others.
 
-def when (test: unrun condition) (body: tail knowing test) = sort @packet(test) into @list(@packet(test), @packet(body), false)
-def when (test: unrun condition) (body: tail knowing test) instead = sort @packet(test) into @list(@packet(test), @packet(body), true)
-def before (test: unrun condition) (body: tail knowing test) = keep trying @list(@packet(test), @packet(body), false)
-def before (test: unrun condition) (body: tail knowing test) instead = keep trying @list(@packet(test), @packet(body), true)
-def after (test: unrun condition) (body: tail knowing test) = keep after @list(@packet(test), @packet(body), false)
-def after (test: unrun condition) (body: tail knowing test) instead = keep after @list(@packet(test), @packet(body), true)
+match when (test: unrun question) (body: tail knowing test) = sort @packet(test) into @list(@packet(test), @packet(body), false)
+match when (test: unrun question) (body: tail knowing test) instead = sort @packet(test) into @list(@packet(test), @packet(body), true)
+match before (test: unrun question) (body: tail knowing test) = keep trying @list(@packet(test), @packet(body), false)
+match before (test: unrun question) (body: tail knowing test) instead = keep trying @list(@packet(test), @packet(body), true)
+match after (test: unrun question) (body: tail knowing test) = keep after @list(@packet(test), @packet(body), false)
+match after (test: unrun question) (body: tail knowing test) instead = keep after @list(@packet(test), @packet(body), true)
 
-def sort (test) into (rule) = sort rule by @moments(@packet(test), place of happening)
+def sort (test) into (rule) = sort rule by @moments(test, @place(happening))
 def sort (rule) by (moments) {
+  let vague be count of (moments where @item(it, 1) is nothing)
   if moments is empty, @fail("this can never be true, since only one thing happens at a time. For either of two, say [']or[']")
-  if count of (moments where @item(it, 1) is nothing) is count of moments {
-    keep done rule for @pasts(@item(rule, 1), place of happening)
+  if vague is count of moments {
+    keep done rule for @pasts(@item(rule, 1), @place(happening))
   } else {
-    if count of (moments where @item(it, 1) is nothing) > 0, needs a moment
+    if vague > 0, needs a moment
     for each moment in moments, keep rule with @item(moment, 1) at @item(moment, 2)
   }
 }
@@ -177,8 +171,8 @@ def keep after (rule) {
   for each act in actions in @item(rule, 1), put freshly after rule at the front of act's done-rules
 }
 def after (rule) = @list(having done @item(rule, 1), @item(rule, 2), @item(rule, 3))
-def having done (test) = {@recall("done", 0, @list(place of happening, place of doer, place of done to, place of done with), @packet(test))}
-def at b1: actions in (test) = checked each of @moments(@packet(test), place of happening) as one, @item(one, 1)
+def having done (test) = {@recall("done", 0, the deed, test)}
+def actions in (test) = checked (each of @moments(test, @place(happening)) as one, @item(one, 1))
 def checked (actions) {
   if actions is empty or actions contains nothing, needs a moment
   actions
@@ -186,25 +180,25 @@ def checked (actions) {
 
 // Each turn unless the player was waiting
 
-def in condition at f2: (x: condition) unless (y: unrun private condition) = @if(x, {@not(y)}, false)
-def in each-turn: each turn = nothing
-def in each-turn: every turn = nothing
-def (when: each-turn) (body: tail) = when every turn, body
-def (when: each-turn) if (test: unrun condition) (body: tail knowing test) = when every turn {@if(test, @packet(body))}
-def (when: each-turn) unless (test: unrun private condition) (body: tail) = when every turn {unless test, body}
+match at f2: (x: code) unless (y: private code) = @and(x, @not(y))
+match in each-turn: each turn = nothing
+match in each-turn: every turn = nothing
+match (when: each-turn) (body: tail) = when every turn, body
+match (when: each-turn) if (test: unrun question) (body: tail knowing test) = when every turn {@if(test, body)}
+match (when: each-turn) unless (test: unrun private question) (body: tail) = when every turn {@if(@not(test), body)}
 
 // Becoming. This is a moment too, but the library does nothing at it for a
 // rule to be instead of. All of them run, each time, straight after the
 // change.
-// A change is a list of what to watch: the condition, whether to ask it of
-// each thing, and what else has to be true at the time.
+// A change is a list of what to watch: the fact, whether to ask it of each
+// thing, and what else has to be true at the time.
 
-def in change at e: (test: unrun becoming condition) = @list(@list(@packet(test), false, true))
-def in change at e: (what: unrun indefinite) (test: unrun becoming its condition knowing what) = @list(@list({whether it is not abstract and what and test}, true, true))
-def in change at f: (change: change) and (test: unrun condition knowing change) = each of change as one, @list(@item(one, 1), @item(one, 2), {whether @run(@item(one, 3)) and test})
-def in change at f: (test: unrun private condition) and (change: change) = each of change as one, @list(@item(one, 1), @item(one, 2), {whether @run(@item(one, 3)) and test})
-def in change at f1: (x: private change) or (y: private change) = x joined to y
-def when (change: change) (body: tail knowing change) {
+match in change at e: (fact: unrun becoming phrase) = @list(@list(@packet(fact), false, true))
+match in change at e: (what: unrun indefinite) (fact: unrun becoming its phrase knowing what) = @list(@list({it is not abstract and what and fact}, true, true))
+match in change at f: (change: change) and (test: code knowing change) = each of change as one, @list(@item(one, 1), @item(one, 2), {@run(@item(one, 3)) and test})
+match in change at f: (test: private code) and (change: change) = each of change as one, @list(@item(one, 1), @item(one, 2), {@run(@item(one, 3)) and test})
+match in change at f1: (x: private change) or (y: private change) = x joined to y
+match when (change: change) (body: tail knowing change) {
   for each one in change {
     if @item(one, 2) {
       @watch-each(@item(one, 1), {if @run(@item(one, 3)), body})
@@ -214,8 +208,9 @@ def when (change: change) (body: tail knowing change) {
   }
 }
 
-// Performing
+// Performing. A deed is a list, as above.
 
+def perform (deed) by (who) = perform @item(deed, 1) by who on @item(deed, 2) and @item(deed, 3)
 def perform (act) by (who) on (what) and (other) {
   make sure of who
   make sure of what
@@ -234,7 +229,7 @@ def enact (act) by (who) on (what) and (other), then put back (old act), (old st
     stage is "trying"
     @follow(act's trying-rules, false)
     stage is "doing"
-    replaced is @follow(act's when-rules, whether act is not an action)
+    replaced is @follow(act's when-rules, act is not an action)
   }) {
     // Events too, or a rule for after one would never be true
     @did(true, @list(act, who, what, other))
@@ -271,19 +266,11 @@ def refuse player (text) {
   stop
 }
 
-def at g: (who) (act: does) = perform act by who on nothing and nothing
-def at g: (who) (act: does) (what: tight phrase) = perform act by who on what and nothing
-def at g: (who) (act: does) (between: preposition) (other: tight phrase) = perform act by who on nothing and other
-def at g: (who) (act: does) (what: tight phrase) (between: preposition) (other: tight phrase) = perform act by who on what and other
-def at b: (who).(verb: word) = perform @action-called(verb) by who on nothing and nothing
-def at b: (who).(verb: word) (what) = perform @action-called(verb) by who on what and nothing
-def at b: (who).(verb: word) (what) (between: preposition) (other) = perform @action-called(verb) by who on what and other
-
 // What the player is told of something done: one thing if they did it, and
 // another if they saw it done. This is for the usual way of doing it, so
 // when a rule has done it instead, what that says is left to stand.
 
-def in condition at e: done as usual = whether not replaced
+def done as usual = not replaced
 def report (mine) or (theirs) {
   if done as usual {
     if actor is player {say mine} else if actor is visible {say theirs}
@@ -301,7 +288,7 @@ story author is a text
 game over is a bool
 
 def begin play {
-  for each one in all instances of entity, one's initialize
+  for each one in all instances of entity, set up one
   @begin-watching()
   happen play begins
   if story title is not "", say story title

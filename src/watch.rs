@@ -12,7 +12,7 @@
 //! part of the world, since nothing else in it would say so.
 
 use crate::matcher::{free_hole, rebuilt};
-use crate::vm::{fault, Signal, Vm};
+use crate::vm::{fault, Mode, Signal, Vm};
 use crate::world::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -169,7 +169,7 @@ impl Vm {
                 self.world.it = Some(Value::Object(object));
             }
             self.put_named(named);
-            let result = self.run(body);
+            let result = self.run_in(body, Mode::Tell);
             self.world.it = outer;
             result?;
         }

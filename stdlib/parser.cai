@@ -7,16 +7,16 @@ last command is a variable // a stream
 turns is a number
 last noun is a variable
 
-def when typing "(pattern: raw except ")" (body: tail knowing pattern) = @command(pattern, @packet(body))
+match when typing "(pattern: raw except ")" (body: tail knowing pattern) = @command(pattern, body)
 
-def in root: #play-start = begin play
+match in root: #play-start = begin play
 
 // The line that is always in view, where there is one: the runs of spaces
 // lay it out. A story has its own by saying "replace def status line".
-def in root: #status = say status line without a new line
+match in root: #status = say status line without a new line
 def status line = "[location of player]     Turns: [turns]"
 
-def in root: #command-start (line: unrun command) #command-end {
+match in root: #command-start (line: unrun command) #command-end {
   pending is nothing
   if game over {
     say "The story is over. You can restart, undo or quit."
@@ -31,46 +31,46 @@ def in root: #command-start (line: unrun command) #command-end {
 
 // These don't take a turn, and work when the story is over
 
-def in root: #command-start (line: always) #command-end = nothing
-def in always: undo = @undo()
-def in always: restart = @restart()
-def in always: quit = @quit()
-def in always: q = @quit()
-def in always: save = @save()
-def in always: restore = @restore()
-def in always: again = repeat last command
-def in always: g = repeat last command
+match in root: #command-start (line: unrun always) #command-end = line
+match in always: undo = @undo()
+match in always: restart = @restart()
+match in always: quit = @quit()
+match in always: q = @quit()
+match in always: save = @save()
+match in always: restore = @restore()
+match in always: again = repeat last command
+match in always: g = repeat last command
 def repeat (what) = if what is nothing, say "There is nothing to repeat." else @execute(what)
 
 // An answer to "Which do you mean"
 
-def scope choice = if pending is nothing, empty list else @item(pending, 4)
-def in root: #command-start (answer: choice) #command-end = @retry(pending, answer)
+def things choice = if pending is nothing, empty list else @item(pending, 4)
+match in root: #command-start (answer: choice) #command-end = @retry(pending, answer)
 
-// Scopes: where the things a command names are looked for
+// Where the things a command names are looked for. A hole such as
+// [item: held] looks in "things held", and a story can make its own.
 
-def scope held = @contents(player)
-def scope visible = everything visible
-def scope reachable = everything visible
-def scope ground = everything in player's location
-def scope directions = all instances of direction
-def in condition at e: (x: phrase) is held by (who: phrase) = @contains(everything in who, x)
-def in condition at e: (x: phrase) is not held by (who: phrase) = whether not x is held by who
+def things held = @contents(player)
+def things visible = everything visible
+def things reachable = everything visible
+def things ground = everything in player's location
+def things directions = all instances of direction
+def (x) is held by (who) = @contains(everything in who, x)
 
-def in pronoun: me = player
-def in pronoun: myself = player
-def in pronoun: self = player
-def in pronoun: it = last noun
-def in pronoun: them = last noun
+match in pronoun: me = player
+match in pronoun: myself = player
+match in pronoun: self = player
+match in pronoun: it = last noun
+match in pronoun: them = last noun
 
 // A line that couldn't be read
 
-def at b1: reason of (report) = @item(report, 1)
-def at b1: failed scope of (report) = @item(report, 2)
-def at b1: choices of (report) = @item(report, 4)
-def at b1: line of (report) = @item(report, 8)
+def reason of (report) = @item(report, 1)
+def failed scope of (report) = @item(report, 2)
+def choices of (report) = @item(report, 4)
+def line of (report) = @item(report, 8)
 
-def in root: #misunderstood (report: symbol) {
+match in root: #misunderstood (report: symbol) {
   if reason of report is "which" {
     pending is report
     say "Which do you mean, [alternatives choices of report]?"
@@ -79,30 +79,17 @@ def in root: #misunderstood (report: symbol) {
     say complaint about report
   }
 }
-def complaint about (report) {
-  if reason of report is "empty" {
-    "I beg your pardon?"
-  } else if reason of report is "verb" {
-    "That's not a verb I recognise."
-  } else if reason of report is "missing" {
-    "You'll have to say what you want to [line of report]."
-  } else if reason of report is "ambiguous" {
-    "I could take that more than one way."
-  } else if reason of report is "scope" {
-    complaint for failed scope of report
-  } else {
-    "I don't understand that sentence."
-  }
-}
-def complaint for (scope) {
-  if scope is "held" {
-    "You aren't carrying any such thing."
-  } else if scope is "ground" {
-    "You can't see any such thing, unless you already have it."
-  } else if scope is "directions" {
-    "That's not a direction I recognise."
-  } else {
-    "You can't see any such thing."
-  }
-}
-def at b1: alternatives (things) = @english-list(each of things as one, definite name of one, "or")
+
+def complaint about (report) = "I don't understand that sentence."
+def complaint about (report) when reason of report is "empty" = "I beg your pardon?"
+def complaint about (report) when reason of report is "verb" = "That's not a verb I recognise."
+def complaint about (report) when reason of report is "missing" = "You'll have to say what you want to [line of report]."
+def complaint about (report) when reason of report is "ambiguous" = "I could take that more than one way."
+def complaint about (report) when reason of report is "scope" = complaint for failed scope of report
+
+def complaint for (scope) = "You can't see any such thing."
+def complaint for (scope) when scope is "held" = "You aren't carrying any such thing."
+def complaint for (scope) when scope is "ground" = "You can't see any such thing, unless you already have it."
+def complaint for (scope) when scope is "directions" = "That's not a direction I recognise."
+
+def alternatives (things) = @english-list(each of things as one, definite name of one, "or")

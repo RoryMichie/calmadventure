@@ -1,157 +1,127 @@
 // Things, kinds of thing, and where they are.
 
-def in a-or-an: a = nothing
-def in a-or-an: an = nothing
-
-def in declaration: (name: fresh) is (article: a-or-an) (kind: rest) = @object(name)
-def in declaration: (name: fresh) is an adjective = @property(name)
-def in declaration: (name: fresh) is a property = @property(name)
-def in declaration: (owner: fresh)'s (name: fresh) is (value: rest) = @property(name)
-def (name: property) is an adjective = nothing
-def (name: property) is a property = nothing
+match in declaration: (name: fresh) is (article: a-or-an) (kind: rest) = @object(name)
+match in declaration: (name: fresh) is an adjective = @property(name)
+match in declaration: (name: fresh) is a property = @property(name)
+match in declaration: (owner: fresh)'s (name: fresh) is (value: rest) = @property(name)
+// These are not properties, though they are written as if they were
+match in declaration: (owner: fresh)'s location is (value: rest) = nothing
+match in declaration: (owner: fresh)'s contents is (value: rest) = nothing
+match (name: property) is an adjective = nothing
+match (name: property) is a property = nothing
 
 // Several at once: suit, rank and worth are properties
-def in declaration: (names: new-properties) are properties = nothing
-def in declaration: (names: new-properties) are adjectives = nothing
-def in new-properties: (name: fresh) = @property(name)
-def in new-properties: (name: fresh), (rest: new-properties) = @property(name)
-def in new-properties: (name: fresh) and (rest: new-properties) = @property(name)
-def (names: properties) are properties = nothing
-def (names: properties) are adjectives = nothing
-def in properties: (name: property) = nothing
-def in properties: (name: property), (rest: properties) = nothing
-def in properties: (name: property) and (rest: properties) = nothing
+match in declaration: (names: new-properties) are properties = nothing
+match in declaration: (names: new-properties) are adjectives = nothing
+match in new-properties: (name: fresh) = @property(name)
+match in new-properties: (name: fresh), (rest: new-properties) = @property(name)
+match in new-properties: (name: fresh) and (rest: new-properties) = @property(name)
+match (names: properties) are properties = nothing
+match (names: properties) are adjectives = nothing
+match in properties: (name: property) = nothing
+match in properties: (name: property), (rest: properties) = nothing
+match in properties: (name: property) and (rest: properties) = nothing
+
+// Properties. "it" is the thing last introduced, or the one whose property
+// is being read.
+
+def it = @it()
+match at b: (owner)'s (name: property) = @get(@reference(owner, name))
+match its (name: property) = @get(@reference(@it(), name))
+match at e: (x) is (adjective: property) = @fact(@get(@reference(x, adjective)), @set(@reference(x, adjective), true), @set(@reference(x, adjective), false))
 
 // Kinds. A kind is a thing others take their properties from.
 
 abstract is a property
-def at g: (kind) is a kind {
-  @set-it(kind)
-  kind's abstract is true
-}
-def at g: (kind) is a kind of (parent) {
-  @become(kind, parent)
-  kind is a kind
-}
-def at g: (thing) is (article: a-or-an) (kind) {
-  @become(thing, kind)
-  thing's abstract is false
-  @set-it(thing)
-}
-def at g: (thing) is (article: a-or-an) (kind) in (holder) {
-  @become(thing, kind)
-  thing's abstract is false
-  @move(thing, holder)
-  @set-it(thing)
-}
-def at b1: all instances of (kind) = @instances(kind) where it is not abstract
-def at b1: a new (kind) = made ready @create(kind)
+match at e: (x) is a kind = @fact(x is abstract, {
+  @set-it(x)
+  x is abstract
+})
+match at e: (x) is a kind of (parent) = @fact(@is-a(x, parent), {
+  @become(x, parent)
+  x is a kind
+})
+match at e: (x) is (article: a-or-an) (kind) = @fact(@is-a(x, kind), {
+  @become(x, kind)
+  x is not abstract
+  @set-it(x)
+})
+match at e: (x) is (article: a-or-an) (kind) in (holder) = @fact(@is-a(x, kind) and x is in holder, {
+  @become(x, kind)
+  x is not abstract
+  @move(x, holder)
+  @set-it(x)
+})
+def all instances of (kind) = @instances(kind) where it is not abstract
+
+// Making things in play. A routine called initialize is run for each thing
+// as play begins, or as it is made. A story adds to it for some of them:
+// def initialize (x) when x is a coin
+def initialize (thing) = nothing
+def set up (thing) = @about(thing, {initialize thing})
+
+def a new (kind) = made ready @create(kind)
 // One with a name of its own: a new sword called "rusty sword" is the rusty
 // sword, and a new dog named "Rex" is Rex, with no article
-def at b1: a new (kind) called (name) = made ready (new kind known as name, false)
-def at b1: a new (kind) named (name) = made ready (new kind known as name, true)
-def at b1: new (kind) known as (name), (proper) {
+def a new (kind) called (name) = made ready (new kind known as name, false)
+def a new (kind) named (name) = made ready (new kind known as name, true)
+def new (kind) known as (name), (proper) {
   let made be @create(kind)
   @rename(made, name, proper)
   made
 }
 // A new card with suit s, rank r and worth n. This is after arithmetic, so
 // that in "worth n * 10" it is n that is multiplied.
-def at d1: a new (kind) with (settings: settings) = made ready @create(kind) given settings
-def at d1: a new (kind) called (name) with (settings: settings) = made ready (new kind known as name, false) given settings
-def at d1: a new (kind) named (name) with (settings: settings) = made ready (new kind known as name, true) given settings
+match at d1: a new (kind) with (settings: settings) = made ready @create(kind) given settings
+match at d1: a new (kind) called (name) with (settings: settings) = made ready (new kind known as name, false) given settings
+match at d1: a new (kind) named (name) with (settings: settings) = made ready (new kind known as name, true) given settings
 def made ready (made) given (settings) {
   for each setting in settings, @set(@reference(made, first of setting), last of setting)
   made ready made
 }
-def in settings: (name: property) (value) = @list(@list(name, @packet(value)))
-def in settings: (name: property) (value), (rest: settings) = @join(@list(@list(name, @packet(value))), rest)
-def in settings: (name: property) (value) and (rest: settings) = @join(@list(@list(name, @packet(value))), rest)
-def at b1: made ready (thing) {
-  thing's abstract is false
-  thing's initialize
+match in settings: (name: property) (value) = @list(@list(name, @packet(value)))
+match in settings: (name: property) (value), (rest: settings) = @join(@list(@list(name, @packet(value))), rest)
+match in settings: (name: property) (value) and (rest: settings) = @join(@list(@list(name, @packet(value))), rest)
+def made ready (thing) {
+  thing is not abstract
+  set up thing
   thing
 }
-def in condition at e: (x: phrase) is (article: a-or-an) (kind: phrase) = @is-a(x, kind)
-def in condition at e: (x: phrase) is not (article: a-or-an) (kind: phrase) = @not(@is-a(x, kind))
-
-// Types of value. A quote is a text that hasn't been said, so it counts as
-// one. These give the names @type uses.
-
-def in value-type: number = @list("number")
-def in value-type: text = @list("text", "quote")
-def in value-type: quote = @list("quote")
-def in value-type: bool = @list("bool")
-def in value-type: list = @list("list")
-def in value-type: thing = @list("thing")
-def in value-type: packet = @list("packet")
-def in value-type: property = @list("property")
-def in value-type: variable = @list("variable")
-def in value-type: place = @list("place")
-def in value-type: stream = @list("stream")
-def at b1: type of (x) = @type(@packet(x))
-def in condition at e: (x: phrase) is (article: a-or-an) (type: value-type) = @contains(type, type of @packet(x))
-def in condition at e: (x: phrase) is not (article: a-or-an) (type: value-type) = @not(@contains(type, type of @packet(x)))
-// Said of a variable, those words also declare one, so asking has to be the
-// closer fit
-def in condition at e: (name: variable) is a (type: value-type) = @contains(type, type of @get(@reference(name)))
-
-// Properties. "it" is the thing last introduced, or the one whose property
-// is being read.
-
-def it = @it()
-def at b: (owner)'s (name: property) = @get(@reference(owner, name))
-def its (name: property) = @get(@reference(@it(), name))
-def in place: (owner: tight phrase)'s (name: property) = @reference(owner, name)
-def in place: its (name: property) = @reference(@it(), name)
-def at g: (thing) is (adjective: property) = @set(@reference(thing, adjective), true)
-def at g: (thing) is not (adjective: property) = @set(@reference(thing, adjective), false)
-def at g: (thing) becomes (adjective: property) = @set(@reference(thing, adjective), true)
-def at g: (thing) becomes not (adjective: property) = @set(@reference(thing, adjective), false)
-def in condition at e: (x: phrase) is (adjective: property) = @get(@reference(x, adjective))
-def in condition at e: (x: phrase) is not (adjective: property) = @not(@get(@reference(x, adjective)))
 
 // Lists of things by a property they have
 
-def at b1: every (name: property) of (items) = each of items as one, @get(@reference(one, name))
-def at b1: total (name: property) of (items) = total of (each of items as one, @get(@reference(one, name)))
-def at b1: highest (name: property) of (items) = highest of (each of items as one, @get(@reference(one, name)))
-def at b1: lowest (name: property) of (items) = lowest of (each of items as one, @get(@reference(one, name)))
-def at d1: (items) sorted by (name: property) = @sort(items, each of items as one, @get(@reference(one, name)))
-
-initialize is a property
-def to initialize (thing) (body: tail) = @set(@reference(thing, initialize), @packet(body))
+match at b1: every (name: property) of (items) = each of items as one, @get(@reference(one, name))
+match at b1: total (name: property) of (items) = total of (each of items as one, @get(@reference(one, name)))
+match at b1: highest (name: property) of (items) = highest of (each of items as one, @get(@reference(one, name)))
+match at b1: lowest (name: property) of (items) = lowest of (each of items as one, @get(@reference(one, name)))
+match at b2: (items) sorted by (name: property) = @sort(items, each of items as one, @get(@reference(one, name)))
 
 description is a property
-def description (text) = @set(@reference(@it(), description), text)
-def at g: (thing) is also called (word) = @alias(thing, word)
+match description (text) = @set(@reference(@it(), description), text)
+match at e: (thing) is also called (word) = @alias(thing, word)
 
 // Where things are
 
-def at b1: location of (thing) = @location(thing)
-def at b1: contents of (holder) = @contents(holder)
-def at b: (thing)'s location = @location(thing)
-def at b: (holder)'s contents = @contents(holder)
-def at g: (thing) is in (holder) = @move(thing, holder)
-def at g: (thing) is on (holder) = @move(thing, holder)
+def location of (thing) = @location(thing)
+def contents of (holder) = @contents(holder)
+match at b: (thing)'s location = @location(thing)
+match at b: (holder)'s contents = @contents(holder)
+match at e: (x) is in (holder) = @fact(@equal(@location(x), holder), @move(x, holder))
+match at e: (x) is on (holder) = @fact(@equal(@location(x), holder), @move(x, holder))
+match at e: (x) has (y) = @fact(@equal(@location(y), x), @move(y, x))
 def move (thing) to (holder) = @move(thing, holder)
 def remove (thing) from play = @move(thing, nothing)
-def in condition at e: (x: phrase) is in (holder: phrase) = @equal(@location(x), holder)
-def in condition at e: (x: phrase) is on (holder: phrase) = @equal(@location(x), holder)
-def in condition at e: (x: phrase) is not in (holder: phrase) = @not(@equal(@location(x), holder))
-def in condition at e: (x: phrase) is not on (holder: phrase) = @not(@equal(@location(x), holder))
-def in condition at e: (x: phrase) has (y: phrase) = @equal(@location(y), x)
 
 // Names in text: [the lamp], [a lamp]. One declared with no article, as
 // Bob is, is given none.
 
-def in text-part: [the (thing: unrun phrase)] = {definite name of thing}
-def in text-part: [a (thing: unrun phrase)] = {indefinite name of thing}
-def in text-part: [an (thing: unrun phrase)] = {indefinite name of thing}
-def at b1: definite name of (x) {
+match in text-part: [the (thing: code)] = {definite name of thing}
+match in text-part: [a (thing: code)] = {indefinite name of thing}
+match in text-part: [an (thing: code)] = {indefinite name of thing}
+def definite name of (x) {
   if x is player {"you"} else if @is-a(x, x) and not @proper(x) {@concat("the ", @name(x))} else {x}
 }
-def at b1: indefinite name of (x) {
+def indefinite name of (x) {
   if x is player {"you"} else if @is-a(x, x) and not @proper(x) {@indefinite(@name(x))} else {x}
 }
 def (things) listed = @english-list(each of things as one, indefinite name of one)
@@ -197,10 +167,7 @@ up is a direction
 down is a direction
 inside is a direction
 outside is a direction
-def (x) and (y) are opposites {
-  x's opposite is y
-  y's opposite is x
-}
+def (x) and (y) are opposites = x's opposite is y and y's opposite is x
 north and south are opposites
 east and west are opposites
 northeast and southwest are opposites
@@ -220,27 +187,25 @@ down is also called "d"
 inside is also called "in"
 outside is also called "out"
 
-def at b1: the way (direction) from (room) = @get(@reference(room, direction))
-def at g: (there) is (direction) of (here) {
+def the way (direction) from (room) = @get(@reference(room, direction))
+match at e: (there) is (direction) of (here) = @fact(@equal(the way direction from here, there), {
   @set(@reference(here, direction), there)
   @set(@reference(there, direction's opposite), here)
-}
+})
 def play begins here = @move(player, @it())
 
 // What can be reached from where. A shut container keeps its contents to
 // itself.
 
-def in condition at e: (x: phrase) is see-through = whether x is not openable or x is open
-def in condition at e: (x: phrase) is not see-through = whether not x is see-through
-def in condition at e: (x: phrase) is visible = @contains(everything visible, x)
-def in condition at e: (x: phrase) is not visible = @not(@contains(everything visible, x))
-def at b1: everything visible = everything in player's location joined to everything in player
-def at b1: everything in (holder) {
+def (x) is see-through = x is not openable or x is open
+def (x) is visible = @contains(everything visible, x)
+def everything visible = everything in player's location joined to everything in player
+def everything in (holder) {
   @contents(holder) joined to everything inside each of @contents(holder)
 }
-def at b1: everything inside each of (holders) = flattened each of holders as one, everything showing in one
-def at b1: everything showing in (one) = if (one is see-through) and one is not a person {everything in one} else empty list
-def at b1: flattened (lists) = flattened lists onto empty list
-def at b1: flattened (lists) onto (so far) {
+def everything inside each of (holders) = flattened (each of holders as one, everything showing in one)
+def everything showing in (one) = if one is see-through and one is not a person {everything in one} else empty list
+def flattened (lists) = flattened lists onto empty list
+def flattened (lists) onto (so far) {
   if lists is empty {so far} else {flattened @from(lists, 2) onto (so far joined to first of lists)}
 }

@@ -6,7 +6,7 @@
 //! All of this errs one way. What can't be worked out is a requirement of
 //! its own, implied by nothing but the same thing written again.
 
-use crate::vm::Vm;
+use crate::vm::{takes_code, Vm};
 use crate::world::*;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -142,7 +142,7 @@ impl Unfolder<'_> {
                 let holes = names.iter().filter_map(|n| self.named.get(n).map(|held| (n.clone(), held.clone()))).collect();
                 self.unfold(inner, &Scope::Holes(Rc::new(holes), Rc::new(scope.clone())))
             }
-            Node::Deferred(_, inner) => self.unfold(inner, scope),
+            Node::Deferred(_, inner) | Node::Line(_, inner) => self.unfold(inner, scope),
             Node::Choice { .. } | Node::Let(..) | Node::Place(_) => term(Unknown),
             Node::Call { def, args } => {
                 let mut holes = Vec::with_capacity(args.len());
@@ -163,6 +163,15 @@ impl Unfolder<'_> {
                         self.unfold(&code.node, &Scope::Holes(holes, Rc::new(Scope::Made(code.env.clone()))))
                     }
                     Body::Packet(value) => Held::Fixed(value.clone()),
+                    // Which version it is depends on what it is given, so
+                    // all that is known is what it was asked
+                    Body::Versions(_) => {
+                        let mut parts = vec![Rc::new(Known(Value::Number(*def as i64)))];
+                        for (_, held) in holes.iter() {
+                            parts.push(self.term(held.clone()));
+                        }
+                        term(Host("routine".into(), parts))
+                    }
                     Body::Source { group, .. } => {
                         let Ok(node) = self.vm.compiled(*def) else { return term(Unknown) };
                         let held = self.unfold(&node, &Scope::Holes(holes, Rc::new(Scope::Made(None))));
@@ -174,15 +183,42 @@ impl Unfolder<'_> {
         }
     }
 
+    /// An argument of a host call, which may be one it takes as code.
+    fn given(&mut self, name: &str, args: &[Rc<Node>], index: usize, scope: &Scope) -> Held {
+        match &*args[index] {
+            Node::Local(hole) if takes_code(name, index, args.len()) => {
+                scope.look_up(hole).unwrap_or_else(|| Held::Term(Rc::new(Unknown)))
+            }
+            _ => self.unfold(&args[index], scope),
+        }
+    }
+
+    /// An argument that the host call runs.
+    fn part(&mut self, node: &Rc<Node>, scope: &Scope) -> Rc<Term> {
+        let held = self.unfold(node, scope);
+        let held = self.run(held);
+        self.term(held)
+    }
+
     fn host(&mut self, name: &str, args: &[Rc<Node>], scope: &Scope) -> Held {
         match (name, args) {
             ("true", []) => Held::Term(truth(true)),
             ("false", []) => Held::Term(truth(false)),
             ("nothing", []) => Held::Fixed(Value::Nothing),
             ("it", []) => Held::Term(self.it.clone()),
-            ("run" | "freshly", [what]) => {
+            // What it is to ask it comes first
+            ("run" | "freshly" | "fact" | "deed", [what, ..]) => {
                 let held = self.unfold(what, scope);
                 self.run(held)
+            }
+            ("and", [x, y]) => {
+                // Left first, since it may name what is in the right
+                let (x, y) = (self.part(x, scope), self.part(y, scope));
+                Held::Term(joined([x, y], true, self.vm))
+            }
+            ("or", [x, y]) => {
+                let (x, y) = (self.part(x, scope), self.part(y, scope));
+                Held::Term(joined([x, y], false, self.vm))
             }
             // Out of a list that is already made, as a rule is
             ("item", [items, place]) => {
@@ -195,10 +231,10 @@ impl Unfolder<'_> {
                 }
                 Held::Term(Rc::new(Host("item".into(), vec![items, place])))
             }
-            ("about", [value, packet]) => {
+            ("about", [value, _]) => {
                 let value = self.unfold(value, scope);
                 let value = self.term(value);
-                let packet = self.unfold(packet, scope);
+                let packet = self.given(name, args, 1, scope);
                 let outer = std::mem::replace(&mut self.it, value);
                 let held = self.run(packet);
                 self.it = outer;
@@ -213,27 +249,16 @@ impl Unfolder<'_> {
                 Held::Term(truth(true))
             }
             ("not", [what]) => {
-                let what = self.unfold(what, scope);
-                Held::Term(match &*self.term(what) {
+                Held::Term(match &*self.part(what, scope) {
                     Known(value) => truth(!self.vm.truth(value)),
                     Not(inner) => inner.clone(),
                     other => Rc::new(Not(Rc::new(other.clone()))),
                 })
             }
             ("if", [test, yes, rest @ ..]) => {
-                let test = self.unfold(test, scope);
-                let test = self.term(test);
-                let yes = self.unfold(yes, scope);
-                let yes = self.run(yes);
-                let yes = self.term(yes);
-                let no = match rest.first() {
-                    Some(no) => {
-                        let no = self.unfold(no, scope);
-                        let no = self.run(no);
-                        self.term(no)
-                    }
-                    None => truth(false),
-                };
+                let test = self.part(test, scope);
+                let yes = self.part(yes, scope);
+                let no = rest.first().map_or_else(|| truth(false), |no| self.part(no, scope));
                 let settled = |t: &Term| if let Known(value) = t { Some(self.vm.truth(value)) } else { None };
                 Held::Term(match (settled(&test), settled(&yes), settled(&no)) {
                     (Some(true), _, _) => yes,
@@ -261,8 +286,8 @@ impl Unfolder<'_> {
 
     fn opaque(&mut self, name: &str, nodes: &[Rc<Node>], scope: &Scope) -> Held {
         let mut args = Vec::with_capacity(nodes.len());
-        for node in nodes {
-            let held = self.unfold(node, scope);
+        for index in 0..nodes.len() {
+            let held = self.given(name, nodes, index, scope);
             args.push(self.term(held));
         }
         // Numbers and plain quotes, as they are written
@@ -454,6 +479,19 @@ impl Vm {
         let term = unfolder.term(held);
         self.unfolded.insert(key, (code.clone(), term.clone()));
         term
+    }
+
+    /// What a version of a routine requires of what the routine is given.
+    /// Its holes are known by their places, since another version can call
+    /// them something else.
+    pub fn when_term(&mut self, version: usize) -> Rc<Term> {
+        let def = self.world.defs[version].clone();
+        let Some(when) = def.when else { return truth(true) };
+        let Ok(node) = self.compiled(when) else { return Rc::new(Unknown) };
+        let hole = |i: usize| Held::Term(Rc::new(Host("hole".into(), vec![Rc::new(Known(Value::Number(i as i64)))])));
+        let holes = crate::pattern::holes(&def.elems).enumerate().map(|(i, name)| (name.clone(), hole(i))).collect();
+        let mut unfolder = Unfolder { vm: self, it: Rc::new(Host("it".into(), Vec::new())), named: BTreeMap::new(), depth: 0 };
+        unfolder.part(&node, &Scope::Holes(Rc::new(holes), Rc::new(Scope::Made(None))))
     }
 
     /// Whether one condition is a closer fit than another: it implies the

@@ -34,6 +34,28 @@ pub enum Request {
 
 pub type Outcome = Result<Value, Signal>;
 
+/// How code is run. It is told when it is a line, and asked anywhere else.
+/// Most code does the same either way; a fact is made so by one, and looked
+/// at by the other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Mode {
+    Ask,
+    Tell,
+    /// Told not to be so.
+    Untell,
+}
+
+impl Mode {
+    /// What is wrong with something that can't be run this way.
+    pub fn wrong(self) -> &'static str {
+        match self {
+            Mode::Ask => "does something, and gives no answer",
+            Mode::Tell => "can be asked, but not made true",
+            Mode::Untell => "can't be made untrue",
+        }
+    }
+}
+
 pub fn fault<T>(message: impl Into<String>) -> Result<T, Signal> {
     Err(Signal::Fault(message.into()))
 }
@@ -45,14 +67,14 @@ pub const HOST_CALLS: &[&str] = &[
     // Arithmetic and comparison
     "add", "subtract", "multiply", "divide", "remainder", "less", "equal", "not", "type",
     // Running
-    "if", "while", "run", "attempt", "stop", "fail",
+    "if", "while", "run", "attempt", "stop", "fail", "and", "or", "fact", "deed", "tell", "place",
     // Lists
     "map", "filter", "join", "count", "item", "contains", "from", "range", "without", "shuffle", "sort", "reverse",
     // English
     "indefinite", "english-list", "capital",
     // The world
     "variable", "property", "object", "create", "become", "is-a", "instances", "kind-of", "reference", "get", "set", "has",
-    "move", "location", "contents", "it", "set-it", "name", "proper", "rename", "alias", "action-called", "random",
+    "move", "location", "contents", "it", "set-it", "name", "proper", "rename", "alias", "random",
     // Patterns and streams
     "command", "use", "compile", "execute", "retry",
     // Conditions, looked into as well as run
@@ -75,8 +97,27 @@ const WRITES: &[&str] = &[
 const SETTLED: &[&str] = &[
     "nothing", "true", "false", "number", "quote", "character", "text", "concat", "list", "add", "subtract", "multiply",
     "divide", "remainder", "less", "equal", "not", "type", "if", "run", "join", "count", "item", "contains", "from",
-    "indefinite", "english-list", "capital",
+    "indefinite", "english-list", "capital", "and", "or",
 ];
+
+/// The host calls that only answer, so there is nothing to tell them.
+pub const ONLY_ANSWER: &[&str] = &["less", "equal", "contains", "is-a", "has", "or", "implies", "recall", "was-so", "freshly", "find"];
+
+/// The host calls that only do something, so there is nothing to ask.
+pub const ONLY_DO: &[&str] = &["print", "print-on", "move", "alias", "rename", "did", "command", "watch", "watch-each"];
+
+/// Which of a host call's arguments are code. One that is just the name of
+/// a hole is handed over as what the hole holds, and not run.
+pub fn takes_code(name: &str, index: usize, count: usize) -> bool {
+    match name {
+        "map" | "filter" => index + 1 == count,
+        "set" | "about" | "find" | "command" => index == 1,
+        "type" | "moments" | "pasts" | "freshly" => index == 0,
+        "implies" | "watch" | "watch-each" => true,
+        "recall" => index == 3,
+        _ => false,
+    }
+}
 
 /// Groups the VM looks in by name, which may be empty.
 const KNOWN_GROUPS: &[&str] = &["phrase", "root", "declaration", "blank", "skim", "tail", "command", "pronoun", "verbatim"];
@@ -90,6 +131,9 @@ pub struct Vm {
     /// What has been printed and not yet taken by the host.
     pub out: String,
     pub errors: Vec<String>,
+    /// The statements of each file, with their lines, until it is known
+    /// that they only tell what can be told.
+    pub(crate) statements: Vec<(String, usize, Rc<Node>)>,
     pub dir: PathBuf,
     /// Whether the line just executed took a turn, and so can be undone.
     pub turned: bool,
@@ -109,6 +153,8 @@ pub struct Vm {
     /// Conditions as `logic` sees them, by where the packet is. Keeping
     /// the packet keeps its place from being used again.
     pub(crate) unfolded: HashMap<usize, (Rc<Code>, Rc<Term>)>,
+    /// The versions of a routine, the closest first.
+    pub(crate) ordered: HashMap<usize, Rc<Vec<usize>>>,
     /// The next cell's number. It never goes back, even by undo.
     next_cell: u64,
     /// Cells whose block has ended, but which something could still ask
@@ -130,6 +176,7 @@ impl Vm {
             world,
             out: String::new(),
             errors: Vec::new(),
+            statements: Vec::new(),
             dir: PathBuf::new(),
             turned: false,
             matching: 0,
@@ -142,6 +189,7 @@ impl Vm {
             reads: None,
             watching: None,
             unfolded: HashMap::new(),
+            ordered: HashMap::new(),
             next_cell: 0,
             escaped: Vec::new(),
             sweep_at: SWEEP_LEAST,
@@ -212,20 +260,25 @@ impl Vm {
 
     // What `let` makes
 
-    /// Run a block. Each name made in it is in a frame of its own, for the
-    /// statements after.
-    fn block(&mut self, nodes: &[Rc<Node>], env: &Env) -> Outcome {
+    /// Run a block. Every line is told, except that the last is the answer
+    /// where one is wanted. Each name made in it is in a frame of its own,
+    /// for the statements after.
+    fn block(&mut self, nodes: &[Rc<Node>], env: &Env, mode: Mode) -> Outcome {
+        if mode == Mode::Untell && nodes.len() != 1 {
+            return fault(format!("a block {}", mode.wrong()));
+        }
+        let mode_of = |index: usize| if index + 1 == nodes.len() { mode } else { Mode::Tell };
         if !nodes.iter().any(|n| matches!(**n, Node::Let(..))) {
             let mut last = Value::Nothing;
-            for node in nodes {
-                last = self.eval(node, env)?;
+            for (index, node) in nodes.iter().enumerate() {
+                last = self.eval_in(node, env, mode_of(index))?;
             }
             return Ok(last);
         }
         let mut inner = env.clone();
         let mut made = 0;
         let mut result = Ok(Value::Nothing);
-        for node in nodes {
+        for (index, node) in nodes.iter().enumerate() {
             result = match &**node {
                 Node::Let(name, value) => self.eval(value, &inner).map(|value| {
                     let after_last = self.world.cells.last_key_value().map_or(0, |(id, _)| id + 1);
@@ -236,7 +289,7 @@ impl Vm {
                     made += 1;
                     Value::Nothing
                 }),
-                _ => self.eval(node, &inner),
+                _ => self.eval_in(node, &inner, mode_of(index)),
             };
             if result.is_err() {
                 break;
@@ -328,7 +381,7 @@ impl Vm {
             return self.misunderstand(&stream, matcher.far, Some(choice));
         }
         let outer = std::mem::replace(&mut self.stream, stream);
-        let result = self.eval(&node, &None);
+        let result = self.eval_in(&node, &None, Mode::Tell);
         self.stream = outer;
         result
     }
@@ -388,19 +441,25 @@ impl Vm {
 
     // Running
 
+    /// Run a packet for its answer.
     pub fn run(&mut self, value: Value) -> Outcome {
+        self.run_in(value, Mode::Ask)
+    }
+
+    pub fn run_in(&mut self, value: Value, mode: Mode) -> Outcome {
         match value {
-            Value::Code(code) => self.eval(&code.node, &code.env),
-            Value::Cell(id) => self.get(Place::Cell(id)),
+            Value::Code(code) => self.eval_in(&code.node, &code.env, mode),
+            Value::Cell(id) => self.get_in(Place::Cell(id), mode),
+            _ if mode == Mode::Untell => fault(format!("this {}", mode.wrong())),
             value => Ok(value),
         }
     }
 
-    fn run_with(&mut self, value: &Value, name: &Name, given: Value) -> Outcome {
+    fn run_with(&mut self, value: &Value, name: &Name, given: Value, mode: Mode) -> Outcome {
         match value {
             Value::Code(code) => {
                 let frame = Frame { vars: vec![(name.clone(), given)], parent: code.env.clone() };
-                self.eval(&code.node, &Some(Rc::new(frame)))
+                self.eval_in(&code.node, &Some(Rc::new(frame)), mode)
             }
             value => Ok(value.clone()),
         }
@@ -436,7 +495,7 @@ impl Vm {
     /// Ask a condition about a thing.
     pub(crate) fn matching_with(&mut self, object: u32, test: Value) -> Result<bool, Signal> {
         self.matching += 1;
-        let result = self.run_about(Value::Object(object), test);
+        let result = self.run_about(Value::Object(object), test, Mode::Ask);
         self.matching -= 1;
         Ok(self.truth(&result?))
     }
@@ -480,7 +539,7 @@ impl Vm {
         }
         for rule in chosen {
             self.put_named(rule.named);
-            self.run(rule.body)?;
+            self.run_in(rule.body, Mode::Tell)?;
         }
         Ok(replaced)
     }
@@ -523,9 +582,9 @@ impl Vm {
     }
 
     /// Run a packet with something else as `it`.
-    fn run_about(&mut self, it: Value, packet: Value) -> Outcome {
+    fn run_about(&mut self, it: Value, packet: Value, mode: Mode) -> Outcome {
         let outer = self.world.it.replace(it);
-        let result = self.run(packet);
+        let result = self.run_in(packet, mode);
         self.world.it = outer;
         result
     }
@@ -533,7 +592,7 @@ impl Vm {
     pub fn scope_things(&mut self, scope: &str) -> Result<Vec<u32>, Signal> {
         let def = self.world.scopes[scope];
         self.matching += 1;
-        let result = self.call(def, Vec::new());
+        let result = self.call(def, Vec::new(), Mode::Ask);
         self.matching -= 1;
         let Value::List(items) = result? else { return fault(format!("the scope \"{scope}\" isn't a list")) };
         let mut things = Vec::new();
@@ -547,16 +606,23 @@ impl Vm {
         Ok(things)
     }
 
+    /// Run code for its answer.
     pub fn eval(&mut self, node: &Node, env: &Env) -> Outcome {
+        self.eval_in(node, env, Mode::Ask)
+    }
+
+    pub fn eval_in(&mut self, node: &Node, env: &Env, mode: Mode) -> Outcome {
         match node {
+            Node::Literal(_) | Node::Object(_) | Node::List(_) if mode == Mode::Untell => fault(format!("this {}", mode.wrong())),
             Node::Literal(value) => Ok(value.clone()),
             Node::Object(id) => Ok(Value::Object(*id)),
-            Node::Variable(id) => self.get(Place::Variable(*id)),
+            Node::Variable(id) => self.get_in(Place::Variable(*id), mode),
+            Node::Line(_, inner) => self.eval_in(inner, env, mode),
             Node::Named(names, inner) => {
                 let vars = names.iter().filter_map(|n| self.named.get(n).map(|v| (n.clone(), v.clone()))).collect();
-                self.eval(inner, &Some(Rc::new(Frame { vars, parent: env.clone() })))
+                self.eval_in(inner, &Some(Rc::new(Frame { vars, parent: env.clone() })), mode)
             }
-            Node::Deferred(names, inner) => Ok(match self.eval(inner, env)? {
+            Node::Deferred(names, inner) => Ok(match self.eval_in(inner, env, mode)? {
                 Value::Code(code) => {
                     let node = Rc::new(Node::Named(names.clone(), code.node.clone()));
                     Value::Code(Rc::new(Code { node, env: code.env.clone() }))
@@ -565,14 +631,14 @@ impl Vm {
             }),
             Node::Local(name) => {
                 let value = self.local(name, env)?;
-                self.run(value)
+                self.run_in(value, mode)
             }
             Node::Packet(name) => self.packet(name, env),
             Node::Place(name) => match self.local(name, env)? {
                 Value::Cell(id) => Ok(Value::Place(Place::Cell(id))),
                 _ => fault(format!("\"{name}\" is what a hole holds here, so it can't be changed")),
             },
-            Node::Block(nodes) => self.block(nodes, env),
+            Node::Block(nodes) => self.block(nodes, env, mode),
             Node::Let(_, inner) => self.eval(inner, env),
             Node::List(nodes) => {
                 let mut values = Vec::with_capacity(nodes.len());
@@ -582,33 +648,165 @@ impl Vm {
                 Ok(Value::List(Rc::new(values)))
             }
             Node::Call { def, args } => {
-                let mut vars = Vec::with_capacity(args.len());
-                for (name, arg) in args {
-                    let value = match arg {
-                        Arg::Run(node) => self.eval(node, env)?,
-                        // A hole passed straight on is the same packet
-                        Arg::Unrun(node) => match &**node {
-                            Node::Local(name) => self.packet(name, env)?,
-                            _ => Value::Code(Rc::new(Code { node: node.clone(), env: env.clone() })),
-                        },
-                    };
-                    vars.push((name.clone(), value));
-                }
-                self.call(*def, vars)
+                let vars = self.given(args, env)?;
+                self.call(*def, vars, mode)
             }
             Node::Host { name, args } => {
+                if let Some(result) = self.form(name, args, env, mode) {
+                    return result;
+                }
+                let can = match mode {
+                    Mode::Ask => true,
+                    Mode::Tell => !ONLY_ANSWER.contains(&name.as_str()),
+                    Mode::Untell => ["about", "get", "map"].contains(&name.as_str()),
+                };
+                if !can {
+                    return fault(format!("this {}", mode.wrong()));
+                }
                 let mut values = Vec::with_capacity(args.len());
-                for arg in args {
-                    values.push(self.eval(arg, env)?);
+                for (index, arg) in args.iter().enumerate() {
+                    values.push(match &**arg {
+                        Node::Local(hole) if takes_code(name, index, args.len()) => self.packet(hole, env)?,
+                        _ => self.eval(arg, env)?,
+                    });
                 }
                 // What `let` made is no part of the world to anyone else
                 let own = name == "set" && matches!(values.first(), Some(Value::Place(Place::Cell(_))));
                 if self.matching > 0 && !own && WRITES.contains(&name.as_str()) {
                     return fault(format!("@{name} would change the world, which can't be done while working out what a line means"));
                 }
-                self.host(name, values)
+                self.host(name, values, mode)
             }
             Node::Choice { .. } => fault("this could mean more than one thing"),
+        }
+    }
+
+    /// What the holes of a pattern are to hold.
+    fn given(&mut self, args: &[(Name, Arg)], env: &Env) -> Result<Vec<(Name, Value)>, Signal> {
+        let mut vars = Vec::with_capacity(args.len());
+        for (name, arg) in args {
+            let value = match arg {
+                Arg::Run(node) => self.eval(node, env)?,
+                Arg::Unrun(node) => match &**node {
+                    // A hole passed straight on is the same packet. It may
+                    // not be one yet, as the h in `for each h in L, h`
+                    Node::Local(name) if look_up(env, name).is_some() => self.packet(name, env)?,
+                    _ => Value::Code(Rc::new(Code { node: node.clone(), env: env.clone() })),
+                },
+            };
+            vars.push((name.clone(), value));
+        }
+        Ok(vars)
+    }
+
+    /// One argument of a host call that runs it itself. A packet in it is
+    /// run too.
+    fn part(&mut self, node: &Node, env: &Env, mode: Mode) -> Outcome {
+        if let Node::Local(_) = node {
+            return self.eval_in(node, env, mode);
+        }
+        match self.eval_in(node, env, mode)? {
+            code @ Value::Code(_) => self.run_in(code, mode),
+            value => Ok(value),
+        }
+    }
+
+    /// The host calls that say when their arguments run, and how. They are
+    /// how telling something reaches what it is made of.
+    fn form(&mut self, name: &str, args: &[Rc<Node>], env: &Env, mode: Mode) -> Option<Outcome> {
+        let wrong = || Some(fault(format!("this {}", mode.wrong())));
+        let count = match name {
+            "if" | "while" | "and" | "or" => 2,
+            "fact" | "deed" | "not" | "run" | "tell" | "attempt" | "place" => 1,
+            _ => return None,
+        };
+        if args.len() < count {
+            return Some(fault(format!("@{name} needs more than that")));
+        }
+        macro_rules! truth {
+            ($node:expr) => {
+                match self.part($node, env, Mode::Ask) {
+                    Ok(value) => self.truth(&value),
+                    Err(signal) => return Some(Err(signal)),
+                }
+            };
+        }
+        Some(match (name, mode) {
+            // How to ask it, how to make it so, and how to make it not so. A
+            // deed is the same, but happens each time it is told
+            ("fact" | "deed", Mode::Ask) => self.part(&args[0], env, mode),
+            ("fact" | "deed", _) => match args.get(if mode == Mode::Tell { 1 } else { 2 }) {
+                Some(how) => self.part(how, env, Mode::Tell),
+                None => return wrong(),
+            },
+            ("and", Mode::Ask) => {
+                if truth!(&args[0]) { self.part(&args[1], env, mode) } else { Ok(Value::Bool(false)) }
+            }
+            ("and", Mode::Tell) => self.part(&args[0], env, mode).and_then(|_| self.part(&args[1], env, mode)),
+            ("or", Mode::Ask) => {
+                if truth!(&args[0]) { Ok(Value::Bool(true)) } else { self.part(&args[1], env, mode) }
+            }
+            ("and" | "or", _) => return wrong(),
+            ("not", Mode::Ask) => Ok(Value::Bool(!truth!(&args[0]))),
+            ("not", Mode::Tell) => self.part(&args[0], env, Mode::Untell),
+            ("not", Mode::Untell) => self.part(&args[0], env, Mode::Tell),
+            ("if", _) => {
+                let chosen = if truth!(&args[0]) { Some(&args[1]) } else { args.get(2) };
+                chosen.map_or(Ok(Value::Nothing), |chosen| self.part(chosen, env, mode))
+            }
+            ("while", _) => {
+                while truth!(&args[0]) {
+                    if let Err(signal) = self.part(&args[1], env, Mode::Tell) {
+                        return Some(Err(signal));
+                    }
+                }
+                Ok(Value::Nothing)
+            }
+            ("run", _) => self.part(&args[0], env, mode),
+            ("tell", _) => self.part(&args[0], env, Mode::Tell),
+            ("attempt", _) => match self.part(&args[0], env, Mode::Tell) {
+                Ok(_) => Ok(Value::Bool(true)),
+                Err(Signal::Stop) => Ok(Value::Bool(false)),
+                Err(signal) => Err(signal),
+            },
+            _ => self.place_of(&args[0], env).map(Value::Place),
+        })
+    }
+
+    /// The place some code names, so that it can be changed: gold, or the
+    /// lamp's weight, or anything defined as one of those.
+    fn place_of(&mut self, node: &Node, env: &Env) -> Result<Place, Signal> {
+        match node {
+            Node::Variable(id) => Ok(Place::Variable(*id)),
+            Node::Named(_, inner) | Node::Deferred(_, inner) | Node::Line(_, inner) => self.place_of(inner, env),
+            Node::Block(nodes) if nodes.len() == 1 => self.place_of(&nodes[0], env),
+            Node::Local(name) | Node::Packet(name) => match self.local(name, env)? {
+                Value::Cell(id) => Ok(Place::Cell(id)),
+                Value::Place(place) => Ok(place),
+                Value::Code(code) => self.place_of(&code.node, &code.env),
+                _ => fault(format!("\"{name}\" is only what was given here, so it can't be changed")),
+            },
+            Node::Host { name, args } if args.len() == 1 && name == "get" => {
+                let place = self.eval(&args[0], env)?;
+                if let Value::Place(place) = place { Ok(place) } else { fault("this can't be changed") }
+            }
+            Node::Host { name, args } if args.len() == 1 && name == "location" => match self.eval(&args[0], env)? {
+                Value::Object(id) => Ok(Place::Location(id)),
+                _ => fault("only things can be put somewhere"),
+            },
+            Node::Call { def, args } => {
+                let index = *def;
+                let vars = self.given(args, env)?;
+                let def = self.world.defs[index].clone();
+                match &def.body {
+                    Body::Source { .. } => {
+                        let node = self.compiled(index).or_else(fault)?;
+                        self.place_of(&node, &Some(Rc::new(Frame { vars, parent: None })))
+                    }
+                    _ => fault(format!("\"{}\" can't be changed", def.head)),
+                }
+            }
+            _ => fault("this can be asked, but not changed"),
         }
     }
 
@@ -625,7 +823,79 @@ impl Vm {
         })
     }
 
-    fn call(&mut self, index: usize, vars: Vec<(Name, Value)>) -> Outcome {
+    /// The versions of a routine, the closest first, and of those where
+    /// neither is closer, the newest.
+    fn in_order(&mut self, index: usize, versions: &[usize]) -> Rc<Vec<usize>> {
+        if let Some(known) = self.ordered.get(&index) {
+            return known.clone();
+        }
+        let mut left: Vec<(usize, Rc<Term>)> = versions.iter().map(|v| (*v, self.when_term(*v))).collect();
+        let mut order = Vec::with_capacity(left.len());
+        while !left.is_empty() {
+            let closer = |a: &Term, b: &Term| logic::implies(&self.world, a, b) && !logic::implies(&self.world, b, a);
+            let closest = (0..left.len()).find(|i| !(0..left.len()).any(|j| j != *i && closer(&left[j].1, &left[*i].1)));
+            order.push(left.remove(closest.unwrap_or(0)).0);
+        }
+        let order = Rc::new(order);
+        self.ordered.insert(index, order.clone());
+        order
+    }
+
+    /// Run those versions of a routine that fit: the closest for an answer,
+    /// or to make a fact so, and otherwise all of them, from the general to
+    /// the particular. One that says `instead` takes the place of any less
+    /// close.
+    fn call_versions(&mut self, index: usize, versions: &[usize], vars: Vec<(Name, Value)>, mode: Mode) -> Outcome {
+        let mut chosen: Vec<(usize, Vec<(Name, Value)>)> = Vec::new();
+        for version in self.in_order(index, versions).iter().copied() {
+            let def = self.world.defs[version].clone();
+            // Each can call its holes something else
+            let vars: Vec<_> = holes(&def.elems).cloned().zip(vars.iter().map(|(_, value)| value.clone())).collect();
+            if let Some(when) = def.when {
+                let fits = self.call(when, vars.clone(), Mode::Ask)?;
+                if !self.truth(&fits) {
+                    continue;
+                }
+            }
+            chosen.push((version, vars));
+            // One like `(x) is heavy` is a fact, and is made so once
+            if mode != Mode::Tell || def.instead || def.level == ASKING {
+                break;
+            }
+        }
+        if chosen.is_empty() && mode == Mode::Untell {
+            return fault(format!("this {}", mode.wrong()));
+        }
+        let mut last = Value::Nothing;
+        for (version, vars) in chosen.into_iter().rev() {
+            last = self.call(version, vars, mode)?;
+        }
+        Ok(last)
+    }
+
+    /// Whether what a definition comes to is something that is so or not,
+    /// rather than something done.
+    pub fn is_fact(&mut self, index: usize) -> bool {
+        let mut at = index;
+        for _ in 0..20 {
+            let Ok(mut node) = self.compiled(at) else { return false };
+            loop {
+                node = match &*node {
+                    Node::Line(_, inner) => inner.clone(),
+                    Node::Block(nodes) if nodes.len() == 1 => nodes[0].clone(),
+                    Node::Call { def, .. } => {
+                        at = *def;
+                        break;
+                    }
+                    Node::Host { name, .. } => return ["fact", "and", "not"].contains(&name.as_str()),
+                    _ => return false,
+                };
+            }
+        }
+        false
+    }
+
+    fn call(&mut self, index: usize, vars: Vec<(Name, Value)>, mode: Mode) -> Outcome {
         let def = self.world.defs[index].clone();
         if self.depth >= MAX_DEPTH {
             return fault("this went too deep; something is probably calling itself for ever");
@@ -634,15 +904,17 @@ impl Vm {
         let result = match &def.body {
             Body::Packet(Value::Code(code)) => {
                 let frame = Frame { vars, parent: code.env.clone() };
-                self.eval(&code.node, &Some(Rc::new(frame)))
+                self.eval_in(&code.node, &Some(Rc::new(frame)), mode)
             }
             Body::Packet(value) => Ok(value.clone()),
+            Body::Versions(versions) => self.call_versions(index, versions, vars, mode),
             Body::Source { group, .. } => match self.compiled(index) {
                 Err(message) => fault(message),
                 Ok(node) => {
-                    let result = self.eval(&node, &Some(Rc::new(Frame { vars, parent: None })));
+                    let in_braces = &**group == "tail";
+                    let result = self.eval_in(&node, &Some(Rc::new(Frame { vars, parent: None })), if in_braces { Mode::Ask } else { mode });
                     match result {
-                        Ok(value) if &**group == "tail" => self.run(value),
+                        Ok(value) if in_braces => self.run_in(value, mode),
                         result => result,
                     }
                 }
@@ -676,7 +948,7 @@ impl Vm {
             }
         }
         if result.is_ok() {
-            result = self.call(guard, vars);
+            result = self.call(guard, vars, Mode::Ask);
         }
         self.matching -= 1;
         result.map(|value| self.truth(&value))
@@ -691,6 +963,9 @@ impl Vm {
             Node::Local(_) | Node::Packet(_) => in_body,
             Node::Variable(_) | Node::Let(..) | Node::Place(_) | Node::Named(..) | Node::Deferred(..) | Node::Choice { .. } => false,
             Node::Block(nodes) | Node::List(nodes) => nodes.iter().all(|n| self.settled(n, in_body, depth)),
+            Node::Line(_, inner) => self.settled(inner, in_body, depth),
+            // Only asking is in question here
+            Node::Host { name, args } if name == "fact" || name == "deed" => args.first().is_some_and(|n| self.settled(n, in_body, depth)),
             Node::Host { name, args } => SETTLED.contains(&name.as_str()) && args.iter().all(|n| self.settled(n, in_body, depth)),
             Node::Call { def, args } => {
                 depth < 20
@@ -713,8 +988,8 @@ impl Vm {
             return Ok(node.clone());
         }
         let Body::Source { text, line, group } = &def.body else { return Err("a packet needs no matching".into()) };
-        let locals = def.elems.iter().filter_map(|e| if let Elem::Hole { name, .. } = e { Some(name.clone()) } else { None }).collect();
-        let mut matcher = Matcher::new(text.clone(), locals);
+        let breaks = (0..text.len()).filter(|p| text[*p] == '\n' as Sym).collect();
+        let mut matcher = Matcher::new(text.clone(), holes(&def.elems).cloned().collect()).from_line(*line, Rc::new(breaks));
         let start = matcher.skip_lines(self, 0);
         let node = self.whole(&mut matcher, start, group, 1, &def.file, *line)?;
         *def.compiled.borrow_mut() = Some(node.clone());
@@ -874,24 +1149,30 @@ impl Vm {
     /// Read a place. A packet kept in a property runs with `it` as the
     /// object it was read from.
     pub fn get(&mut self, place: Place) -> Outcome {
+        self.get_in(place, Mode::Ask)
+    }
+
+    fn get_in(&mut self, place: Place, mode: Mode) -> Outcome {
         match place {
             Place::Variable(id) => self.looked_at(Read::Variable(id)),
             Place::Property(object, property) => self.looked_up(object, Some(property)),
+            Place::Location(_) => return fault("a place a thing is in is asked for by @location"),
             Place::Cell(_) => {}
         }
         match place {
+            Place::Location(_) => Ok(Value::Nothing),
             Place::Cell(id) => match self.world.cells.get(&id).cloned() {
-                Some(value) => self.run(value),
+                Some(value) => self.run_in(value, mode),
                 None => fault("this was made by let in a block that has ended"),
             },
             Place::Variable(id) => {
                 let value = self.world.variables[id as usize].clone();
-                self.run(value)
+                self.run_in(value, mode)
             }
             Place::Property(object, property) => match self.world.property(object, property) {
                 Some(code @ Value::Code(_)) => {
                     let outer = self.world.it.replace(Value::Object(object));
-                    let result = self.run(code);
+                    let result = self.run_in(code, mode);
                     self.world.it = outer;
                     // It is said later, but is still about this
                     match result {
@@ -919,7 +1200,7 @@ impl Vm {
 
     // Host calls
 
-    fn host(&mut self, name: &str, args: Vec<Value>) -> Outcome {
+    fn host(&mut self, name: &str, args: Vec<Value>, mode: Mode) -> Outcome {
         let mut args = Args { name, values: args.into_iter() };
         let truth = |t: bool| Ok(Value::Bool(t));
         let list = |items: Vec<Value>| Ok(Value::List(Rc::new(items)));
@@ -966,41 +1247,8 @@ impl Vm {
                 let (a, b) = (args.next()?, args.next()?);
                 truth(self.equal(&a, &b)?)
             }
-            "not" => {
-                let value = args.next()?;
-                truth(!self.truth(&value))
-            }
             "type" => Ok(Value::Text(args.next()?.type_name().into())),
 
-            "if" => {
-                let test = args.next()?;
-                let yes = args.next()?;
-                let no = args.values.next().unwrap_or(Value::Nothing);
-                let chosen = if self.truth(&test) { yes } else { no };
-                self.run(chosen)
-            }
-            "while" => {
-                let (test, body) = (args.next()?, args.next()?);
-                loop {
-                    let value = self.run(test.clone())?;
-                    if !self.truth(&value) {
-                        return Ok(Value::Nothing);
-                    }
-                    self.run(body.clone())?;
-                }
-            }
-            "run" => {
-                let value = args.next()?;
-                self.run(value)
-            }
-            "attempt" => {
-                let body = args.next()?;
-                match self.run(body) {
-                    Ok(_) => truth(true),
-                    Err(Signal::Stop) => truth(false),
-                    Err(signal) => Err(signal),
-                }
-            }
             "stop" => Err(Signal::Stop),
             "fail" => fault(args.text(self)?),
 
@@ -1010,11 +1258,12 @@ impl Vm {
                 let hole: Option<Name> = if args.values.len() > 1 { Some(plain_name(&args.text(self)?).into()) } else { None };
                 let body = args.next()?;
                 let mut out = Vec::new();
+                let mode = if name == "map" { mode } else { Mode::Ask };
                 for item in items.iter() {
                     let result = if let Some(hole) = &hole {
-                        self.run_with(&body, hole, item.clone())?
+                        self.run_with(&body, hole, item.clone(), mode)?
                     } else {
-                        self.run_about(item.clone(), body.clone())?
+                        self.run_about(item.clone(), body.clone(), mode)?
                     };
                     if name == "map" {
                         out.push(result);
@@ -1223,29 +1472,33 @@ impl Vm {
                     let Some(kept) = Rc::make_mut(&mut self.world.cells).get_mut(&id) else {
                         return fault("this was made by let in a block that has ended");
                     };
-                    *kept = value.clone();
-                    return Ok(value);
+                    *kept = value;
+                    return Ok(Value::Nothing);
+                }
+                if let Place::Location(id) = place {
+                    return self.host("move", vec![Value::Object(id), value], mode);
                 }
                 self.before_change()?;
                 match place {
-                    Place::Cell(_) => {}
+                    Place::Cell(_) | Place::Location(_) => {}
                     Place::Variable(id) => {
-                        self.world.variables[id as usize] = value.clone();
+                        self.world.variables[id as usize] = value;
                         self.changed(Read::Variable(id))?;
                     }
                     Place::Property(object, key) => {
-                        self.world.object_mut(object).props.insert(key, value.clone());
+                        self.world.object_mut(object).props.insert(key, value);
                         self.changed(Read::Property(object, key))?;
                     }
                 }
-                Ok(value)
+                // Nothing, since a packet would be taken for more to run
+                Ok(Value::Nothing)
             }
             "has" => match args.place()? {
                 Place::Property(object, key) => {
                     self.looked_up(object, Some(key));
                     truth(self.world.property(object, key).is_some())
                 }
-                Place::Variable(_) | Place::Cell(_) => truth(true),
+                Place::Variable(_) | Place::Cell(_) | Place::Location(_) => truth(true),
             },
             "move" => {
                 let object = args.object()?;
@@ -1324,13 +1577,6 @@ impl Vm {
                 self.world.object_mut(object).aliases.push(alias);
                 Ok(Value::Nothing)
             }
-            "action-called" => {
-                let word = args.text(self)?;
-                match self.world.names.get(&english::gerund(&word)) {
-                    Some(Entity::Object(id)) => Ok(Value::Object(*id)),
-                    _ => fault(format!("there is no action called {}, for \"{word}\"", english::gerund(&word))),
-                }
-            }
             "random" => {
                 let (low, high) = (args.number()?, args.number()?);
                 if high < low {
@@ -1349,6 +1595,9 @@ impl Vm {
                     head: pattern.to_lowercase(),
                     elems,
                     guard: None,
+                    routine: false,
+                    when: None,
+                    instead: false,
                     body: Body::Packet(body),
                     file: "a command".into(),
                     line: 0,
@@ -1382,7 +1631,7 @@ impl Vm {
 
             "verb" => {
                 let written = args.text(self)?;
-                let named = self.host("object", vec![Value::Text(written.as_str().into())])?;
+                let named = self.host("object", vec![Value::Text(written.as_str().into())], Mode::Ask)?;
                 if let Value::Object(id) = named {
                     Rc::make_mut(&mut self.world.verbs).insert(plain_name(&written), id);
                 }
@@ -1390,7 +1639,7 @@ impl Vm {
             }
             "about" => {
                 let (it, packet) = (args.next()?, args.next()?);
-                self.run_about(it, packet)
+                self.run_about(it, packet, mode)
             }
             "call" => {
                 let name = plain_name(&args.text(self)?);
@@ -1401,7 +1650,7 @@ impl Vm {
             "find" => {
                 let (items, test) = (args.list()?, args.next()?);
                 for item in items.iter() {
-                    let result = self.run_about(item.clone(), test.clone())?;
+                    let result = self.run_about(item.clone(), test.clone(), Mode::Ask)?;
                     if self.truth(&result) {
                         return Ok(item.clone());
                     }

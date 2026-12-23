@@ -1,6 +1,6 @@
 # Design
 
-What CalmAdventure is and how it behaves. The syntax built into the VM is `def`, names, and `@host(calls)`; the rest of the language is patterns in `stdlib/`.
+What CalmAdventure is and how it behaves. `start.md` and `guide.md` are for learning it. The syntax built into the VM is `match`, `def`, names, and `@host(calls)`; the rest of the language is made from those in `stdlib/`.
 
 ## Streams
 
@@ -16,24 +16,36 @@ The player's root reaches only the groups its holes name, and none of those lead
 
 `@compile` turns text into a stream. Compiling what a player typed gives them the language, and is the only way to.
 
-## Definitions
+## match and def
 
 ```
+match at d: (x) + (y) = @add(x, y)
+match in units: one = 1
+match if (test: question) (body: tail knowing test) = @if(test, body)
+
 def shout (words) = say "[words]!"
-def at d: (x) + (y) = @add(x, y)
-def in condition at e: (x: phrase) is (y: phrase) = @equal(x, y)
-def scope held = @contents(player)
+def noise of (x) when x is a dog = "a bark"
 replace def shout (words) = say words
 ```
 
-The body is one phrase after ` = `, or a block. A definition with the same head as another in its group is an error unless it says `replace`, and then everything already using the old one follows the new.
+A `match` says how words are read. It works on source or on what a player typed, before anything runs, and can take code, new names and words that mean nothing elsewhere. A `def` makes a routine. It works on values while the game runs, and its heading says how to call it, so nobody writes a `match` for one.
 
-A hole is `(name: kind)`. The kinds:
+In both, the body is one phrase after ` = `, or a block. One with the same head as another is an error unless it says `replace`, and then everything already using the old one follows the new.
+
+A `def` has only plain holes, no group and no level. It groups at b1, or at b2 if it begins with a hole, or at e if it also has `is` or `are` in it, as other facts do.
+
+A `def` with `when` is a version of the routine, whatever its holes are called. Where an answer is wanted, only the closest version whose `when` is true runs. Told, all of them do, from the general to the closest, and `instead` after the `when` leaves out the less close. Told a fact, as `(x) is heavy` is, only the closest runs. Closeness is what it is for rules, below.
+
+`def things <name>` gives a list of things, and is also a scope: `[item: held]` in a command looks in `things held`.
+
+A hole in a `match` is `(name: kind)`. The kinds:
 
 * nothing: a phrase, run before the body is.
 * `code`: a phrase, handed over unrun. `unrun <group>` is the same for any group.
+* `question`: a phrase that takes in as much as it can, `and` included.
 * a group's name: anything matching that group. `many <group>` is a list of them.
 * a scope's name: one of the things in that scope.
+* `quality`: what follows `(x) is` in any fact, so that `(x) is heavy` gives `a heavy item`.
 * `word`, `digits`, `rest` (of the line), `line` (the same, up to a comment), `raw`, `raw except <characters>`: text.
 * `fresh`: words that need not mean anything yet.
 * `local`: words to name something by for the rest of a block.
@@ -41,17 +53,45 @@ A hole is `(name: kind)`. The kinds:
 * `naming`: words for `@call` to name something by.
 * `block`, `declarations`, `variable`, `property`, `symbol`: as the kernel uses them.
 
-`tight` before a group limits it to what groups by level b, and `loose` to what groups after. `untold` leaves out what groups around g, where telling is. `its` reads the hole as if the word `it` came first, `past` as if `it is` did, and `becoming` reads the word `becomes` as `is`; all three take one question, without any `and`. A `kept` hole holds the number of a memory of its condition, for `@was-so`. Names introduced in a `private` hole can't be used outside it. `knowing <hole>` after a group makes the names introduced in an earlier hole usable in this one, which is how the body of `when typing "take [item: held]"` can say `item`.
+`tight` before a group limits it to what groups by level b, `loose` to what groups after, and `closed` to names and brackets.
+
+Some holes read their words as if they were others, so that a fact is only written once. `its` puts `it` first, `whose` puts `its`, and `past` puts `it is`. `becoming` reads `becomes` as `is`, and `denied` leaves out the `not` of `is not`, `was not` or `has not`. They take one fact, without any `and`.
+
+A `kept` hole holds the number of a memory of its fact, for `@was-so`. Names introduced in a `private` hole can't be used outside it. `knowing <hole>` after a group makes the names introduced in an earlier hole usable in this one, which is how the body of `when typing "take [item: held]"` can say `item`.
+
+## Telling and asking
+
+Code is run in one of two ways. A line of a block, or of a file, is told. Everything else is asked: what is in brackets, what a hole is given, what comes after `if`. The last line of a block is its answer, so it is run the way the block is.
+
+Most host calls do the same either way. These are how a definition says otherwise:
+
+* `@fact(ask, tell, untell)` runs the first when asked, the second to make it so, and the third to make it not so. Without the second or third, that is an error.
+* `@and(a, b)` told tells both. `@or` can't be told.
+* `@not(a)` told untells `a`, and untold tells it.
+* `@if` and `@run` pass on whichever it is.
+* `@tell(a)` tells it either way.
+* `@deed(ask, tell)` is a fact that happens each time, as an action does.
+
+```
+match at e: (x) is in (holder) = @fact(@equal(@location(x), holder), @move(x, holder))
+def (x) is secure = x is locked and x is not open
+```
+
+So nothing is written twice, and a routine made of facts can be told if they can. `@place(code)` is what the code names, for changing it: a variable, a property, where something is, or anything defined as one of those.
+
+`modes.rs` finds what is told and can only be asked, or asked and only does something, when the story is compiled. It also refuses to ask a block that would make several things so and only ask the last. Code that a story makes in play is checked as it runs.
+
+A description told gives the thing itself, if it names one. That is how `the guard takes the lamp` gets its guard and its lamp from the same words that ask about them.
 
 ## Guards
 
 ```
-def in even: (n: number) provided n mod 2 is 0 = n
+match in even: (n: number) provided n mod 2 is 0 = n
 ```
 
 `number` is a group in the standard library: digits, or words up to a million.
 
-What follows `provided` is a condition on what the holes hold. If it fails, this isn't a reading, and the matcher looks for another. Where a word could mean several things, those that pass are kept, so a guard can save a question. The guard is part of the head: the same pattern can be defined several times with different ones.
+What follows `provided` is a question about what the holes hold. If it fails, this isn't a reading, and the matcher looks for another. Where a word could mean several things, those that pass are kept, so a guard can save a question. The guard is part of the head: the same pattern can be defined several times with different ones.
 
 A command runs as soon as it is matched, so its guards can look at anything in the world. Source runs later, so a guard there is only tried on what can't change by then, such as `6` or `2 + 2`; `gold` is refused.
 
@@ -61,7 +101,7 @@ A list is narrowed the same way, as in `everything in the den where it is edible
 
 The reading with the most literal characters; then the one with more things named in full; then the one that passed more guards; then the one using fewer patterns. So a command for `[n: even]` goes before one for `[n: number]`, which can say what was wrong with the rest. A tie after that is an error in source that shows each reading, and a question in play.
 
-A level says when a pattern groups. It is a letter, a before b, or up to 9 either side of one: `b1` is just after b and `b-1` just before it. A hole at the edge of a pattern, of the pattern's own group, takes only what groups by then. A pattern open at an edge is h if it doesn't say, and one closed at both ends is a. Phrases that give a value are b1, so that `count of things + 1` adds to the count. The letters in use are listed at the top of `kernel.cai`.
+A level says when a pattern groups. It is a letter, a before b, or up to 9 either side of one: `b1` is just after b and `b-1` just before it. A hole at the edge of a pattern, of the pattern's own group, takes only what groups by then. A `match` open at an edge is h if it doesn't say, and one closed at both ends is a. Routines are b1, so that `count of things + 1` adds to the count. Facts are e, and `and` is f, so `flag is a and b` is `(flag is a) and b`. The letters in use are listed at the top of `kernel.cai`.
 
 ## Order
 
@@ -71,15 +111,13 @@ A file is read twice. The first pass takes in definitions, declared names and th
 
 ## Now and later
 
-Code without braces runs where it stands. Code in braces is a packet. Naming a hole, variable or property that holds a packet runs it; `@packet(hole)` doesn't. A comma after the head of a phrase like `if` or `while` makes a packet of the phrase after it.
+Code without braces runs where it stands. Code in braces is a packet. Naming a hole, variable or property that holds a packet runs it; `@packet(hole)` doesn't. A host call that takes code, such as `@filter`, `@about` or `@set`, is handed what is in a hole and runs it itself, so `@packet` is only needed when putting one in a list. A comma after the head of a phrase like `if` or `while` makes a packet of the phrase after it.
 
 A quote is text and packets. `say` unravels it, and `text of` does so without saying it.
 
 The top level of a story runs in the compiler, and the world it leaves is the story. `initialize` runs for each thing when play begins, and for a thing made in play when it is made. So a random number at the top level is the same for everyone, and one in `initialize` is new each game.
 
 Names are global, apart from holes and what `let` makes. Those hide global names, decided where the code is written and not where it runs.
-
-`is` tells, except in a `condition` hole, where it asks. A condition can be any value, but never something told.
 
 ## Variables and properties
 
@@ -123,11 +161,11 @@ The contents of something, such as a room or what the player carries, are listed
 
 ## Types
 
-A value is nothing, a bool, number, text, quote, packet, thing, property, variable, place, list or stream. Values have types, and variables and holes don't. `@type(x)` and `type of x` give the name of one, and a condition can ask `x is a number`. A quote counts as a text when asked that way. Naming a hole runs it, so asking about a packet in one takes `type of @packet(hole)`.
+A value is nothing, a bool, number, text, quote, packet, thing, property, variable, place, list or stream. Values have types, and variables and holes don't. `@type(x)` and `type of x` give the name of one, and `x is a number` asks. A quote counts as a text when asked that way. Naming a hole runs it, so asking about a packet in one takes `type of @packet(hole)`.
 
 ## While matching
 
-Anything that would change a snapshot is an error while a line is being matched: setting, moving, random numbers, `def` and undo. Speaking is not a change.
+Anything that would change a snapshot is an error while a line is being matched: setting, moving, random numbers, new commands and undo. Speaking is not a change.
 
 ## Snapshots
 
@@ -180,15 +218,17 @@ The preposition is not checked: a rule about putting in the box also answers put
 
 ## Doing
 
-An action and what follows it is a predicate. As a statement it tells: `the guard takes the lamp`. In a condition it asks, and is true while that is going on: `if the guard is taking the lamp`, or `takes`. With no subject it is about the player: `if taking the lamp`. There is no passive.
+An action and what follows it is a fact. Told, it happens: `the guard takes the lamp`. Asked, it is true while that is going on: `if the guard is taking the lamp`, or `takes`. With no subject it is about the player: `if taking the lamp`. There is no passive.
 
-`player.take lamp` tells too. It finds the action by working out the -ing form of `take`.
+`player.take lamp` tells too. The action is found from the -ing form of `take`.
 
 ## Descriptions
 
 `someone`, `a lit lamp` and `some visible person other than the player` are descriptions: patterns for things, as holes are for words. Asking matches things against them. `(called thief)` after one names what matched, for the rest of the condition and the body, but not out of `or` or `not`. As the subject of a state, a description asks if there is such a thing: `if someone is asleep`.
 
-Telling needs a thing. `random` makes a description into one, as in `someone random in the den takes the lamp`, and it is an error if nothing fits. `someone takes the lamp` can't be read as a statement, and `the guard takes a treasure` is an error when it runs.
+Telling needs a thing. `random` makes a description into one, as in `someone random in the den takes the lamp`, and it is an error if nothing fits. `someone takes the lamp` and `the guard takes a treasure` can be asked and not told.
+
+A kind alone is the exception. `a dog is fierce` on a line of its own is about the kind, and so about every dog.
 
 ## Becoming
 
@@ -197,7 +237,7 @@ when the lamp becomes lit and the player is in the cave, say "Bats scatter."
 when something (called x) becomes not lit, say "[The x] goes out."
 ```
 
-`becomes` goes where any condition has `is`, and the rule runs each time that goes from false to true, straight after the change and in the middle of whatever made it. All such rules run. Nothing prevents a rule from seeing a change half made, or two from setting each other off for ever. As a statement, `the lamp becomes lit` is the same as `the lamp is lit`.
+`becomes` goes where any condition has `is`, and the rule runs each time that goes from false to true, straight after the change and in the middle of whatever made it. All such rules run. Nothing prevents a rule from seeing a change half made, or two from setting each other off for ever.
 
 Setting up a story, `initialize` included, is not becoming, and neither is undo or restore.
 
@@ -225,9 +265,11 @@ A packet can be asked about without being run. `@implies(a, b)` is whether one c
 
 ## Limits
 
-* `def` works only at the top level of a file. `when typing` works anywhere, play included.
+* `match` and `def` work only at the top level of a file. `when typing` works anywhere, play included.
+* A routine can't change what it is given. That takes a `match` with a `code` hole.
+* `>` and the like need numbers, so `(x) is heavy` can only be asked of what has a weight. Give the kind one.
 * Numbers are whole.
+* `act is taking` asks whether `act` is doing the taking, as `the guard is taking` does. To ask which action a variable holds, put the action first: `taking is act`.
 * There are no doors, light, clothing or conversation in the library, and commands take one thing at a time.
-* A misspelt action in `player.prepaer` is found when it runs and not when it is compiled.
 * `else` goes on the line its `if` ends on.
 * An error in the middle of a long block can name what was expected without saying which pattern wanted it.

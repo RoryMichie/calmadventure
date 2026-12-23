@@ -32,8 +32,8 @@ the strongbox is lockable
 the strongbox is locked
 the strongbox's matching key is the iron key
 description "Its dial is stuck at [its dial]."
-to initialize the strongbox {
-  the strongbox's dial is a random number from 100 to 999
+def initialize (box) when box is the strongbox {
+  box's dial is a random number from 100 to 999
 }
 the strongbox's dial is 0
 

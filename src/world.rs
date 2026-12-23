@@ -67,6 +67,8 @@ impl Value {
 pub enum Place {
     Variable(u32),
     Property(u32, u32),
+    /// What a thing is in. Setting it moves the thing.
+    Location(u32),
     Cell(u64),
 }
 
@@ -112,6 +114,8 @@ pub enum Node {
     Object(u32),
     Variable(u32),
     Block(Vec<Rc<Node>>),
+    /// A statement of a block, and the line of its file that it is on.
+    Line(u32, Rc<Node>),
     /// A statement of a block whose value the rest know by a name.
     Let(Name, Rc<Node>),
     List(Vec<Rc<Node>>),
@@ -162,9 +166,8 @@ pub enum Binding {
     Any,
     Loose,
     Tight,
-    /// Anything but what groups at `TELLING`, or the parts of a letter
-    /// around it: a condition may be any value, and must never tell.
-    Untold,
+    /// Only names, and what is in brackets or as good as.
+    Closed,
 }
 
 impl Binding {
@@ -173,7 +176,7 @@ impl Binding {
             Binding::Any => true,
             Binding::Loose => level > TIGHT,
             Binding::Tight => level <= TIGHT,
-            Binding::Untold => (level - TELLING).abs() >= STEP / 2,
+            Binding::Closed => level <= CLOSED,
         }
     }
 }
@@ -182,7 +185,10 @@ pub const TIGHT: Level = letter(b'b');
 /// The latest that anything asking one question groups, so that `its` and
 /// `becoming` stop short of `and`.
 pub const ASKING: Level = letter(b'e');
-pub const TELLING: Level = letter(b'g');
+/// Routines, which don't say. One that joins two things takes any that
+/// don't, so `x outweighs weight of y` needs no brackets.
+pub const ROUTINE: Level = TIGHT + 1;
+pub const JOINING: Level = TIGHT + 2;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Kind {
@@ -201,9 +207,18 @@ pub enum Kind {
         becoming: bool,
         /// Read as if `it is` came first.
         past: bool,
+        /// Read as if `its` came first.
+        whose: bool,
+        /// Read without its `not`: `x is not lit` as `x is lit`.
+        denied: bool,
         /// Not handed over, but remembered: see `Memory`.
         kept: bool,
+        /// Takes a phrase however late it groups, even at an edge.
+        question: bool,
     },
+    /// What can follow `it is` and ends there, as `heavy` can if there is
+    /// an `(x) is heavy`.
+    Quality,
     /// Words that `@call` will name something by.
     Naming,
     /// An action as in `taking`, or an event.
@@ -243,6 +258,9 @@ pub enum Body {
     /// when written in braces, or the condition of a guard.
     Source { text: Rc<Vec<Sym>>, line: usize, group: Name },
     Packet(Value),
+    /// A routine written more than once, each time with a `when`. These are
+    /// definitions of their own, the newest first.
+    Versions(Vec<usize>),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -254,6 +272,12 @@ pub struct Def {
     /// The definition of what comes after `provided`: a test of what the
     /// holes hold, without which this isn't a reading.
     pub guard: Option<usize>,
+    /// Whether it was made by `def`, and not `match`.
+    pub routine: bool,
+    /// For a version of a routine, the definition of what comes after
+    /// `when`, and whether it takes the place of those less close.
+    pub when: Option<usize>,
+    pub instead: bool,
     pub body: Body,
     pub file: Name,
     pub line: usize,

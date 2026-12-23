@@ -46,7 +46,7 @@ pub fn hole_names(text: &str) -> Vec<Name> {
     (0..text.len()).filter_map(|at| hole_at(&text, at, '[', ']')).map(|(name, _, _)| name.into()).collect()
 }
 
-fn parse_kind(text: &str) -> Result<Kind, String> {
+pub fn parse_kind(text: &str) -> Result<Kind, String> {
     let lowered = text.to_lowercase();
     if lowered.starts_with("raw except ") {
         return Ok(Kind::RawExcept(chars(&text["raw except ".len()..])));
@@ -70,20 +70,27 @@ fn parse_kind(text: &str) -> Result<Kind, String> {
     let past = take("past");
     let becoming = take("becoming");
     let its = take("its");
+    let whose = take("whose");
+    let denied = take("denied");
     let binding = if take("loose") {
         Binding::Loose
     } else if take("tight") {
         Binding::Tight
-    } else if take("untold") {
-        Binding::Untold
+    } else if take("closed") {
+        Binding::Closed
     } else {
         Binding::Any
     };
     let many = take("many");
+    let mut question = false;
     let group = match words[..] {
         [] => "phrase",
         ["code"] => {
             unrun = true;
+            "phrase"
+        }
+        ["question"] => {
+            question = true;
             "phrase"
         }
         [one] => one,
@@ -107,7 +114,8 @@ fn parse_kind(text: &str) -> Result<Kind, String> {
         "does" => Kind::Does,
         "do" => Kind::Do,
         "done" => Kind::Done,
-        _ => Kind::Group { group: group.into(), unrun, binding, many, knowing, private, its, becoming, past, kept },
+        "quality" => Kind::Quality,
+        _ => Kind::Group { group: group.into(), unrun, binding, many, knowing, private, its, becoming, past, whose, denied, kept, question },
     })
 }
 
@@ -184,4 +192,31 @@ pub fn parse_level(text: &str) -> Result<Level, String> {
 pub fn default_level(elems: &[Elem]) -> Level {
     let open = |e: Option<&Elem>| matches!(e, Some(Elem::Hole { kind: Kind::Group { .. }, .. }));
     if open(elems.first()) || open(elems.last()) { OPEN } else { CLOSED }
+}
+
+/// When a routine groups, which it can't say: tightly, so that `twice 5 - 1`
+/// is 9. One like `(x) is heavy` goes where any `is` does.
+pub fn routine_level(elems: &[Elem]) -> Level {
+    let hole = |e: Option<&Elem>| matches!(e, Some(Elem::Hole { .. }));
+    let is = |e: &Elem| matches!(e, Elem::Literal(text) if [chars("is"), chars("are")].contains(text));
+    match (hole(elems.first()), hole(elems.last())) {
+        (true, _) if elems.iter().any(is) => ASKING,
+        (true, _) => JOINING,
+        (false, true) => ROUTINE,
+        (false, false) => CLOSED,
+    }
+}
+
+/// A pattern whatever its holes are called.
+pub fn shape(elems: &[Elem]) -> Vec<Elem> {
+    let blank = |e: &Elem| match e {
+        Elem::Hole { kind, .. } => Elem::Hole { name: "".into(), kind: kind.clone() },
+        other => other.clone(),
+    };
+    elems.iter().map(blank).collect()
+}
+
+/// The names of a pattern's holes, in order.
+pub fn holes(elems: &[Elem]) -> impl Iterator<Item = &Name> {
+    elems.iter().filter_map(|e| if let Elem::Hole { name, .. } = e { Some(name) } else { None })
 }

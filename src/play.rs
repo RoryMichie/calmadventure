@@ -7,7 +7,7 @@ use crate::world::World;
 use std::path::{Path, PathBuf};
 
 const NAME: &[u8] = b"CalmAdventure ";
-const MAGIC: &[u8] = b"CalmAdventure 7\n";
+const MAGIC: &[u8] = b"CalmAdventure 8\n";
 const MAX_UNDO: usize = 200;
 
 pub struct Game {

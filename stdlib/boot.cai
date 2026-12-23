@@ -1,6 +1,6 @@
-def in blank: //(text: rest) = @nothing()
+match in blank: //(text: rest) = @nothing()
 
 // Read before every story, so that it can begin with a comment and a use.
 
-def in declaration: use (file: line) = @use(file)
-def use (file: line) = @nothing()
+match in declaration: use (file: line) = @use(file)
+match use (file: line) = @nothing()

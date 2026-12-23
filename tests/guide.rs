@@ -1,6 +1,7 @@
-//! The examples in docs/guide.md, which have to work and say what it says.
-//! A `cas` block is a story, and a `says` or `play` block after it is what
-//! compiling or playing it gives.
+//! The examples in docs/start.md and docs/guide.md, which have to work and
+//! say what those say. A `cas` block is a story, and `cas more` adds to the
+//! one before. A `says` or `play` block after it is what compiling or
+//! playing it gives.
 
 use calmadventure::play::Game;
 use calmadventure::vm::Vm;
@@ -8,7 +9,7 @@ use calmadventure::with_stack;
 
 const START: &str = "use stdlib.cai\nThe den is a room\nplay begins here\n";
 
-/// Each fenced block that says what it is, with its line in the guide.
+/// Each fenced block that says what it is, with its line in the file.
 fn blocks(text: &str) -> Vec<(usize, String, String)> {
     let mut blocks = Vec::new();
     let mut open: Option<(usize, String, String)> = None;
@@ -24,25 +25,30 @@ fn blocks(text: &str) -> Vec<(usize, String, String)> {
     blocks
 }
 
-/// What an example gives, in the form the guide shows it.
+/// What an example gives, in the form the file shows it.
 fn run(source: &str, play: Option<&str>) -> Result<String, String> {
     let mut vm = Vm::default();
-    vm.compile_text(&format!("{START}{source}"), "guide.cas").map_err(|e| e.join("\n"))?;
+    let start = if source.starts_with("use ") { "" } else { START };
+    vm.compile_text(&format!("{start}{source}"), "guide.cas").map_err(|e| e.join("\n"))?;
     let Some(play) = play else { return Ok(vm.take_output()) };
     let (mut game, _) = Game::start(vm.world, 1, "unused.sav".into());
     Ok(play.lines().filter_map(|line| line.strip_prefix('>')).map(|line| format!(">{line}\n{}", game.turn(line))).collect())
 }
 
-#[test]
-fn the_guide_is_true() {
-    let blocks = blocks(&include_str!("../docs/guide.md").replace("\r\n", "\n"));
-    assert!(blocks.len() > 30);
+fn check(text: &str, least: usize) {
+    let blocks = blocks(&text.replace("\r\n", "\n"));
+    assert!(blocks.len() >= least);
     let wrong = with_stack(move || {
         let mut wrong = String::new();
+        let mut story = String::new();
         for pair in blocks.chunks(2) {
             let [(line, first, source), (_, second, wanted)] = pair else { panic!("an example has no result") };
-            assert!(first == "cas" && (second == "says" || second == "play"), "line {line}: {first} then {second}");
-            match run(source, (second == "play").then_some(wanted)) {
+            assert!(first.starts_with("cas") && (second == "says" || second == "play"), "line {line}: {first} then {second}");
+            if first == "cas" {
+                story.clear();
+            }
+            story += source;
+            match run(&story, (second == "play").then_some(wanted)) {
                 Ok(got) if got == *wanted => {}
                 Ok(got) => wrong += &format!("line {line} gave:\n{got}\n"),
                 Err(error) => wrong += &format!("line {line}: {error}\n"),
@@ -51,4 +57,14 @@ fn the_guide_is_true() {
         wrong
     });
     assert!(wrong.is_empty(), "\n{wrong}");
+}
+
+#[test]
+fn the_first_game_is_true() {
+    check(include_str!("../docs/start.md"), 10);
+}
+
+#[test]
+fn the_guide_is_true() {
+    check(include_str!("../docs/guide.md"), 40);
 }

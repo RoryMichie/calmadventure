@@ -52,12 +52,12 @@ fn arithmetic_binds_as_usual() {
 #[test]
 fn levels_are_letters_and_near_them() {
     // Just before *, just after it, and just before +, which are in order
-    let defs = "def at c-1: (x) pow (y) = x * x\ndef at c1: (x) then (y) = x * 10 + y\ndef at d-1: (x) plus (y) = x + y\n";
+    let defs = "match at c-1: (x) pow (y) = x * x\nmatch at c1: (x) then (y) = x * 10 + y\nmatch at d-1: (x) plus (y) = x + y\n";
     assert_eq!(says(&format!("{defs}say 2 * 3 pow 2")), "18\n");
     assert_eq!(says(&format!("{defs}say 1 then 2 * 3")), "16\n");
     assert_eq!(says(&format!("{defs}say 1 plus 2 then 3")), "24\n");
     for wrong in ["40", "b10", "b-", "bb", "b0"] {
-        let message = error(&format!("def at {wrong}: (x) plus (y) = x"));
+        let message = error(&format!("match at {wrong}: (x) plus (y) = x"));
         assert!(message.contains("is not a level"), "{message}");
     }
 }
@@ -77,12 +77,12 @@ fn let_names_something_for_the_rest_of_a_block() {
     assert!(error("compile {\n  let sum be 1\n}\nsay sum").contains("can't read this from \"sum\""));
     assert!(error("let sum be 1").contains("a line of a block"));
     // One hiding another that could be changed can't be itself
-    assert!(error("compile {\n  let x be 1\n  for each x in [2], x += 1\n}").contains("can't read this"));
+    assert!(error("compile {\n  let x be 1\n  for each x in [2], x += 1\n}").contains("can't be changed"));
 }
 
 #[test]
 fn each_time_round_and_each_call_has_a_let_of_its_own() {
-    let source = "def at b1: factorial (n) {\n  let below be n - 1\n  if n < 2 {1} else {(factorial below) * (below + 1)}\n}\nsay factorial 10\nkept is a list\nfor each n in 1 to 3 {\n  let double be n * 2\n  add {double} to kept\n}\nfor each one in kept, say run one";
+    let source = "def factorial (n) {\n  let below be n - 1\n  if n < 2 {1} else {(factorial below) * (below + 1)}\n}\nsay factorial 10\nkept is a list\nfor each n in 1 to 3 {\n  let double be n * 2\n  add {double} to kept\n}\nfor each one in kept, say run one";
     assert_eq!(says(source), "3628800\n2\n4\n6\n");
 }
 
@@ -102,7 +102,7 @@ fn an_event_can_be_met_before_and_after() {
 
 #[test]
 fn what_let_made_lasts_as_long_as_it_can_be_asked_for() {
-    let defs = "def at b1: greeting for (who) {\n  let name be \"[who]!\"\n  \"Hello, [name]\"\n}\n";
+    let defs = "def greeting for (who) {\n  let name be \"[who]!\"\n  \"Hello, [name]\"\n}\n";
     assert_eq!(says(&format!("{defs}say greeting for \"Bob\"")), "Hello, Bob!\n");
     let left = |source: &str| {
         let source = source.to_string();
@@ -116,7 +116,7 @@ fn what_let_made_lasts_as_long_as_it_can_be_asked_for() {
 
 #[test]
 fn let_can_be_undone_and_used_while_matching() {
-    let source = "note is a variable\nwhen typing \"start\" {\n  let n be 1\n  note is {\n    n += 1\n    n\n  }\n}\nwhen typing \"more\", say note\ndef at b1: doubled (n) {\n  let sum be n\n  sum += n\n  sum\n}\ndef in big: (n: number) provided doubled n > 10 = n\nwhen typing \"big [n: big]\", say \"big\"";
+    let source = "note is a variable\nwhen typing \"start\" {\n  let n be 1\n  note is {\n    n += 1\n    n\n  }\n}\nwhen typing \"more\", say note\ndef doubled (n) {\n  let sum be n\n  sum += n\n  sum\n}\nmatch in big: (n: number) provided doubled n > 10 = n\nwhen typing \"big [n: big]\", say \"big\"";
     assert_eq!(play(source, 1, &["start", "more", "more", "undo", "more", "big 6", "big 5"]), ["", "2", "3", "Undone.", "3", "big", "I don't understand that sentence."]);
 }
 
@@ -147,7 +147,7 @@ fn things_can_be_made_with_properties_and_listed_by_them() {
 
 #[test]
 fn a_thing_made_in_play_can_be_given_a_name() {
-    let source = "dog is a kind of item\nsword is a kind of item\nage is a property\nto initialize dog, say \"Here is [the it], [its age].\"\nto initialize sword, say \"Here is [the it].\"\nwhen typing \"buy [words: rest]\", move (a new dog named words with age 1 + 2) to the den\nwhen typing \"forge\", move (a new sword called \"rusty sword\") to the den\nwhen typing \"smith\", move (a new sword called \"old [\"iron\"] sword\" with age 9) to the den\nwhen typing \"adopt\", move (a new dog named \"Fido\") to the den";
+    let source = "dog is a kind of item\nsword is a kind of item\nage is a property\ndef initialize (x) when x is a dog = say \"Here is [the x], [its age].\"\ndef initialize (x) when x is a sword = say \"Here is [the it].\"\nwhen typing \"buy [words: rest]\", move (a new dog named words with age 1 + 2) to the den\nwhen typing \"forge\", move (a new sword called \"rusty sword\") to the den\nwhen typing \"smith\", move (a new sword called \"old [\"iron\"] sword\" with age 9) to the den\nwhen typing \"adopt\", move (a new dog named \"Fido\") to the den";
     let answers = play(source, 1, &["buy Old Yeller", "forge", "smith", "adopt", "look", "take yeller", "take rusty sword", "take old sword", "undo", "i"]);
     assert_eq!(answers[..4], ["Here is Old Yeller, 3.", "Here is the rusty sword.", "Here is the old iron sword.", "Here is Fido, ."]);
     assert!(answers[4].ends_with("You can see Fido, an old iron sword, a rusty sword, and Old Yeller here."), "{}", answers[4]);
@@ -202,9 +202,124 @@ fn is_asks_in_a_condition_and_tells_elsewhere() {
     assert_eq!(says(source), "0\nfive\n");
 }
 
+const TRUNK: &str = "age is a property\nThe trunk is a container\nlit is an adjective\n";
+
+#[test]
+fn one_def_can_be_told_and_asked() {
+    let source = format!("{TRUNK}def (x) is secure = x is locked and x is not open\nthe trunk is open\nif trunk is secure, say 1\nthe trunk is secure\nif trunk is secure, say 2\nif trunk is locked and trunk is not open, say 3\ndef (x) is dark = x is not lit\nthe trunk is not dark\nif trunk is lit, say 4\nthe trunk is dark\nif trunk is lit, say 5\nBob is a person\nBob has the trunk\nif trunk is in Bob, say 6\nthe trunk's location is nothing\nif Bob has the trunk, say 7");
+    assert_eq!(says(&source), "2\n3\n4\n6\n");
+    // Both can't be made so at once by making neither so
+    assert!(error(&format!("{TRUNK}def (x) is secure = x is locked and x is not open\nthe trunk is not secure")).contains("can't be made untrue"));
+    // "and" is after "is", so what is kept needs brackets
+    assert_eq!(says("up to it is a bool\nready is a bool\nup to it is true\nready is (up to it and not up to it)\nif ready, say 1\nready is (up to it and true)\nif ready, say 2"), "2\n");
+}
+
+#[test]
+fn a_def_of_what_something_is_works_wherever_is_does() {
+    let source = "The anvil is an item in the den\nThe feather is an item in the den\nweight is a property\nan entity's weight is 1\nthe anvil's weight is 20\ndef (x) is heavy = x's weight > 10\nwhen the feather becomes heavy, say \"It sags.\"\nwhen taking a heavy item, say \"Oof.\"\nwhen typing \"soak\", the feather's weight is 30\nwhen typing \"dry\", the feather's weight is 1\nwhen typing \"test\" {\n  if feather is heavy, say 1\n  if feather is not heavy, say 2\n  if an item that is not heavy other than the player is in the den, say 3\n  say count of (contents of den where it is heavy)\n  if feather was heavy in the last 3 turns, say 4\n  if contents of den contains an item whose weight >= 20, say 5\n  if anvil is a heavy item, say 6\n}";
+    assert_eq!(play(source, 1, &["test", "soak", "take feather", "test", "dry", "test"]), [
+        "2\n3\n1\n5\n6", "It sags.", "Oof.\nTaken.", "1\n1\n4\n5\n6", "", "2\n1\n4\n5\n6",
+    ]);
+}
+
+#[test]
+fn what_can_only_be_asked_is_not_told() {
+    let wrong = |source: &str| error(&format!("{TRUNK}gold is a number\n{source}"));
+    for (line, about) in [("gold > 5", "made true"), ("gold is 1 or gold is 2", "made true"), ("gold + 1 is 5", "not changed"), ("not (gold is 5)", "made untrue")] {
+        // At once, in a routine nothing uses, and in one that waits
+        assert!(wrong(line).contains(about), "{line}");
+        let message = wrong(&format!("def wave {{\n  say 1\n  {line}\n  say 2\n}}"));
+        assert!(message.starts_with("test.cas:8:") && message.contains(about), "{line}: {message}");
+        let message = wrong(&format!("when typing \"wave\" {{\n  if true {{\n    {line}\n  }}\n}}"));
+        assert!(message.starts_with("test.cas:8:") && message.contains(about), "{line}: {message}");
+        assert!(wrong(&format!("when typing \"wave\", {line}")).contains(about), "{line}");
+    }
+    assert!(wrong("when typing \"x\", someone takes the trunk").contains("which one"));
+}
+
+#[test]
+fn what_only_does_something_is_not_asked() {
+    let wrong = |source: &str| error(&format!("{TRUNK}gold is a number\n{source}"));
+    assert!(wrong("when typing \"x\" {\n  if move trunk to player, say 1\n}").contains("gives no answer"));
+    assert!(wrong("def shout (words) = say \"[words]!\"\nwhen typing \"x\", say (shout 2) + 3").contains("gives no answer"));
+    let reset = "def reset {\n  gold is 0\n  the trunk is open\n}\n";
+    assert_eq!(says(&format!("{TRUNK}gold is a number\ngold is 4\n{reset}reset\nsay gold")), "0\n");
+    assert!(wrong(&format!("{reset}when typing \"x\" {{\n  if reset, say 1\n}}")).contains("only ask about the last"));
+}
+
+#[test]
+fn a_routine_groups_tightly() {
+    assert_eq!(says("def twice (n) = n * 2\nsay twice 5 - 1\nsay 3 * twice 5\nsay twice twice 2"), "9\n30\n8\n");
+    assert!(error("def at b: twice (n) = n * 2").contains("is a match"));
+    assert!(error("def twice (n: tight phrase) = n * 2").contains("is a match"));
+}
+
+const BEASTS: &str = "dog is a kind of item\npuppy is a kind of dog\nRex is a dog\nSpot is a puppy\nThe cat is an item\n";
+
+#[test]
+fn a_routine_can_have_versions() {
+    let defs = "def noise of (x) = \"a grunt\"\ndef noise of (beast) when beast is a puppy = \"a yip\"\ndef noise of (x) when x is a dog = \"a bark\"\n";
+    let ask = "say noise of cat\nsay noise of Rex\nsay noise of Spot";
+    assert_eq!(says(&format!("{BEASTS}{defs}{ask}")), "a grunt\na bark\na yip\n");
+    assert_eq!(says(&format!("{BEASTS}{ask}\n{defs}")), "a grunt\na bark\na yip\n");
+    // Told, all that fit happen, from the general to the particular
+    let defs = "def greet (x) = say \"Hello.\"\ndef greet (x) when x is a puppy = say \"Aww.\"\ndef greet (x) when x is a dog = say \"Good dog.\"\n";
+    let tell = "greet cat\nsay \"-\"\ngreet Rex\nsay \"-\"\ngreet Spot";
+    assert_eq!(says(&format!("{BEASTS}{defs}{tell}")), "Hello.\n-\nHello.\nGood dog.\n-\nHello.\nGood dog.\nAww.\n");
+    let defs = defs.replace("when x is a dog =", "when x is a dog instead =");
+    assert_eq!(says(&format!("{BEASTS}{defs}{tell}")), "Hello.\n-\nGood dog.\n-\nGood dog.\nAww.\n");
+    // A fact is made so in one way, the closest
+    let source = "loud is an adjective\nfluffy is an adjective\ndef (x) is happy = x is loud\ndef (x) is happy when x is a dog = x is fluffy\nRex is happy\ncat is happy\nif Rex is loud, say 1\nif Rex is fluffy, say 2\nif cat is loud, say 3\nif Rex is happy, say 4\nRex is not happy\nif Rex is not happy, say 5";
+    assert_eq!(says(&format!("{BEASTS}{source}")), "2\n3\n4\n5\n");
+    assert!(error(&format!("{BEASTS}{defs}def greet (y) = say 1")).contains("already defined"));
+    let message = error(&format!("{BEASTS}{defs}def greet (x) when x is a puppy = say 1"));
+    assert!(message.contains("already defined"), "{message}");
+    assert_eq!(says(&format!("{BEASTS}{defs}replace def greet (x) = say \"Hi.\"\ngreet cat")), "Hi.\n");
+}
+
+#[test]
+fn an_article_is_not_a_description_where_a_thing_is_made() {
+    let source = "A beast is a kind of item\nA beast is fixed\nAn ox is a beast\nif ox is fixed, say 1\nif a beast is fixed, say 2\nif a beast is lit, say 3\nlit is an adjective";
+    assert_eq!(says(source), "1\n2\n");
+}
+
+#[test]
+fn a_loop_can_be_only_its_name() {
+    assert_eq!(says("n is a number\nL starts as [{n += 1}, {n += 2}]\nfor each h in L, h\nsay n"), "3\n");
+}
+
+#[test]
+fn a_command_does_not_hide_a_variable_by_its_words() {
+    assert_eq!(play("chips starts at 5\nwhen typing \"chips\", say chips", 1, &["chips"]), ["5"]);
+}
+
+#[test]
+fn an_action_is_a_value_where_one_is_wanted() {
+    let source = "for each act in [taking, dropping], say act\nact starts as taking\nif taking is act, say 1\nif taking, say 2";
+    assert_eq!(says(source), "taking\ndropping\n1\n");
+}
+
+#[test]
+fn was_not_denies_that_it_was() {
+    let source = "when typing \"flash\" {\n  the lamp is lit\n  the lamp is not lit\n}\nevery turn {\n  if the lamp was not lit, say \"dark\"\n  if the lamp has not been lit, say \"never\"\n  if the player has not taken the lamp, say \"left\"\n}";
+    assert_eq!(guarded(source, &["wait", "flash", "take lamp"]), ["Time passes.\ndark\nnever\nleft", "left", "Taken.\ndark"]);
+}
+
+#[test]
+fn text_on_its_own_is_a_mistake() {
+    let message = error("when typing \"wave\" {\n  \"You wave.\"\n}");
+    assert!(message.starts_with("test.cas:3:") && message.contains("never said"), "{message}");
+    assert_eq!(says("def greeting = \"Hi.\"\nsay greeting"), "Hi.\n");
+}
+
+#[test]
+fn a_mistyped_action_is_found_before_play() {
+    assert!(error("when typing \"x\", player.tkae player").contains("tkae"));
+}
+
 #[test]
 fn a_control_word_can_be_made_in_the_language() {
-    let source = "n is a number\ndef repeat (body: tail) until (test: unrun condition) {\n  body\n  while not test, body\n}\nrepeat {n += 1} until n > 3\nsay n";
+    let source = "n is a number\nmatch repeat (body: tail) until (test: unrun question) {\n  body\n  while not test, body\n}\nrepeat {n += 1} until n > 3\nsay n";
     assert_eq!(says(source), "4\n");
 }
 
@@ -228,7 +343,7 @@ fn nothing_cares_about_case_but_quotes() {
 
 #[test]
 fn new_punctuation_can_be_defined() {
-    let source = "def in skim: <<(text: raw except <>)>> = nothing\ndef <<(text: raw except <>)>> = @concat(\"*\", text, \"*\")\nsay <<one, two { three>>";
+    let source = "match in skim: <<(text: raw except <>)>> = nothing\nmatch <<(text: raw except <>)>> = @concat(\"*\", text, \"*\")\nsay <<one, two { three>>";
     assert_eq!(says(source), "*one, two { three*\n");
 }
 
@@ -270,27 +385,27 @@ fn a_quote_from_a_property_routine_is_about_its_owner() {
 fn a_value_can_be_asked_its_type() {
     let source = "The lamp is an item\nn is a number\nv is a variable\nsay type of n\nsay type of \"a\"\nsay type of text of \"a\"\nsay type of lamp\nsay type of {n}\nsay type of v\nsay type of empty list";
     assert_eq!(says(source), "number\nquote\ntext\nthing\npacket\nnothing\nlist\n");
-    let source = "The lamp is an item\nn is a number\nif n is a number, say 1\nif n is not a text, say 2\nif \"a\" is a text, say 3\nif lamp is a thing and lamp is an item, say 4\nif {n} is a packet, say 5\nif lamp is a number, say 6\nn is \"five\"\nif n is a text, say 7\ndone is a bool\nif done is a bool and not done, say 8\nsay type of (whether done)";
+    let source = "The lamp is an item\nn is a number\nif n is a number, say 1\nif n is not a text, say 2\nif \"a\" is a text, say 3\nif lamp is a thing and lamp is an item, say 4\nif {n} is a packet, say 5\nif lamp is a number, say 6\nn is \"five\"\nif n is a text, say 7\ndone is a bool\nif done is a bool and not done, say 8\nsay type of (not done)";
     assert_eq!(says(source), "1\n2\n3\n4\n5\n7\n8\nbool\n");
 }
 
 #[test]
 fn where_picks_from_a_list_by_it() {
-    let source = "The apple is an item in the den\nthe apple is edible\nThe fence is an item in the den\ndef scope snacks = everything in player's location where it is edible\nwhen typing \"nibble [snack: snacks]\", say \"You nibble [the snack].\"";
+    let source = "The apple is an item in the den\nthe apple is edible\nThe fence is an item in the den\ndef things snacks = everything in player's location where it is edible\nwhen typing \"nibble [snack: snacks]\", say \"You nibble [the snack].\"";
     assert_eq!(play(source, 1, &["nibble apple", "nibble fence"]), ["You nibble the apple.", "You can't see any such thing."]);
     assert_eq!(says("say count of (@list(1, 5, 9) where it > 3)\nsay @list(1, 5, 9) where it > 3 and it < 9"), "2\n5\n");
 }
 
 #[test]
 fn a_guard_decides_whether_a_pattern_fits() {
-    let source = "The brass key is an item in the den\nThe iron key is an item in the den\nthe iron key is edible\ndef in amount: (n: digits) = @number(n)\ndef in size: (n: amount) provided n mod 2 is 0 = \"even\"\ndef in size: (n: amount) provided n mod 2 is not 0 = \"odd\"\ndef in small: (n: amount) provided n < 10 = n\ndef in snack: (thing: visible) provided thing is edible = thing\nwhen typing \"judge [s: size]\", say s\nwhen typing \"count [n: small]\", say n + 1\nwhen typing \"nibble [x: snack]\", say \"You nibble [the x].\"";
+    let source = "The brass key is an item in the den\nThe iron key is an item in the den\nthe iron key is edible\nmatch in amount: (n: digits) = @number(n)\nmatch in size: (n: amount) provided n mod 2 is 0 = \"even\"\nmatch in size: (n: amount) provided n mod 2 is not 0 = \"odd\"\nmatch in small: (n: amount) provided n < 10 = n\nmatch in snack: (thing: visible) provided thing is edible = thing\nwhen typing \"judge [s: size]\", say s\nwhen typing \"count [n: small]\", say n + 1\nwhen typing \"nibble [x: snack]\", say \"You nibble [the x].\"";
     let answers = play(source, 1, &["judge 6", "judge 7", "count 9", "count 10", "nibble key", "nibble brass"]);
     assert_eq!(answers, ["even", "odd", "10", "I don't understand that sentence.", "You nibble the iron key.", "I don't understand that sentence."]);
 }
 
 #[test]
 fn numbers_can_be_typed_in_digits_or_words() {
-    let source = "def in even: (n: number) provided n mod 2 is 0 = n\nwhen typing \"split [n: even]\", say n / 2\nwhen typing \"split [n: number]\", say \"Odd.\"\nwhen typing \"say [n: number]\", say n";
+    let source = "match in even: (n: number) provided n mod 2 is 0 = n\nwhen typing \"split [n: even]\", say n / 2\nwhen typing \"split [n: number]\", say \"Odd.\"\nwhen typing \"say [n: number]\", say n";
     let cases = [
         ("say 42", "42"), ("say -7", "-7"), ("say zero", "0"), ("say six", "6"), ("say sixteen", "16"), ("say sixty", "60"),
         ("say Twenty-One", "21"), ("say twenty one", "21"), ("say a hundred", "100"), ("say one hundred and five", "105"),
@@ -305,14 +420,14 @@ fn numbers_can_be_typed_in_digits_or_words() {
 
 #[test]
 fn a_general_command_answers_what_a_guarded_one_refuses() {
-    let source = "The apple is an item in the den\nthe apple is edible\nThe fence is an item in the den\ndef in amount: (n: digits) = @number(n)\ndef in even: (n: amount) provided n mod 2 is 0 = n\ndef in snack: (x: visible) provided x is edible = x\nwhen typing \"split [n: amount]\", say \"That's not even.\"\nwhen typing \"split [n: even]\", say n / 2\nwhen typing \"nibble [x: snack]\", say \"Yum.\"\nwhen typing \"nibble [x: visible]\", say \"[the x] would break your teeth.\"";
+    let source = "The apple is an item in the den\nthe apple is edible\nThe fence is an item in the den\nmatch in amount: (n: digits) = @number(n)\nmatch in even: (n: amount) provided n mod 2 is 0 = n\nmatch in snack: (x: visible) provided x is edible = x\nwhen typing \"split [n: amount]\", say \"That's not even.\"\nwhen typing \"split [n: even]\", say n / 2\nwhen typing \"nibble [x: snack]\", say \"Yum.\"\nwhen typing \"nibble [x: visible]\", say \"[the x] would break your teeth.\"";
     let answers = play(source, 1, &["split 6", "split 7", "split hairs", "nibble apple", "nibble fence", "nibble moon"]);
     assert_eq!(answers, ["3", "That's not even.", "I don't understand that sentence.", "Yum.", "The fence would break your teeth.", "You can't see any such thing."]);
 }
 
 #[test]
 fn a_guard_in_source_tests_only_what_cannot_change() {
-    let defs = "def in even: (n: phrase) provided n mod 2 is 0 = n\ndef halve (n: even) = n / 2\ngold is a number\ngold is 4\n";
+    let defs = "match in even: (n: phrase) provided n mod 2 is 0 = n\nmatch halve (n: even) = n / 2\ngold is a number\ngold is 4\n";
     assert_eq!(says(&format!("{defs}say (halve 6)\nsay (halve 2 + 2)")), "3\n2\n");
     assert!(error(&format!("{defs}halve 7")).starts_with("test.cas:6:"));
     let message = error(&format!("{defs}halve gold"));
@@ -429,14 +544,14 @@ fn telling_needs_a_thing_and_random_makes_one() {
     let answers = guarded(source, &["order", "clear", "order"]);
     assert_eq!(answers[0], "The guard takes the crown.");
     assert!(answers[2].contains("there is nothing here that fits"), "{}", answers[2]);
-    assert!(error(&format!("{ROOM}{GUARD}someone takes the lamp")).contains("can't read this"));
+    assert!(error(&format!("{ROOM}{GUARD}someone takes the lamp")).contains("which one"));
     assert!(error(&format!("{ROOM}{GUARD}the guard takes a treasure")).contains("which one"));
 }
 
 #[test]
 fn a_condition_that_implies_another_is_closer() {
     // Through a definition, and in whatever order it is written
-    let source = "def in condition at e: (x: phrase) is precious = whether x is a treasure and x is lit\nwhen taking something and the noun is precious, say \"precious\" instead\nwhen the noun is a treasure and taking, say \"treasure\" instead\nwhen typing \"polish\", the crown is lit";
+    let source = "def (x) is precious = x is a treasure and x is lit\nwhen taking something and the noun is precious, say \"precious\" instead\nwhen the noun is a treasure and taking, say \"treasure\" instead\nwhen typing \"polish\", the crown is lit";
     assert_eq!(guarded(source, &["take crown"]), ["treasure"]);
     assert_eq!(guarded(source, &["polish", "take crown"])[1], "precious");
     // Neither implies the other, so the newest
@@ -461,13 +576,13 @@ fn a_rule_needs_a_moment_that_can_come() {
 
 #[test]
 fn becoming_runs_each_time_straight_after_the_change() {
-    let source = "when the lamp becomes lit, say \"on\"\nwhen the lamp becomes not lit, say \"off\"\nwhen typing \"flicker\" {\n  the lamp becomes lit\n  say \"-\"\n  the lamp is lit\n  the lamp becomes not lit\n  the lamp is lit\n}";
+    let source = "when the lamp becomes lit, say \"on\"\nwhen the lamp becomes not lit, say \"off\"\nwhen typing \"flicker\" {\n  the lamp is lit\n  say \"-\"\n  the lamp is lit\n  the lamp is not lit\n  the lamp is lit\n}";
     assert_eq!(guarded(source, &["flicker", "undo", "flicker"]), ["on\n-\noff\non", "Undone.", "on\n-\noff\non"]);
 }
 
 #[test]
 fn becoming_sees_changes_nobody_made_directly() {
-    let source = "The cave is a room\nThe cave is north of the den\ndef in condition at e: (x: phrase) is bright = whether x is location of lamp and lamp is lit\nthe lamp is lit\nwhen the cave becomes bright and the player is in the cave, say \"Bats scatter.\"\nwhen the den becomes bright, say \"Home is bright.\"";
+    let source = "The cave is a room\nThe cave is north of the den\ndef (x) is bright = x is location of lamp and lamp is lit\nthe lamp is lit\nwhen the cave becomes bright and the player is in the cave, say \"Bats scatter.\"\nwhen the den becomes bright, say \"Home is bright.\"";
     let answers = guarded(source, &["take lamp", "n", "drop lamp", "take lamp", "s", "drop lamp"]);
     assert_eq!([&answers[0], &answers[2], &answers[5]], ["Taken.", "Bats scatter.\nDropped.", "Home is bright.\nDropped."]);
 }
@@ -486,7 +601,7 @@ fn a_change_undone_at_once_still_happened() {
 
 #[test]
 fn setting_up_is_not_becoming() {
-    let source = "when the lamp becomes lit, say \"on\"\nwhen the cup becomes lit, say \"cup\"\nthe lamp is lit\nto initialize the cup, the cup is lit";
+    let source = "when the lamp becomes lit, say \"on\"\nwhen the cup becomes lit, say \"cup\"\nthe lamp is lit\ndef initialize (x) when x is the cup = x is lit";
     let source = format!("{ROOM}{GUARD}{source}");
     let opening = with_stack(move || Game::start(compile(&source).unwrap_or_else(|e| panic!("{e}")).0, 1, "unused.sav".into()).1);
     assert!(!opening.contains("on\n") && !opening.contains("cup\n"), "{opening}");
@@ -598,7 +713,7 @@ fn nothing_typed_is_code() {
 
 #[test]
 fn a_scope_can_speak_but_not_change_the_world() {
-    let source = "The cup is an item in the den\ndef scope noisy {\n  say \"looking\"\n  contents of den\n}\ntries is a number\ndef scope meddling {\n  tries += 1\n  contents of den\n}\nwhen typing \"hear [x: noisy]\", say \"ok\"\nwhen typing \"spoil [x: meddling]\", say \"ok\"";
+    let source = "The cup is an item in the den\ndef things noisy {\n  say \"looking\"\n  contents of den\n}\ntries is a number\ndef things meddling {\n  tries += 1\n  contents of den\n}\nwhen typing \"hear [x: noisy]\", say \"ok\"\nwhen typing \"spoil [x: meddling]\", say \"ok\"";
     let answers = play(source, 1, &["hear cup", "spoil cup"]);
     assert_eq!(answers[0], "looking\nok");
     assert!(answers[1].contains("would change the world") && answers[1].contains("scope") | answers[1].contains("meddling"), "{}", answers[1]);
@@ -606,7 +721,7 @@ fn a_scope_can_speak_but_not_change_the_world() {
 
 #[test]
 fn initialize_rolls_once_a_game() {
-    let source = "The safe is an item in the den\nthe safe's code is 0\nto initialize the safe, the safe's code is a random number from 1 to 1000000\nwhen typing \"code\", say safe's code";
+    let source = "The safe is an item in the den\nthe safe's code is 0\ndef initialize (x) when x is the safe = its code is a random number from 1 to 1000000\nwhen typing \"code\", say safe's code";
     let one = play(source, 1, &["code", "code", "restart", "code"]);
     let two = play(source, 2, &["code"]);
     assert_eq!(one[0], one[1]);
@@ -635,7 +750,7 @@ fn a_line_that_took_no_turn_is_not_undone() {
 #[test]
 fn text_can_be_compiled_and_executed_on_purpose() {
     // A door to the programmer's language, left open for debugging
-    let source = "def in root: #debug (line: phrase) #debug-end = say line\nwhen typing \"debug [words: rest]\", @execute(@compile(@concat(\"\\#debug \", words, \" \\#debug-end\")))";
+    let source = "match in root: #debug (line: phrase) #debug-end = say line\nwhen typing \"debug [words: rest]\", @execute(@compile(@concat(\"\\#debug \", words, \" \\#debug-end\")))";
     assert_eq!(play(source, 1, &["debug 2 + 2"]), ["4"]);
 }
 

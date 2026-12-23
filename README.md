@@ -24,4 +24,4 @@ when typing "prepare", player.prepare
 
 Intfic, in [Lightspeed](https://github.com/CalmComputers/lscs), plays `.cax` files and has an editor for writing them. It uses the `ca.exe` from this repository's releases.
 
-`docs/design.md` is how it works, and `docs/guide.md` is how to use its objects and write routines. `games/house.cas` uses most of the standard library, which is in `stdlib/`, and `games/blackjack.cas` is a game made of lists, `let` and cards. `games/guess.cas` does without the library.
+`docs/start.md` makes a small game in one page. `docs/guide.md` goes further, and `docs/design.md` is how it all works. `games/house.cas` uses most of the standard library, which is in `stdlib/`, and `games/blackjack.cas` is a game made of lists, `let` and cards. `games/guess.cas` does without the library.

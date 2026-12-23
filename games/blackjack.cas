@@ -33,13 +33,13 @@ when play begins {
 def deal to (holder) = move a random card in the deck to holder
 
 // An ace is worth 1, or 11 if there is room for it
-def at b1: score of (holder) {
+def score of (holder) {
   let sum be total worth of holder's contents
   if holder's contents contains a card whose worth is 1 and sum < 12, sum += 10
   sum
 }
-def at b1: face of (c) = "the [c's rank] of [c's suit]"
-def at b1: cards in (holder) = each of holder's contents as c, face of c
+def face of (c) = "the [c's rank] of [c's suit]"
+def cards in (holder) = each of holder's contents as c, face of c
 
 def show hand = say "You have [cards in hand]: [score of hand]."
 

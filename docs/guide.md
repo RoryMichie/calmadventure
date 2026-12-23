@@ -1,6 +1,6 @@
-# Objects and routines
+# Guide
 
-How to do object-oriented things in CalmAdventure, and every way of writing a routine. `design.md` is the reference for the rest.
+How to write things in CalmAdventure. Read `start.md` first, which makes a small game. `design.md` is the reference.
 
 Each example is a whole story once it has these three lines above it:
 
@@ -12,20 +12,186 @@ play begins here
 
 `tests/guide.rs` runs them all and checks what they say. In the examples of play, the lines that start with `>` are typed.
 
-## Objects
+## Telling and asking
 
-If you know another object-oriented language:
+A line of code tells. Anywhere else, code asks.
 
-* A class is a kind, and a kind is itself a thing.
-* A field is a property.
-* A method with no arguments is a property holding a packet.
-* A method with arguments is an action, and its rules are the versions of it.
-* A constructor is `initialize`.
-* `this` is `it`, or `the actor` in a rule.
-* Overriding is a rule that ends in `instead`. Without `instead`, the other versions run too.
-* A mixin or an interface is an adjective.
+```cas
+The lamp is an item
+lit is an adjective
 
-Nothing is private.
+the lamp is lit
+if the lamp is lit, say "It's on."
+the lamp is not lit
+if the lamp is not lit, say "It's off."
+```
+```says
+It's on.
+It's off.
+```
+
+There is only one `is`, and only one `is lit`. Where you write it decides which it does.
+
+Some things can be told and asked:
+
+* what a variable or property is: `gold is 5`, `the lamp's weight is 3`
+* where something is: `the lamp is in the den`, `Bob has the lamp`
+* what something is: `the lamp is lit`, `Rex is a dog`
+* any of those joined with `and`, or with `not`
+
+Some can only be asked, because it isn't clear what would make them true: `gold > 5`, `gold is 1 or gold is 2`, `the lamp is visible`. On a line of their own, these are errors.
+
+Some can only be told, because they do something and have no answer: `say "Hello"`, `move the lamp to the den`. In an `if`, these are errors too.
+
+Doing something is a bit of both. `the guard takes the lamp` tells the guard to. `if the guard takes the lamp` asks whether that is happening now.
+
+`is` comes before `and`. To keep the answer to a longer question, put it in brackets:
+
+```cas
+gold starts at 5
+rich is a bool
+rich is (gold > 3 and gold is not 100)
+if rich, say "Rich."
+```
+```says
+Rich.
+```
+
+## Routines
+
+`def` makes a routine. The words are yours, and what is in brackets is what it is given.
+
+```cas
+def shout (words) = say "[words]!"
+def twice (n) = n * 2
+def sign of (n) {
+	if n < 0 {
+		"minus"
+	} else if n is 0 {
+		"zero"
+	} else {
+		"plus"
+	}
+}
+
+shout "Hi"
+say twice 5 - 1
+say sign of -3
+```
+```says
+Hi!
+9
+minus
+```
+
+The body is one thing after `=`, or lines in braces. The last line is the answer, if one is wanted.
+
+A routine takes as little as it can: `twice 5 - 1` is `(twice 5) - 1`. Use brackets to give it more, as in `twice (5 - 1)`.
+
+`let` names something for the rest of the lines in the same braces, and it can be changed:
+
+```cas
+def factorial (n) {
+	let result be 1
+	for each i in 1 to n, result is result * i
+	result
+}
+say factorial 5
+```
+```says
+120
+```
+
+A `def` goes at the top level of a file, and can come after the lines that use it.
+
+### Facts of your own
+
+A routine with `is` in it can be used wherever `is` can.
+
+```cas
+item's weight is 1
+The anvil is an item in the den
+the anvil's weight is 90
+The pin is an item in the den
+def (x) is heavy = x's weight > 10
+def (x) outweighs (y) = x's weight > y's weight
+
+if the anvil is heavy, say 1
+if the pin is not heavy, say 2
+if a heavy item is in the den, say 3
+if the anvil outweighs the pin, say 4
+say all instances of item where it is heavy
+when the pin becomes heavy, say "It sinks into the floor."
+when typing "soak", the pin's weight is 11
+```
+```play
+>soak
+It sinks into the floor.
+```
+
+If everything in it can be told, so can the whole:
+
+```cas
+The safe is a container
+def (x) is secure = x is locked and x is not open
+the safe is open
+the safe is secure
+if the safe is open, say "Open."
+if the safe is locked, say "Locked."
+```
+```says
+Locked.
+```
+
+### Versions
+
+A routine can have a version for `when` something is so.
+
+```cas
+dog is a kind of item
+puppy is a kind of dog
+Rex is a dog
+Spot is a puppy
+The stone is an item
+
+def noise of (x) = "nothing"
+def noise of (x) when x is a dog = "a bark"
+def noise of (x) when x is a puppy = "a yip"
+
+say noise of the stone
+say noise of Rex
+say noise of Spot
+```
+```says
+nothing
+a bark
+a yip
+```
+
+Where an answer is wanted, the closest version gives it. Spot is a dog too, but every puppy is a dog, so the one about puppies is closer. If neither of two is closer, it is the newer one.
+
+Where it is told, every version that fits runs, from the most general to the closest. `instead` leaves out the more general ones.
+
+```cas
+dog is a kind of item
+Rex is a dog
+Fang is a dog
+def greet (x) = say "You wave at [the x]."
+def greet (x) when x is a dog = say "[the x] wags."
+def greet (x) when x is Fang instead = say "You'd rather not."
+
+greet Rex
+greet Fang
+```
+```says
+You wave at Rex.
+Rex wags.
+You'd rather not.
+```
+
+Versions can be anywhere, in any file, and in any order.
+
+## Things
 
 ### Kinds
 
@@ -50,7 +216,7 @@ say Tripod's legs
 
 A property is looked for on the thing, then on its kind, then on that kind's kind. Nothing is copied when a thing is made, so changing the kind changes everything that hasn't a value of its own. A property nobody has set is `nothing`.
 
-A kind has one parent. For something that cuts across kinds, use an adjective, which any thing can have. Both can change in play: `the statue is a person` changes its kind, and it keeps the properties that were set on it.
+A kind has one parent. For something that cuts across kinds, use an adjective, which any thing can have.
 
 ```cas
 animal is a kind of item
@@ -72,28 +238,13 @@ Rex and Tom
 Tom
 ```
 
-A list in a property is a value like any other. Adding to one thing's list never changes another's, even if both began with the kind's.
-
-```cas
-person's notes is []
-Ann is a person
-Bob is a person
-add "milk" to Ann's notes
-say count of Ann's notes
-say count of Bob's notes
-```
-```says
-1
-0
-```
-
 ### Making things in play
 
 ```cas
 coin is a kind of item
 coin's worth is 1
 coin's year is 0
-to initialize coin, its year is a random number from 1900 to 1999
+def initialize (x) when x is a coin = its year is a random number from 1900 to 1999
 when typing "mint" {
 	let c be a new coin with worth 5
 	move c to player
@@ -107,14 +258,13 @@ A coin worth 5.
 You are carrying a coin.
 ```
 
-`a new coin` makes one, `with` sets its properties, and then `initialize` runs with the new thing as `it`. Things written in the source are initialized when play begins. Only the closest `initialize` runs: one for a kind of coin replaces the one for coins. To have both, put the shared part in a routine and call it from each.
+`initialize` is a routine that the library runs for each thing, when play begins or when the thing is made. Add a version for the ones you care about. It is a routine like any other, so one for a kind of coin adds to the one for coins.
 
-A new thing has its kind's name unless you give it one. `called` is for an ordinary name, and `named` for a proper one, which takes no article. The name can be any text, such as what the player typed.
+A new thing has its kind's name unless you give it one. `called` is for an ordinary name, and `named` for a proper one, which takes no article.
 
 ```cas
 dog is a kind of item
 sword is a kind of item
-dog's age is 1
 when typing "forge" {
 	let s be a new sword called "rusty sword"
 	s is also called "blade"
@@ -122,77 +272,51 @@ when typing "forge" {
 	say "You forge [a s]."
 }
 when typing "adopt [words: rest]" {
-	let d be a new dog named words with age 3
-	d is also called "dog"
+	let d be a new dog named words
 	move d to player
-	say "You adopt [the d], who is [d's age]."
+	say "You adopt [the d]."
 }
 ```
 ```play
 >forge
 You forge a rusty sword.
 >adopt Old Yeller
-You adopt Old Yeller, who is 3.
->i
-You are carrying Old Yeller and a rusty sword.
+You adopt Old Yeller.
 >drop blade
 Dropped.
->drop dog
-Dropped.
 ```
 
-The player can use the name at once, but the source can't, since code only knows what is declared in it. Keep the thing in a variable, a property or a list, or look for it with `all instances of dog`. `@rename(thing, name)` changes the name of one that exists already, and a third argument says whether it is proper.
+The player can use the name at once, but the source can't, since code only knows what is declared in it. Keep the thing in a variable, a property or a list.
 
-### Property routines
+### Descriptions
 
-Braces keep code for later, so a property set to a packet is worked out each time it is read. `it` is the thing it was read from, even when the routine came from the kind.
+`someone`, `a lit lamp` and `an item that is not heavy` say what sort of thing, and not which one. You can ask about them:
 
 ```cas
-animal is a kind of item
-animal's noise is "a grunt"
-animal's hunger is 2
-animal's meals is 1
-animal's appetite is {its hunger * its meals}
-animal's greeting is {"[it] makes [its noise]."}
-dog is a kind of animal
-dog's noise is "a bark"
-Rex is a dog
-Rex's meals is 3
+lit is an adjective
+The lamp is an item in the den
+The cup is an item in the den
+The box is a container in the den
+the lamp is lit
 
-say Rex's appetite
-say Rex's greeting
+if a lit item is in the den, say 1
+if something that is lit is in the box, say 2
+if the den has a container, say 3
+if the lamp is a lit item, say 4
 ```
 ```says
-6
-Rex makes a bark.
+1
+3
+4
 ```
 
-The greeting is the animal's, and the noise in it is the dog's: whatever a routine reads through `it` can be overridden separately.
+`random` picks one, which can be told things: `someone random takes a random treasure`.
 
-Reading another thing's routine makes that thing `it` while it runs. In a longer routine, keep hold of the first one with `let me be it`.
+What can follow the kind: an adjective, `that is ...` or `who is ...`, `whose worth > 5`, `in the den`, `other than Bob`, and `(called x)`, which names what was found.
 
-To override a routine, set the property on the kind or the thing. There is no `super`. Naming the parent, as in `animal's greeting`, does run its routine, but with the kind `animal` as `it`. To use the parent's version, write it as a phrase and call that:
+## Actions
 
-```cas
-animal is a kind of item
-def at b1: plain greeting of (x) = "[x] looks up"
-animal's greeting is {plain greeting of it}
-dog is a kind of animal
-dog's greeting is {"[plain greeting of it] and wags"}
-Rex is a dog
-Tom is an animal
-
-say Tom's greeting
-say Rex's greeting
-```
-```says
-Tom looks up
-Rex looks up and wags
-```
-
-A property routine takes no arguments. When you need some, write a phrase that takes them, and have it read properties for whatever differs between kinds. When the arguments themselves decide what happens, use an action.
-
-### Actions as methods
+An action is something a person or thing does. Unlike a routine, it can be tried, refused, noticed and remembered.
 
 ```cas
 animal is a kind of item
@@ -218,15 +342,16 @@ It eats.
 It isn't hungry.
 ```
 
-Every rule whose condition is true runs, the closest first. One that ends in `instead` takes the place of all those less close. So calling the parent's version is what happens unless you say otherwise, and `instead` is the override.
+The rules are chosen as versions are, except that the closest goes first. A rule can depend on who does it, on both nouns, and on anything else: `when a dog digs`, `when putting the coal in a container`, `when feeding Rex and Rex is asleep`.
 
-A few things this can do that methods in most languages can't:
+A rule can be about four stages:
 
-* A rule can be chosen by the performer, by both nouns, and by anything else that is so: `when a dog digs`, `when putting the coal in a container`, `when feeding Rex and Rex is asleep`.
-* A rule for a kind can be written anywhere, including in another file, long after the kind.
-* A rule can be about a stage: `when trying to`, `when`, `when someone has` and `when failing to`. Refuse in the first, change things in the second, and report in the third.
+* `when trying to take the lamp`: before it happens. Refuse here if something is wrong.
+* `when taking the lamp`: doing it.
+* `when the player has taken the lamp`: it worked. Say so here.
+* `when failing to take the lamp`: it was stopped.
 
-In the last two stages the order is the other way round, so that what a story adds is said after what the library says.
+In the last two, the closest goes last, so that what a story adds is said after what the library says.
 
 An action belongs to a kind of performer, which can be any kind.
 
@@ -234,12 +359,12 @@ An action belongs to a kind of performer, which can be any kind.
 machine is a kind of entity
 The mill is a machine in the den
 The grain is an item in the den
+jammed is an adjective
 grinding is an action of machine
 when a machine grinds, say "[the actor] grinds [the noun]."
-when something tries to grind and the mill's jammed, refuse "It's jammed."
-the mill's jammed is false
+when something tries to grind and the mill is jammed, refuse "It's jammed."
 when typing "start", the mill grinds the grain
-when typing "jam", the mill's jammed is true
+when typing "jam", the mill is jammed
 ```
 ```play
 >start
@@ -249,247 +374,9 @@ The mill grinds the grain.
 It's jammed.
 ```
 
-There are two ways to perform one. `the mill grinds the grain` reads well, and is checked when the story is compiled. `mill.grind grain` works out the action's name as it runs, so a misspelling is only found then.
+`mill.grind grain` is another way to write `the mill grinds the grain`.
 
-An action gives nothing back. For an answer that depends on several things at once, let the rules set a variable, and wrap the action in a phrase. Every rule but the most general ends in `instead` here, so that only one sets it.
-
-```cas
-ghost is a kind of person
-Marley is a ghost in the den
-Bob is a person in the den
-The poker is an item in the den
-The silver knife is an item in the den
-
-harm starts at 0
-striking is an action of person
-when someone strikes, harm is 2
-when someone strikes a ghost, harm is 0 instead
-when someone strikes a ghost with the silver knife, harm is 5 instead
-
-def at b1: harm to (victim) from (weapon) {
-	the player strikes victim with weapon
-	harm
-}
-when typing "test", say [harm to Bob from poker, harm to Marley from poker, harm to Marley from silver knife]
-```
-```play
->test
-2, 0, and 5
-```
-
-## Routines
-
-### Phrases
-
-`def` makes a phrase, and its holes are its arguments. The body is one phrase after `=`, or a block, whose last line is what it gives back.
-
-```cas
-def shout (words) = say "[words]!"
-def at b1: sign of (n) {
-	if n < 0 {
-		"minus"
-	} else if n is 0 {
-		"zero"
-	} else {
-		"plus"
-	}
-}
-def at b-1: (x) to the power (n) {
-	let result be 1
-	repeat n times, result is result * x
-	result
-}
-def at b1: factorial (n) = if n < 2 {1} else {n * factorial (n - 1)}
-
-shout "Hi"
-say sign of (-3)
-say 2 * 3 to the power 2
-say factorial 5
-```
-```says
-Hi!
-minus
-18
-120
-```
-
-The words can go anywhere, and the same words with different holes are different phrases. `at` says how tightly it groups:
-
-* leave it out for a phrase that does something
-* `b1` for one that gives a value, so that `double 4 + 1` is 9
-* `b-1`, `c`, `d` and so on for an operator, by what it should group before
-* `e` for a condition
-
-A hole at the edge of a phrase takes only what groups tighter than the phrase itself, so anything bigger needs brackets, as `(-3)` and `(n - 1)` do. If you see "I can't read this at the end", try brackets first.
-
-`def` works only at the top level of a file, and can come after the lines that use it.
-
-### What a hole can take
-
-A hole with no kind takes a value, worked out before the body runs. The others are how a phrase does more than a function could:
-
-* `(where: place)` takes a variable or property itself, so the routine can change it.
-* `(test: condition)` reads what is there as a question, so that `is` asks.
-* `(body: tail)` takes a comma and a phrase, or a block.
-* `(body: code)`, `(test: unrun condition)`: `code` and `unrun` hand it over without running it.
-* `(item: fresh)` takes a new name, and `knowing item` on a later hole lets the code there use it.
-* `(which: property)` takes a property's name.
-* `(words: word)`, `rest`, `raw` and `digits` take text.
-* `(speed: speeds)` takes anything in a group of your own.
-
-```cas
-def double up (where: place) = @set(where, @get(where) * 2)
-gold starts at 5
-double up gold
-say gold
-
-def in speeds: slowly = 1
-def in speeds: at full speed = 10
-def at b1: distance walked (speed: speeds) = speed * 3
-say distance walked slowly
-say distance walked at full speed
-
-item's weight is 1
-The anvil is an item
-the anvil's weight is 90
-The pin is an item
-def at b1: most (which: property) in (items) = last of @sort(items, each of items as one, @get(@reference(one, which)))
-say most weight in [anvil, pin]
-```
-```says
-10
-3
-30
-anvil
-```
-
-A hole that holds a property can't follow `'s`, or be passed to `sorted by`. `@get(@reference(one, which))` reads it, and `@set` in place of `@get`, with a value, changes it.
-
-A hole can also have a guard, as in `(n: number) provided n mod 2 is 0`. In what the player types, a guard can ask anything. In source it only works on what can't change, such as a number written there, so it can't choose a routine by the kind of a thing. Use an action for that.
-
-### Conditions
-
-A phrase in the group `condition` can be asked wherever `if`, `while`, `when` or `where` can.
-
-```cas
-item's weight is 1
-The anvil is an item
-the anvil's weight is 90
-The pin is an item
-def in condition at e: (x: phrase) is heavy = whether x's weight > 10
-def in condition at e: (x: phrase) outweighs (y: phrase) = whether x's weight > y's weight
-
-if anvil is heavy, say "It is."
-if not pin is heavy, say "It isn't."
-if anvil outweighs pin, say "It does."
-say all instances of item where it is heavy
-```
-```says
-It is.
-It isn't.
-It does.
-anvil
-```
-
-`whether` turns a condition into a value. `is not heavy` isn't made for you: say `not pin is heavy`, or define it too.
-
-Rules see through these, so a rule about `the noun is heavy` is closer than one without it.
-
-### Control words
-
-`if` and `for each` are ordinary phrases in `kernel.cai`, and you can make your own the same way. `@packet(body)` is the code itself, where naming `body` runs it.
-
-```cas
-def repeat (body: tail) until (test: unrun condition) {
-	body
-	while not test, body
-}
-n starts at 0
-repeat {
-	n += 1
-} until n > 3
-say n
-
-def for every other (item: fresh) in (items) (body: tail knowing item) {
-	let wanted be false
-	for each one in items {
-		wanted is (whether not wanted)
-		if wanted, @map([one], item, @packet(body))
-	}
-}
-for every other x in ["a", "b", "c"], say x
-```
-```says
-4
-a
-c
-```
-
-`@map(list, name, packet)` runs a packet with a name standing for each item.
-
-### Leaving early
-
-`stop` is not `return` or `break`. It ends everything that is going on, as far out as the action being performed, or the whole turn if there is none, and then `each turn` doesn't run either. That is what `refuse` uses. `@attempt` is what holds it in, and is false if something stopped:
-
-```cas
-def count to three {
-	for each n in 1 to 5 {
-		say n
-		if n is 3, stop
-	}
-}
-when typing "count" {
-	if not @attempt({count to three}), say "It stopped."
-	say "Done."
-}
-```
-```play
->count
-1
-2
-3
-It stopped.
-Done.
-```
-
-To leave a routine with an answer, arrange it as `if` and `else`.
-
-### Packets as values
-
-A packet can be put in a variable, a property or a list, and naming it runs it. That gives you hooks that can be swapped in play.
-
-```cas
-chore starts as {say "You sweep."}
-when typing "work" {
-	chore
-	chore is {say "You've done enough."}
-}
-```
-```play
->work
-You sweep.
->work
-You've done enough.
-```
-
-A packet has no arguments, but it can be asked about something, which it calls `it`:
-
-```cas
-def at b1: (items) each through (action) = each of items as one, @about(one, @packet(action))
-def at b1: apply (action) to (x) = @about(x, @packet(action))
-say apply {it * it} to 7
-say [1, 2, 3] each through {it * 10}
-```
-```says
-49
-10, 20, and 30
-```
-
-A packet remembers the holes and `let`s it was made among, so it is a closure. It is easy to pass in and hard to give back: a phrase that ends in a packet has it run as soon as the result is named. To keep one, use braces where it is kept: `chore starts as {...}`, `let f be {...}`, `chore is {...}`, or `with chore {...}` for something new.
-
-### Routines that answer something
-
-These aren't called. They say when they run.
+## Other rules
 
 ```cas
 The lamp is an item in the den
@@ -514,19 +401,19 @@ The lamp flickers.
 The lamp hisses.
 ```
 
-* An event is like an action with nobody doing it, and `happen` sets it off. `before`, `when` and `after` work with one, and its `when` rules go from the general to the particular.
+* An event is like an action with nobody doing it. `happen` sets it off.
 * `becomes` runs straight after the change, whatever made it.
 * `each turn` runs after each command.
-* `when typing` answers the player. Its holes take scopes, such as `visible` and `held`, and groups of yours.
+* `when typing` answers the player.
 
-A scope is a routine that gives a list of things a hole may name:
+A hole in `when typing` says where to look for what was named. `held`, `visible`, `reachable`, `ground` and `directions` are in the library. Each is a routine called `things` and the word, that gives a list, so you can make your own:
 
 ```cas
 The apple is an item in the den
 The brick is an item in the den
 the apple is edible
-def scope snacks = everything in player's location where it is edible
-when typing "nibble [x: snacks]", say "You nibble [the x]."
+def things tasty = everything in player's location where it is edible
+when typing "nibble [x: tasty]", say "You nibble [the x]."
 ```
 ```play
 >nibble apple
@@ -535,35 +422,153 @@ You nibble the apple.
 You can't see any such thing.
 ```
 
-### Changing the library
+## Code for later
 
-`replace def` with the same head changes a phrase for everything that uses it, the library included. `Open Standard Library` in Intfic shows them all. For what an action does, write a rule instead: it is safer, and can be about one thing.
+Code in braces isn't run where it stands. It can be kept in a variable, a property or a list, and naming it runs it.
 
 ```cas
+chore starts as {say "You sweep."}
+when typing "work" {
+	chore
+	chore is {say "You've done enough."}
+}
+```
+```play
+>work
+You sweep.
+>work
+You've done enough.
+```
+
+In a property, `it` is the thing it was read from:
+
+```cas
+animal is a kind of item
+animal's hunger is 2
+animal's meals is 1
+animal's appetite is {its hunger * its meals}
+Rex is an animal
+Rex's meals is 3
+say Rex's appetite
+```
+```says
+6
+```
+
+`@about(x, code)` runs some code with `x` as `it`.
+
+## Leaving early
+
+`stop` is not `return` or `break`. It ends everything that is going on, as far out as the action being performed, or the whole turn if there is none. That is what `refuse` uses. `@attempt` holds it in, and is false if something stopped:
+
+```cas
+def count to three {
+	for each n in 1 to 5 {
+		say n
+		if n is 3, stop
+	}
+}
+when typing "count" {
+	if not @attempt({count to three}), say "It stopped."
+	say "Done."
+}
+```
+```play
+>count
+1
+2
+3
+It stopped.
+Done.
+```
+
+To leave a routine with an answer, arrange it as `if` and `else`.
+
+## Changing the library
+
+`replace def` puts yours in place of the library's, for everything that uses it. `Open Standard Library` in Intfic shows them all.
+
+```cas
+replace def status line = "Score: 0"
 replace def complaint for (scope) = "No such luck."
 ```
 ```play
 >take moon
+You can't see any such thing, unless you already have it.
+>x moon
 No such luck.
 ```
 
-### Host calls
+That one has versions, and only the most general was replaced. For what an action does, write a rule: it can be about one thing.
 
-`@name(...)` asks the VM directly. Most have a phrase that reads better, and `kernel.cai` and `world.cai` show which. These have none, or do more than theirs:
+## New grammar
 
-* `@get(place)`, `@set(place, value)`, `@reference(thing, property)`
-* `@packet(hole)`: what a hole holds, without running it
-* `@about(x, packet)`: run a packet with `x` as `it`
-* `@attempt(packet)`: hold in a `stop`
-* `@fail(text)`: stop with an error
-* `@sort(items, keys)`: sort one list by another
-* `@concat(...)`: join texts
+Most stories never need this part.
+
+A `def` is given values, and works on them as the game runs. A `match` is given words, and says how they are read. Use one for what a routine can't do:
+
+* change what it is given
+* take code, and run it when it likes, or several times
+* make a new name
+* take words that mean nothing elsewhere
+* group differently
+
+`if` and `for each` are matches, in `kernel.cai`.
+
+```cas
+match double up (where: code) = @set(@place(where), where * 2)
+gold starts at 5
+double up gold
+say gold
+
+match repeat (body: tail) until (test: unrun question) {
+	body
+	while not test, body
+}
+repeat {
+	gold += 1
+} until gold > 12
+say gold
+
+match in speeds: slowly = 1
+match in speeds: at full speed = 10
+match distance walked (speed: speeds) = speed * 3
+say distance walked at full speed
+
+match at b-1: (x) to the power (n) {
+	let result be 1
+	repeat n times, result is result * x
+	result
+}
+say 2 * 3 to the power 2
+```
+```says
+10
+13
+30
+18
+```
+
+What a hole can take:
+
+* nothing: any value, worked out first
+* `code`: any code, not run until it is named
+* `question`: something asked, as after `if`. `unrun question` is not asked until it is named.
+* `tail`: a comma and some code, or braces
+* `fresh`: a new name. `knowing item` on a later hole lets the code there use it.
+* `property`, `variable`: the name of one
+* `word`, `digits`, `rest`: text
+* the name of a group, like `speeds` above, which `match in` adds to
+
+`at` says how tightly it groups, from `a` to `h`. The list is at the top of `kernel.cai`.
+
+`design.md` has the rest, including how to say what can be told as well as asked.
 
 ## Which to use
 
-* It works something out: a phrase at `b1`.
-* It works something out from one thing, and kinds differ: a property routine.
-* It does something, and nothing needs to interfere: a phrase.
-* It does something, and it should be possible to refuse it, override it or react to it: an action.
-* It should happen because something else did: a rule, `becomes`, or an event.
-* It takes a block, a question or a new name: a phrase with a `tail`, `condition` or `fresh` hole.
+* It works something out, or does something simple: a `def`.
+* It depends on what sort of thing it is given: a `def` with versions.
+* It is something a thing can be: an adjective, or a `def` with `is` if it follows from something else.
+* Someone does it, and it could be refused or noticed: an action.
+* It happens because something else did: a rule, `becomes`, or an event.
+* It takes a block, a new name or a variable to change: a `match`.
