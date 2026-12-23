@@ -459,8 +459,7 @@ To leave a routine with an answer, arrange it as `if` and `else`.
 A packet can be put in a variable, a property or a list, and naming it runs it. That gives you hooks that can be swapped in play.
 
 ```cas
-chore is a variable
-chore is {say "You sweep."}
+chore starts as {say "You sweep."}
 when typing "work" {
 	chore
 	chore is {say "You've done enough."}
@@ -486,7 +485,7 @@ say [1, 2, 3] each through {it * 10}
 10, 20, and 30
 ```
 
-A packet remembers the holes and `let`s it was made among, so it is a closure. It is easy to pass in and hard to give back: a phrase that ends in a packet has it run as soon as the result is named. `starts as {...}` and `let f be {...}` run theirs too. To keep one, declare the variable, and then use `is`.
+A packet remembers the holes and `let`s it was made among, so it is a closure. It is easy to pass in and hard to give back: a phrase that ends in a packet has it run as soon as the result is named. To keep one, use braces where it is kept: `chore starts as {...}`, `let f be {...}`, `chore is {...}`, or `with chore {...}` for something new.
 
 ### Routines that answer something
 
@@ -515,7 +514,7 @@ The lamp flickers.
 The lamp hisses.
 ```
 
-* An event is like an action with nobody doing it, and `happen` sets it off. Use `when` or `before` with one. A rule with `after` never runs, since only actions are remembered as done. `when` rules already go from the general to the particular.
+* An event is like an action with nobody doing it, and `happen` sets it off. `before`, `when` and `after` work with one, and its `when` rules go from the general to the particular.
 * `becomes` runs straight after the change, whatever made it.
 * `each turn` runs after each command.
 * `when typing` answers the player. Its holes take scopes, such as `visible` and `held`, and groups of yours.

@@ -118,7 +118,7 @@ def repeat (n) times (body: tail) = @map(@range(1, n), "", @packet(body))
 
 // A name for the rest of the block. It can be told to be something else,
 // as a variable can. What this gives is what it begins as.
-def let (name: local) be (value) = value
+def let (name: local) be (value) = @packet(value)
 
 // Lists
 
@@ -165,8 +165,8 @@ def (name: variable) is a (type: variable-type) = nothing
 def in declaration: (name: fresh) starts at (value: rest) = @variable(name, nothing)
 def in declaration: (name: fresh) starts as (value: rest) = @variable(name, nothing)
 def in declaration: (name: fresh) starts empty = @variable(name, empty list)
-def (name: variable) starts at (value) = @set(@reference(name), value)
-def (name: variable) starts as (value) = @set(@reference(name), value)
+def (name: variable) starts at (value) = @set(@reference(name), @packet(value))
+def (name: variable) starts as (value) = @set(@reference(name), @packet(value))
 def (name: variable) starts empty = @set(@reference(name), empty list)
 
 // Places: what can be told to be something

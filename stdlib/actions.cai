@@ -236,7 +236,8 @@ def enact (act) by (who) on (what) and (other), then put back (old act), (old st
     stage is "doing"
     replaced is @follow(act's when-rules, whether act is not an action)
   }) {
-    if act is an action, @did(true, @list(act, who, what, other))
+    // Events too, or a rule for after one would never be true
+    @did(true, @list(act, who, what, other))
     stage is "done"
     @attempt({@follow(act's done-rules, true)})
   } else {

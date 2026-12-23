@@ -64,9 +64,9 @@ def made ready (made) given (settings) {
   for each setting in settings, @set(@reference(made, first of setting), last of setting)
   made ready made
 }
-def in settings: (name: property) (value) = @list(@list(name, value))
-def in settings: (name: property) (value), (rest: settings) = @join(@list(@list(name, value)), rest)
-def in settings: (name: property) (value) and (rest: settings) = @join(@list(@list(name, value)), rest)
+def in settings: (name: property) (value) = @list(@list(name, @packet(value)))
+def in settings: (name: property) (value), (rest: settings) = @join(@list(@list(name, @packet(value))), rest)
+def in settings: (name: property) (value) and (rest: settings) = @join(@list(@list(name, @packet(value))), rest)
 def at b1: made ready (thing) {
   thing's abstract is false
   thing's initialize

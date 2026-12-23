@@ -87,6 +87,20 @@ fn each_time_round_and_each_call_has_a_let_of_its_own() {
 }
 
 #[test]
+fn a_packet_waits_however_it_is_first_kept() {
+    let source = "n starts at 1\nlater starts as {n * 10}\ndog is a kind of item\nage, twice are properties\ncompile {\n  let soon be {n + 1}\n  let d be a new dog with age 4, twice {its age * 2} and description \"[it], [its age]\"\n  n is 5\n  say later\n  say soon\n  say d's twice\n  d's age is 6\n  say d's twice\n  say d's description\n}";
+    assert_eq!(says(source), "50\n6\n8\n12\nDog, 6\n");
+}
+
+#[test]
+fn an_event_can_be_met_before_and_after() {
+    let source = "ringing is an event\nafter ringing, say \"after\"\nafter ringing and the lamp is lit, say \"lit\" instead\nbefore ringing, say \"before\"\nwhen ringing, say \"ding\"\nafter every turn, say \"tock\"\nwhen every turn, say \"tick\"\nbefore ringing and the cup is lit, stop\nwhen typing \"ring\", happen ringing\nwhen typing \"light [x: visible]\", x is lit";
+    assert_eq!(guarded(source, &["ring", "ring", "light lamp", "ring", "light cup", "ring"]), [
+        "before\nding\nafter\ntick\ntock", "before\nding\nafter\ntick\ntock", "tick\ntock", "before\nding\nlit\ntick\ntock", "tick\ntock", "tick\ntock",
+    ]);
+}
+
+#[test]
 fn what_let_made_lasts_as_long_as_it_can_be_asked_for() {
     let defs = "def at b1: greeting for (who) {\n  let name be \"[who]!\"\n  \"Hello, [name]\"\n}\n";
     assert_eq!(says(&format!("{defs}say greeting for \"Bob\"")), "Hello, Bob!\n");
