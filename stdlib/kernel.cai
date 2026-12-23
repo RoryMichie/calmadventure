@@ -265,15 +265,13 @@ match at e: (name: variable) is a (type: value-type) = @fact(@contains(type, @ty
 
 match at g: (where: code) += (amount) = @set(@place(where), @add(where, amount))
 match at g: (where: code) -= (amount) = @set(@place(where), @subtract(where, amount))
-match put (value) at the front of (where: code) = @set(@place(where), @join(@list(value), where))
-match put (value) at the end of (where: code) = @set(@place(where), @join(where, @list(value)))
-match add (value) to (where: code) = @set(@place(where), @join(where, @list(value)))
-match remove (value) from (where: code) = @set(@place(where), @without(where, value))
+match put (value) at the front of (where: code) = @prepend(@place(where), value)
+match put (value) at the end of (where: code) = @append(@place(where), value)
+match add (value) to (where: code) = @append(@place(where), value)
+match remove (value) from (where: code) = @take-out(@place(where), value)
 match shuffle (where: code) = @set(@place(where), @shuffle(where))
 // The first of a list, which is no longer in it
 match at b1: draw from (where: code) {
   if where is empty, @fail("there is nothing left to draw")
-  let drawn be first of where
-  @set(@place(where), @from(where, 2))
-  drawn
+  @take-first(@place(where))
 }

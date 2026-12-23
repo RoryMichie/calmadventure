@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
 
 /// One symbol of a stream. Characters are zero and up; metacharacters are
@@ -28,21 +28,29 @@ pub enum Value {
     Text(Rc<str>),
     /// Text and packets, unravelled only when said. `it` is the object
     /// whose property the quote was read from.
-    Quote { parts: Rc<Vec<Value>>, it: Option<u32> },
+    Quote { parts: Rc<Items>, it: Option<u32> },
     /// A packet: code that has not been run.
     Code(Rc<Code>),
     Object(u32),
     Property(u32),
     Variable(u32),
     Place(Place),
-    List(Rc<Vec<Value>>),
+    List(Rc<Items>),
     Stream(Rc<Vec<Sym>>),
     /// What a block keeps for a name made by `let`. This is only ever in a
     /// frame; the value itself is in `World::cells`.
     Cell(u64),
 }
 
+/// What is in a list. Either end can be added to or taken from without
+/// moving the rest.
+pub type Items = VecDeque<Value>;
+
 impl Value {
+    pub fn list(items: Vec<Value>) -> Value {
+        Value::List(Rc::new(items.into()))
+    }
+
     /// What `@type` calls it.
     pub fn type_name(&self) -> &'static str {
         match self {

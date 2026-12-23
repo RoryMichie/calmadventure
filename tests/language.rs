@@ -390,6 +390,32 @@ fn each_one_of_remembers_for_itself() {
 }
 
 #[test]
+fn changing_a_list_changes_only_that_one() {
+    // The second has the same list until one of them changes
+    assert_eq!(says("L is [1, 2, 3]\nL starts as [1, 2, 3]\nM starts as L\nadd 4 to L\nput 0 at the front of L\nremove 2 from L\nremove 9 from L\nsay draw from L\nsay L\nsay M").as_str(), "0\n1, 3, and 4\n1, 2, and 3\n");
+    // One being gone through stays as it was
+    assert_eq!(says("L starts as [1, 2]\nfor each n in L, add n + 2 to L\nsay L"), "1, 2, 3, and 4\n");
+    // A list a thing has from its kind, or doesn't have yet
+    let source = "bag is a kind of item\nbag's marks is [1]\nThe sack is a bag\nThe purse is a bag\nadd 2 to the sack's marks\nadd 3 to the sack's marks\nadd 5 to the sack's notes\nnotes is a property\nsay sack's marks\nsay purse's marks\nsay sack's notes";
+    assert_eq!(says(source), "1, 2, and 3\n1\n5\n");
+    // One made by let, and one that isn't a list
+    assert_eq!(says("compile {\n  let l be []\n  for each n in 1 to 3, put n at the front of l\n  say l\n}"), "3, 2, and 1\n");
+    assert!(error("gold starts at 5\nadd 1 to gold").contains("needs a list and was given a number"));
+}
+
+#[test]
+fn a_change_to_a_list_is_noticed_and_undone() {
+    let source = "The cup is an item in the den\nthe cup's marks is [1]\nwhen the cup's marks contains 3, say \"no\"\n".replace("when the cup's marks contains 3, say \"no\"\n", "def (x) is full = count of x's marks > 2\nwhen the cup becomes full, say \"Full.\"\n")
+        + "L starts empty\nwhen typing \"mark\" {\n  add 7 to the cup's marks\n  add 7 to L\n  say count of L\n}";
+    assert_eq!(play(&source, 1, &["mark", "mark", "undo", "mark"]), ["1", "Full.\n2", "Undone.", "Full.\n2"]);
+}
+
+#[test]
+fn each_of_takes_all_that_follows() {
+    assert_eq!(says("M starts empty\nM is each of [1, 2] as x, x + 1\nsay M\nsay each of [1, 2] as x, x * 10 + 1"), "2 and 3\n11 and 21\n");
+}
+
+#[test]
 fn asking_about_text_doesnt_use_it_up() {
     // Asked once as play begins, and again at every change
     let source = "The cup is an item in the den\nthe cup's weight is 1\nthe cup's mood is \"[one of]1[or]2[or]3[at random][one of]a[or]b[stopping]\"\n\

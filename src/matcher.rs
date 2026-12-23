@@ -614,7 +614,7 @@ impl Matcher {
                 // One that ends a pattern takes in all it can, so that what
                 // comes after `where` includes any `and`
                 let least = match kind {
-                    Kind::Group { question: true, .. } if rest.is_empty() => found.iter().map(|r| r.end).max().unwrap_or(0),
+                    Kind::Group { question, .. } if rest.is_empty() && (*question || &**group == "tail") => found.iter().map(|r| r.end).max().unwrap_or(0),
                     _ => 0,
                 };
                 // Where a value is wanted, `taking` is the action, and not

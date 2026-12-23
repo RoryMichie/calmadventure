@@ -282,9 +282,5 @@ def everything visible = everything in player's location joined to everything in
 def everything in (holder) {
   @contents(holder) joined to everything inside each of @contents(holder)
 }
-def everything inside each of (holders) = flattened (each of holders as one, everything showing in one)
+def everything inside each of (holders) = @flatten(each of holders as one, everything showing in one)
 def everything showing in (one) = if one is see-through and one is not a person {everything in one} else empty list
-def flattened (lists) = flattened lists onto empty list
-def flattened (lists) onto (so far) {
-  if lists is empty {so far} else {flattened @from(lists, 2) onto (so far joined to first of lists)}
-}

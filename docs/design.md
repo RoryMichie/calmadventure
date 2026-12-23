@@ -167,7 +167,9 @@ if L contains x    if L contains a card whose worth is 1
 
 `draw from` takes the first off the list and gives it. `remove` and `without` take away one of what they are given and not all. Those with `worth` in them are for lists of things, by any property. A list is written on one line.
 
-A list is a value, so changing one in one variable changes no other. Things that can only be in one place, such as cards, are often better put in something than in a list: `move a random card in the deck to the hand`.
+Adding to either end and drawing take the same time however long the list is. `remove`, `without` and `contains` look through it from the front. `L joined to M` and `L without x` make a new list, so in a long loop `add x to L` is much quicker than `L is L joined to [x]`.
+
+A list is a value, so changing one in one variable changes no other. It is only copied when it has to be: the first time it is changed in a turn, for undo, or when something else has it too. Things that can only be in one place, such as cards, are often better put in something than in a list: `move a random card in the deck to the hand`.
 
 The contents of something, such as a room or what the player carries, are listed with the latest to arrive first. What has been there since before play comes after those, in the order it was written.
 

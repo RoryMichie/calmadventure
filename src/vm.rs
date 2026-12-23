@@ -69,7 +69,7 @@ pub const HOST_CALLS: &[&str] = &[
     // Running
     "if", "while", "run", "attempt", "stop", "fail", "and", "or", "fact", "deed", "tell", "place",
     // Lists
-    "map", "filter", "join", "count", "item", "contains", "from", "range", "without", "shuffle", "sort", "reverse",
+    "append", "prepend", "take-first", "take-out", "flatten", "map", "filter", "join", "count", "item", "contains", "from", "range", "without", "shuffle", "sort", "reverse",
     // English
     "indefinite", "english-list", "capital", "possessive", "singular-verb", "plural-verb", "mention", "mentioned", "only-asking",
     // The world
@@ -89,7 +89,7 @@ pub const HOST_CALLS: &[&str] = &[
 /// The host calls that would change a snapshot, so can't happen while
 /// matching.
 const WRITES: &[&str] = &[
-    "variable", "property", "object", "create", "become", "set", "move", "set-it", "rename", "alias", "random", "shuffle", "command",
+    "variable", "property", "object", "create", "become", "set", "append", "prepend", "take-first", "take-out", "move", "set-it", "rename", "alias", "random", "shuffle", "command",
     "use", "verb", "watch", "watch-each", "begin-watching", "did", "past-of", "fix-dice", "undo", "restart", "quit", "save", "restore",
 ];
 
@@ -416,16 +416,16 @@ impl Vm {
         };
         let rest: Vec<Sym> = stream[from.min(stream.len())..].iter().copied().filter(|c| *c >= 0).collect();
         let text = |t: &str| Value::Text(t.into());
-        let report = Value::List(Rc::new(vec![
+        let report = Value::list(vec![
             text(reason),
             text(far.scope.as_deref().unwrap_or("")),
             text(&show(&self.world, &rest)),
-            Value::List(Rc::new(choices)),
+            Value::list(choices),
             Value::Number(from as i64),
             Value::Number(to as i64),
             Value::Stream(stream.clone()),
             text(line.trim()),
-        ]));
+        ]);
         let start = self.world.meta("misunderstood");
         let before = self.world.metas.len();
         let stream = Rc::new(vec![start, self.world.symbol(report)]);
@@ -508,7 +508,7 @@ impl Vm {
     /// closer, and one that says `instead` replaces all that come after it
     /// there. All of that is settled before any runs. They can then be run
     /// from the other end.
-    fn follow(&mut self, rules: &[Value], general_first: bool) -> Result<bool, Signal> {
+    fn follow(&mut self, rules: &Items, general_first: bool) -> Result<bool, Signal> {
         struct Live {
             test: Rc<Code>,
             body: Value,
@@ -518,7 +518,7 @@ impl Vm {
         let mut live: Vec<Live> = Vec::new();
         for rule in rules {
             let Value::List(parts) = rule else { return fault("a rule has to be a list") };
-            let [Value::Code(test), body, instead] = &parts[..] else {
+            let (Some(Value::Code(test)), Some(body), Some(instead), 3) = (parts.front(), parts.get(1), parts.get(2), parts.len()) else {
                 return fault("a rule has to be a list of a condition, a body, and whether it is instead of others");
             };
             self.named.clear();
@@ -547,7 +547,7 @@ impl Vm {
 
     /// Whether anything done since a turn passes a test, the latest first.
     /// The test is run with the variables at `places` as they were then.
-    fn recall(&mut self, tried: bool, since: i64, places: &[Value], test: &Value) -> Result<bool, Signal> {
+    fn recall(&mut self, tried: bool, since: i64, places: &Items, test: &Value) -> Result<bool, Signal> {
         self.looked_at(Read::Past);
         let mut slots = Vec::new();
         for place in places {
@@ -646,7 +646,7 @@ impl Vm {
                 for node in nodes {
                     values.push(self.eval(node, env)?);
                 }
-                Ok(Value::List(Rc::new(values)))
+                Ok(Value::list(values))
             }
             Node::Call { def, args } => {
                 let vars = self.given(args, env)?;
@@ -672,7 +672,7 @@ impl Vm {
                     });
                 }
                 // What `let` made is no part of the world to anyone else
-                let own = name == "set" && matches!(values.first(), Some(Value::Place(Place::Cell(_))));
+                let own = ["set", "append", "prepend", "take-first", "take-out"].contains(&name.as_str()) && matches!(values.first(), Some(Value::Place(Place::Cell(_))));
                 if self.matching > 0 && !own && WRITES.contains(&name.as_str()) {
                     return fault(format!("@{name} would change the world, which can't be done while working out what a line means"));
                 }
@@ -1204,6 +1204,38 @@ impl Vm {
         }
     }
 
+    /// Change the list in a place. It is only copied if something else has
+    /// it too, such as the last turn's snapshot.
+    fn change_list<T>(&mut self, place: Place, name: &str, change: impl FnOnce(&mut Items) -> T) -> Result<T, Signal> {
+        if !matches!(place, Place::Cell(_)) {
+            self.before_change()?;
+        }
+        let held = match place {
+            Place::Variable(id) => self.world.variables.get_mut(id as usize),
+            Place::Cell(id) => Rc::make_mut(&mut self.world.cells).get_mut(&id),
+            Place::Property(object, key) => {
+                let held = self.world.objects[object as usize].props.get(&key);
+                if matches!(held, Some(Value::List(_))) { self.world.object_mut(object).props.get_mut(&key) } else { None }
+            }
+            Place::Location(_) => None,
+        };
+        if let Some(Value::List(items)) = held {
+            let result = change(Rc::make_mut(items));
+            match place {
+                Place::Variable(id) => self.changed(Read::Variable(id))?,
+                Place::Property(object, key) => self.changed(Read::Property(object, key))?,
+                Place::Cell(_) | Place::Location(_) => {}
+            }
+            return Ok(result);
+        }
+        // Nothing yet, or its kind's, or code that gives one
+        let value = self.get(place)?;
+        let mut items = Args { name, values: vec![value].into_iter() }.list()?;
+        let result = change(Rc::make_mut(&mut items));
+        self.host("set", vec![Value::Place(place), Value::List(items)], Mode::Tell)?;
+        Ok(result)
+    }
+
     /// A number from one to another, by splitmix64.
     fn random(&mut self, low: i64, high: i64) -> i64 {
         self.world.random = self.world.random.wrapping_add(0x9e37_79b9_7f4a_7c15);
@@ -1220,7 +1252,7 @@ impl Vm {
     fn host(&mut self, name: &str, args: Vec<Value>, mode: Mode) -> Outcome {
         let mut args = Args { name, values: args.into_iter() };
         let truth = |t: bool| Ok(Value::Bool(t));
-        let list = |items: Vec<Value>| Ok(Value::List(Rc::new(items)));
+        let list = |items: Vec<Value>| Ok(Value::list(items));
         match name {
             "nothing" => Ok(Value::Nothing),
             "true" => truth(true),
@@ -1297,6 +1329,47 @@ impl Vm {
                 }
                 list(out)
             }
+            // These change the list in a place, without copying it
+            "append" | "prepend" => {
+                let (place, value) = (args.place()?, args.next()?);
+                let front = name == "prepend";
+                self.change_list(place, name, |items| if front { items.push_front(value) } else { items.push_back(value) })?;
+                Ok(Value::Nothing)
+            }
+            "take-first" => {
+                let place = args.place()?;
+                let first = self.change_list(place, name, |items| items.pop_front())?;
+                self.run(first.unwrap_or(Value::Nothing))
+            }
+            "take-out" => {
+                let (place, unwanted) = (args.place()?, args.next()?);
+                // Comparing can run code, so it is done before the change
+                let items = Args { name, values: vec![self.get(place)?].into_iter() }.list()?;
+                let mut found = None;
+                for (index, item) in items.iter().enumerate() {
+                    if self.equal(item, &unwanted)? {
+                        found = Some(index);
+                        break;
+                    }
+                }
+                drop(items);
+                if let Some(index) = found {
+                    self.change_list(place, name, |items| items.remove(index))?;
+                }
+                Ok(Value::Nothing)
+            }
+            // A list of lists as one
+            "flatten" => {
+                let mut out = Vec::new();
+                for item in args.list()?.iter() {
+                    match item {
+                        Value::List(items) => out.extend(items.iter().cloned()),
+                        Value::Nothing => {}
+                        other => return args.wrong("lists", other),
+                    }
+                }
+                list(out)
+            }
             "count" => Ok(Value::Number(args.list()?.len() as i64)),
             "range" => {
                 let (low, high) = (args.number()?, args.number()?);
@@ -1308,7 +1381,7 @@ impl Vm {
             // A list without the first of its items that is something
             "without" => {
                 let (items, unwanted) = (args.list()?, args.next()?);
-                let mut left = items.to_vec();
+                let mut left: Vec<Value> = items.iter().cloned().collect();
                 for (index, item) in items.iter().enumerate() {
                     if self.equal(item, &unwanted)? {
                         left.remove(index);
@@ -1318,7 +1391,7 @@ impl Vm {
                 list(left)
             }
             "shuffle" => {
-                let mut items = args.list()?.to_vec();
+                let mut items: Vec<Value> = args.list()?.iter().cloned().collect();
                 for index in (1..items.len()).rev() {
                     let other = self.random(0, index as i64) as usize;
                     items.swap(index, other);
@@ -1705,7 +1778,7 @@ impl Vm {
                 let term = self.requirements(&condition);
                 let or_nothing = |v: Option<Value>| v.unwrap_or(Value::Nothing);
                 let moments = logic::moments(&term, variable).into_iter();
-                list(moments.map(|(value, mark)| Value::List(Rc::new(vec![or_nothing(value), or_nothing(mark)]))).collect())
+                list(moments.map(|(value, mark)| Value::list(vec![or_nothing(value), or_nothing(mark)])).collect())
             }
             // The same variable in what a condition says has been done
             "pasts" => {
@@ -1723,7 +1796,7 @@ impl Vm {
             // Something was tried, or done: the first is whether it worked
             "did" => {
                 let worked = args.next()?;
-                let what = args.list()?.to_vec();
+                let what: Vec<Value> = args.list()?.iter().cloned().collect();
                 let turn = self.world.turn;
                 self.before_change()?;
                 let deeds = Rc::make_mut(&mut self.world.deeds);
@@ -1872,10 +1945,10 @@ impl Args<'_> {
         }
     }
 
-    fn list(&mut self) -> Result<Rc<Vec<Value>>, Signal> {
+    fn list(&mut self) -> Result<Rc<Items>, Signal> {
         match self.next()? {
             Value::List(items) => Ok(items),
-            Value::Nothing => Ok(Rc::new(Vec::new())),
+            Value::Nothing => Ok(Rc::default()),
             other => self.wrong("a list", &other),
         }
     }
