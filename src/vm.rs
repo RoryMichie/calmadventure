@@ -11,7 +11,7 @@ use crate::watch::{Read, Watching};
 use crate::world::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 /// Why running something stopped early.
 #[derive(Debug, Clone, PartialEq)]
@@ -47,7 +47,7 @@ pub const HOST_CALLS: &[&str] = &[
     // Running
     "if", "while", "run", "attempt", "stop", "fail",
     // Lists
-    "map", "filter", "join", "count", "item", "contains", "from",
+    "map", "filter", "join", "count", "item", "contains", "from", "range", "without", "shuffle", "sort", "reverse",
     // English
     "indefinite", "english-list", "capital",
     // The world
@@ -67,7 +67,7 @@ pub const HOST_CALLS: &[&str] = &[
 /// The host calls that would change a snapshot, so can't happen while
 /// matching.
 const WRITES: &[&str] = &[
-    "variable", "property", "object", "create", "become", "set", "move", "set-it", "rename", "alias", "random", "command",
+    "variable", "property", "object", "create", "become", "set", "move", "set-it", "rename", "alias", "random", "shuffle", "command",
     "use", "verb", "watch", "watch-each", "begin-watching", "did", "past-of", "undo", "restart", "quit", "save", "restore",
 ];
 
@@ -82,6 +82,8 @@ const SETTLED: &[&str] = &[
 const KNOWN_GROUPS: &[&str] = &["phrase", "root", "declaration", "blank", "skim", "tail", "command", "pronoun", "verbatim"];
 
 const MAX_DEPTH: usize = 4000;
+const SWEEP_LEAST: usize = 256;
+const MAX_RANGE: i64 = 1_000_000;
 
 pub struct Vm {
     pub world: World,
@@ -107,6 +109,13 @@ pub struct Vm {
     /// Conditions as `logic` sees them, by where the packet is. Keeping
     /// the packet keeps its place from being used again.
     pub(crate) unfolded: HashMap<usize, (Rc<Code>, Rc<Term>)>,
+    /// The next cell's number. It never goes back, even by undo.
+    next_cell: u64,
+    /// Cells whose block has ended, but which something could still ask
+    /// for, with the frames that are in the way.
+    escaped: Vec<(Weak<Frame>, u64)>,
+    /// How many of those there can be before they are looked over.
+    sweep_at: usize,
 }
 
 impl Default for Vm {
@@ -133,12 +142,17 @@ impl Vm {
             reads: None,
             watching: None,
             unfolded: HashMap::new(),
+            next_cell: 0,
+            escaped: Vec::new(),
+            sweep_at: SWEEP_LEAST,
         }
     }
 
     /// Go to another state of the same story, giving the one left.
     pub fn replace_world(&mut self, world: World) -> World {
         self.watching = None;
+        // Those were cells of the other world
+        self.escaped.clear();
         std::mem::replace(&mut self.world, world)
     }
 
@@ -155,6 +169,12 @@ impl Vm {
     pub fn begins_phrase(&self, words: &str) -> bool {
         let Some(defs) = self.world.groups.get("phrase") else { return false };
         defs.iter().any(|i| {
+            // Nearly all of them differ at once
+            let Some(Elem::Literal(first)) = self.world.defs[*i].elems.first() else { return false };
+            let mut typed = words.chars();
+            if !first.iter().all(|c| typed.next().is_some_and(|t| t as Sym == *c)) {
+                return false;
+            }
             let mut lead = String::new();
             for elem in &self.world.defs[*i].elems {
                 match elem {
@@ -164,8 +184,97 @@ impl Vm {
                 }
             }
             let lead = lead.trim();
-            !lead.is_empty() && words.strip_prefix(lead).is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+            if lead.is_empty() {
+                return false;
+            }
+            // `item` and `total score` can be names, although `item 3 of
+            // things` and `total score of players` can't
+            let elems = &self.world.defs[*i].elems;
+            let whole = elems.iter().all(|e| matches!(e, Elem::Literal(_) | Elem::Space));
+            let mut later = elems.iter().skip_while(|e| matches!(e, Elem::Literal(_) | Elem::Space)).filter_map(|e| match e {
+                Elem::Literal(text) => Some(text.iter().filter_map(|c| char_of(*c)).collect::<String>()),
+                _ => None,
+            });
+            words.strip_prefix(lead).is_some_and(|rest| {
+                if whole && rest.is_empty() {
+                    return true;
+                }
+                let mut rest = rest;
+                rest.starts_with(' ')
+                    && later.all(|text| {
+                        let found = rest.find(text.trim()).map(|at| &rest[at + text.trim().len()..]);
+                        rest = found.unwrap_or("");
+                        found.is_some()
+                    })
+            })
         })
+    }
+
+    // What `let` makes
+
+    /// Run a block. Each name made in it is in a frame of its own, for the
+    /// statements after.
+    fn block(&mut self, nodes: &[Rc<Node>], env: &Env) -> Outcome {
+        if !nodes.iter().any(|n| matches!(**n, Node::Let(..))) {
+            let mut last = Value::Nothing;
+            for node in nodes {
+                last = self.eval(node, env)?;
+            }
+            return Ok(last);
+        }
+        let mut inner = env.clone();
+        let mut made = 0;
+        let mut result = Ok(Value::Nothing);
+        for node in nodes {
+            result = match &**node {
+                Node::Let(name, value) => self.eval(value, &inner).map(|value| {
+                    let after_last = self.world.cells.last_key_value().map_or(0, |(id, _)| id + 1);
+                    let id = self.next_cell.max(after_last);
+                    self.next_cell = id + 1;
+                    Rc::make_mut(&mut self.world.cells).insert(id, value);
+                    inner = Some(Rc::new(Frame { vars: vec![(name.clone(), Value::Cell(id))], parent: inner.take() }));
+                    made += 1;
+                    Value::Nothing
+                }),
+                _ => self.eval(node, &inner),
+            };
+            if result.is_err() {
+                break;
+            }
+        }
+        // A frame that something else has, such as a quote given back, may
+        // be asked for its name later
+        let mut held = false;
+        while made > 0 {
+            made -= 1;
+            let Some(frame) = inner.take() else { break };
+            let Some((_, Value::Cell(id))) = frame.vars.first() else { break };
+            let id = *id;
+            inner = frame.parent.clone();
+            held |= Rc::strong_count(&frame) > 1;
+            if held {
+                self.escaped.push((Rc::downgrade(&frame), id));
+            } else {
+                Rc::make_mut(&mut self.world.cells).remove(&id);
+            }
+        }
+        if self.escaped.len() >= self.sweep_at {
+            self.sweep();
+        }
+        result
+    }
+
+    /// Let go of the cells nothing can ask for any more.
+    fn sweep(&mut self) {
+        let (kept, gone): (Vec<_>, Vec<_>) = std::mem::take(&mut self.escaped).into_iter().partition(|(frame, _)| frame.strong_count() > 0);
+        self.escaped = kept;
+        self.sweep_at = SWEEP_LEAST.max(self.escaped.len() * 2);
+        if !gone.is_empty() {
+            let cells = Rc::make_mut(&mut self.world.cells);
+            for (_, id) in gone {
+                cells.remove(&id);
+            }
+        }
     }
 
     // The loop everything comes down to
@@ -266,6 +375,7 @@ impl Vm {
     pub fn run(&mut self, value: Value) -> Outcome {
         match value {
             Value::Code(code) => self.eval(&code.node, &code.env),
+            Value::Cell(id) => self.get(Place::Cell(id)),
             value => Ok(value),
         }
     }
@@ -441,14 +551,13 @@ impl Vm {
                 let value = self.local(name, env)?;
                 self.run(value)
             }
-            Node::Packet(name) => self.local(name, env),
-            Node::Block(nodes) => {
-                let mut last = Value::Nothing;
-                for node in nodes {
-                    last = self.eval(node, env)?;
-                }
-                Ok(last)
-            }
+            Node::Packet(name) => self.packet(name, env),
+            Node::Place(name) => match self.local(name, env)? {
+                Value::Cell(id) => Ok(Value::Place(Place::Cell(id))),
+                _ => fault(format!("\"{name}\" is what a hole holds here, so it can't be changed")),
+            },
+            Node::Block(nodes) => self.block(nodes, env),
+            Node::Let(_, inner) => self.eval(inner, env),
             Node::List(nodes) => {
                 let mut values = Vec::with_capacity(nodes.len());
                 for node in nodes {
@@ -463,7 +572,7 @@ impl Vm {
                         Arg::Run(node) => self.eval(node, env)?,
                         // A hole passed straight on is the same packet
                         Arg::Unrun(node) => match &**node {
-                            Node::Local(name) => self.local(name, env)?,
+                            Node::Local(name) => self.packet(name, env)?,
                             _ => Value::Code(Rc::new(Code { node: node.clone(), env: env.clone() })),
                         },
                     };
@@ -472,12 +581,14 @@ impl Vm {
                 self.call(*def, vars)
             }
             Node::Host { name, args } => {
-                if self.matching > 0 && WRITES.contains(&name.as_str()) {
-                    return fault(format!("@{name} would change the world, which can't be done while working out what a line means"));
-                }
                 let mut values = Vec::with_capacity(args.len());
                 for arg in args {
                     values.push(self.eval(arg, env)?);
+                }
+                // What `let` made is no part of the world to anyone else
+                let own = name == "set" && matches!(values.first(), Some(Value::Place(Place::Cell(_))));
+                if self.matching > 0 && !own && WRITES.contains(&name.as_str()) {
+                    return fault(format!("@{name} would change the world, which can't be done while working out what a line means"));
                 }
                 self.host(name, values)
             }
@@ -487,6 +598,15 @@ impl Vm {
 
     fn local(&self, name: &str, env: &Env) -> Outcome {
         look_up(env, name).ok_or_else(|| Signal::Fault(format!("\"{name}\" has nothing in it here")))
+    }
+
+    /// What is in a hole, as it is. What `let` made is only ever handed on
+    /// as something that asks for it, which keeps it from going.
+    fn packet(&self, name: &Name, env: &Env) -> Outcome {
+        Ok(match self.local(name, env)? {
+            Value::Cell(_) => Value::Code(Rc::new(Code { node: Rc::new(Node::Local(name.clone())), env: env.clone() })),
+            value => value,
+        })
     }
 
     fn call(&mut self, index: usize, vars: Vec<(Name, Value)>) -> Outcome {
@@ -553,7 +673,7 @@ impl Vm {
         match node {
             Node::Literal(_) | Node::Object(_) => true,
             Node::Local(_) | Node::Packet(_) => in_body,
-            Node::Variable(_) | Node::Named(..) | Node::Deferred(..) | Node::Choice { .. } => false,
+            Node::Variable(_) | Node::Let(..) | Node::Place(_) | Node::Named(..) | Node::Deferred(..) | Node::Choice { .. } => false,
             Node::Block(nodes) | Node::List(nodes) => nodes.iter().all(|n| self.settled(n, in_body, depth)),
             Node::Host { name, args } => SETTLED.contains(&name.as_str()) && args.iter().all(|n| self.settled(n, in_body, depth)),
             Node::Call { def, args } => {
@@ -673,7 +793,7 @@ impl Vm {
                 let value = self.world.variables[*id as usize].clone();
                 self.render_into(&value, out, saying)?;
             }
-            Value::Code(_) => {
+            Value::Code(_) | Value::Cell(_) => {
                 let value = self.run(value.clone())?;
                 self.render_into(&value, out, saying)?;
             }
@@ -734,8 +854,13 @@ impl Vm {
         match place {
             Place::Variable(id) => self.looked_at(Read::Variable(id)),
             Place::Property(object, property) => self.looked_up(object, Some(property)),
+            Place::Cell(_) => {}
         }
         match place {
+            Place::Cell(id) => match self.world.cells.get(&id).cloned() {
+                Some(value) => self.run(value),
+                None => fault("this was made by let in a block that has ended"),
+            },
             Place::Variable(id) => {
                 let value = self.world.variables[id as usize].clone();
                 self.run(value)
@@ -752,6 +877,17 @@ impl Vm {
                 None => Ok(Value::Nothing),
             },
         }
+    }
+
+    /// A number from one to another, by splitmix64.
+    fn random(&mut self, low: i64, high: i64) -> i64 {
+        self.world.random = self.world.random.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.world.random;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^= z >> 31;
+        let span = (high as i128 - low as i128 + 1) as u128;
+        (low as i128 + ((z as u128 * span) >> 64) as i128) as i64
     }
 
     // Host calls
@@ -869,6 +1005,57 @@ impl Vm {
                 list(out)
             }
             "count" => Ok(Value::Number(args.list()?.len() as i64)),
+            "range" => {
+                let (low, high) = (args.number()?, args.number()?);
+                if high.saturating_sub(low) >= MAX_RANGE {
+                    return fault(format!("{low} to {high} is too many numbers for a list"));
+                }
+                list((low..=high).map(Value::Number).collect())
+            }
+            // A list without the first of its items that is something
+            "without" => {
+                let (items, unwanted) = (args.list()?, args.next()?);
+                let mut left = items.to_vec();
+                for (index, item) in items.iter().enumerate() {
+                    if self.equal(item, &unwanted)? {
+                        left.remove(index);
+                        break;
+                    }
+                }
+                list(left)
+            }
+            "shuffle" => {
+                let mut items = args.list()?.to_vec();
+                for index in (1..items.len()).rev() {
+                    let other = self.random(0, index as i64) as usize;
+                    items.swap(index, other);
+                }
+                list(items)
+            }
+            // A list in order, of itself or of a second one that goes with
+            // it item by item
+            "sort" => {
+                let items = args.list()?;
+                let keys = if args.values.len() > 0 { args.list()? } else { items.clone() };
+                if keys.len() != items.len() {
+                    return fault("@sort needs as many things to sort by as there are to sort");
+                }
+                let mut numbered = Vec::new();
+                for (key, item) in keys.iter().zip(items.iter()) {
+                    numbered.push(match key {
+                        Value::Number(n) => ((*n, String::new()), item.clone()),
+                        Value::Text(_) | Value::Quote { .. } => ((0, self.render(key)?.to_lowercase()), item.clone()),
+                        _ => return fault(format!("only numbers and texts can be put in order, and this has a {}", key.type_name())),
+                    });
+                }
+                let is_number = |v: &Value| matches!(v, Value::Number(_));
+                if keys.iter().any(is_number) && !keys.iter().all(is_number) {
+                    return fault("numbers and texts can't be put in order together");
+                }
+                numbered.sort_by(|a, b| a.0.cmp(&b.0));
+                list(numbered.into_iter().map(|(_, item)| item).collect())
+            }
+            "reverse" => list(args.list()?.iter().rev().cloned().collect()),
             "item" => {
                 let items = args.list()?;
                 let index = args.number()?;
@@ -986,6 +1173,7 @@ impl Vm {
             }
             "reference" => match args.next()? {
                 Value::Variable(id) => Ok(Value::Place(Place::Variable(id))),
+                place @ Value::Place(Place::Cell(_)) => Ok(place),
                 Value::Object(object) => {
                     let key = match args.next()? {
                         Value::Property(id) => id,
@@ -1004,8 +1192,16 @@ impl Vm {
             "set" => {
                 let place = args.place()?;
                 let value = args.next()?;
+                if let Place::Cell(id) = place {
+                    let Some(kept) = Rc::make_mut(&mut self.world.cells).get_mut(&id) else {
+                        return fault("this was made by let in a block that has ended");
+                    };
+                    *kept = value.clone();
+                    return Ok(value);
+                }
                 self.before_change()?;
                 match place {
+                    Place::Cell(_) => {}
                     Place::Variable(id) => {
                         self.world.variables[id as usize] = value.clone();
                         self.changed(Read::Variable(id))?;
@@ -1022,7 +1218,7 @@ impl Vm {
                     self.looked_up(object, Some(key));
                     truth(self.world.property(object, key).is_some())
                 }
-                Place::Variable(_) => truth(true),
+                Place::Variable(_) | Place::Cell(_) => truth(true),
             },
             "move" => {
                 let object = args.object()?;
@@ -1101,14 +1297,7 @@ impl Vm {
                 if high < low {
                     return fault(format!("there are no numbers from {low} to {high}"));
                 }
-                // splitmix64
-                self.world.random = self.world.random.wrapping_add(0x9e37_79b9_7f4a_7c15);
-                let mut z = self.world.random;
-                z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-                z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-                z ^= z >> 31;
-                let span = (high as i128 - low as i128 + 1) as u128;
-                Ok(Value::Number((low as i128 + ((z as u128 * span) >> 64) as i128) as i64))
+                Ok(Value::Number(self.random(low, high)))
             }
 
             "command" => {
@@ -1285,6 +1474,7 @@ impl Vm {
             "begin-turn" => {
                 self.turned = true;
                 self.world.turn += 1;
+                self.sweep();
                 Ok(Value::Nothing)
             }
             "undo" => Err(Signal::Host(Request::Undo)),
@@ -1322,7 +1512,7 @@ impl Args<'_> {
             Value::Code(_) => "a packet",
             Value::Object(_) => "a thing",
             Value::Property(_) => "a property",
-            Value::Variable(_) | Value::Place(_) => "a place",
+            Value::Variable(_) | Value::Place(_) | Value::Cell(_) => "a place",
             Value::List(_) => "a list",
             Value::Stream(_) => "a stream",
         };

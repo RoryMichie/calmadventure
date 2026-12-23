@@ -10,6 +10,18 @@ def in declaration: (owner: fresh)'s (name: fresh) is (value: rest) = @property(
 def (name: property) is an adjective = nothing
 def (name: property) is a property = nothing
 
+// Several at once: suit, rank and worth are properties
+def in declaration: (names: new-properties) are properties = nothing
+def in declaration: (names: new-properties) are adjectives = nothing
+def in new-properties: (name: fresh) = @property(name)
+def in new-properties: (name: fresh), (rest: new-properties) = @property(name)
+def in new-properties: (name: fresh) and (rest: new-properties) = @property(name)
+def (names: properties) are properties = nothing
+def (names: properties) are adjectives = nothing
+def in properties: (name: property) = nothing
+def in properties: (name: property), (rest: properties) = nothing
+def in properties: (name: property) and (rest: properties) = nothing
+
 // Kinds. A kind is a thing others take their properties from.
 
 abstract is a property
@@ -34,6 +46,16 @@ def at g: (thing) is (article: a-or-an) (kind) in (holder) {
 }
 def at b1: all instances of (kind) = @instances(kind) where it is not abstract
 def at b1: a new (kind) = made ready @create(kind)
+// A new card with suit s, rank r and worth n. This is after arithmetic, so
+// that in "worth n * 10" it is n that is multiplied.
+def at d1: a new (kind) with (settings: settings) {
+  let made be @create(kind)
+  for each setting in settings, @set(@reference(made, first of setting), last of setting)
+  made ready made
+}
+def in settings: (name: property) (value) = @list(@list(name, value))
+def in settings: (name: property) (value), (rest: settings) = @join(@list(@list(name, value)), rest)
+def in settings: (name: property) (value) and (rest: settings) = @join(@list(@list(name, value)), rest)
 def at b1: made ready (thing) {
   thing's abstract is false
   thing's initialize
@@ -77,6 +99,14 @@ def at g: (thing) becomes (adjective: property) = @set(@reference(thing, adjecti
 def at g: (thing) becomes not (adjective: property) = @set(@reference(thing, adjective), false)
 def in condition at e: (x: phrase) is (adjective: property) = @get(@reference(x, adjective))
 def in condition at e: (x: phrase) is not (adjective: property) = @not(@get(@reference(x, adjective)))
+
+// Lists of things by a property they have
+
+def at b1: every (name: property) of (items) = each of items as one, @get(@reference(one, name))
+def at b1: total (name: property) of (items) = total of (each of items as one, @get(@reference(one, name)))
+def at b1: highest (name: property) of (items) = highest of (each of items as one, @get(@reference(one, name)))
+def at b1: lowest (name: property) of (items) = lowest of (each of items as one, @get(@reference(one, name)))
+def at d1: (items) sorted by (name: property) = @sort(items, each of items as one, @get(@reference(one, name)))
 
 initialize is a property
 def to initialize (thing) (body: tail) = @set(@reference(thing, initialize), @packet(body))

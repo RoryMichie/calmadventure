@@ -93,6 +93,7 @@ fn parse_kind(text: &str) -> Result<Kind, String> {
         "word" => Kind::Word,
         "digits" => Kind::Digits,
         "fresh" => Kind::Fresh,
+        "local" => Kind::Local,
         "raw" => Kind::Raw,
         "rest" => Kind::Rest,
         "line" => Kind::Line,

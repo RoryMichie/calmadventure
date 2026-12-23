@@ -69,6 +69,89 @@ fn bare_code_runs_now_and_braces_wait() {
 }
 
 #[test]
+fn let_names_something_for_the_rest_of_a_block() {
+    let source = "gold is a number\ngold is 5\ncompile {\n  let gold be 1\n  gold += 1\n  let the big sum be gold * 10\n  if true {\n    gold is gold + 1\n    let gold be \"inner\"\n    say gold\n  }\n  say \"[gold] and [big sum]\"\n}\nsay gold";
+    assert_eq!(says(source), "inner\n3 and 20\n5\n");
+    // A name made later in a block hides nothing before it, or outside it
+    assert!(error("compile {\n  say sum\n  let sum be 1\n}").contains("can't read this from \"sum\""));
+    assert!(error("compile {\n  let sum be 1\n}\nsay sum").contains("can't read this from \"sum\""));
+    assert!(error("let sum be 1").contains("a line of a block"));
+    // One hiding another that could be changed can't be itself
+    assert!(error("compile {\n  let x be 1\n  for each x in [2], x += 1\n}").contains("can't read this"));
+}
+
+#[test]
+fn each_time_round_and_each_call_has_a_let_of_its_own() {
+    let source = "def at b1: factorial (n) {\n  let below be n - 1\n  if n < 2 {1} else {(factorial below) * (below + 1)}\n}\nsay factorial 10\nkept is a list\nfor each n in 1 to 3 {\n  let double be n * 2\n  add {double} to kept\n}\nfor each one in kept, say run one";
+    assert_eq!(says(source), "3628800\n2\n4\n6\n");
+}
+
+#[test]
+fn what_let_made_lasts_as_long_as_it_can_be_asked_for() {
+    let defs = "def at b1: greeting for (who) {\n  let name be \"[who]!\"\n  \"Hello, [name]\"\n}\n";
+    assert_eq!(says(&format!("{defs}say greeting for \"Bob\"")), "Hello, Bob!\n");
+    let left = |source: &str| {
+        let source = source.to_string();
+        with_stack(move || compile(&source).unwrap_or_else(|e| panic!("{e}")).0.cells.len())
+    };
+    assert_eq!(left("for each n in 1 to 5000 {\n  let x be n\n  x += 1\n}"), 0);
+    // Those that got out are looked over now and then
+    let some = left(&format!("{defs}for each n in 1 to 5000 {{\n  let x be text of greeting for n\n}}"));
+    assert!(some < 300, "{some}");
+}
+
+#[test]
+fn let_can_be_undone_and_used_while_matching() {
+    let source = "note is a variable\nwhen typing \"start\" {\n  let n be 1\n  note is {\n    n += 1\n    n\n  }\n}\nwhen typing \"more\", say note\ndef at b1: doubled (n) {\n  let sum be n\n  sum += n\n  sum\n}\ndef in big: (n: number) provided doubled n > 10 = n\nwhen typing \"big [n: big]\", say \"big\"";
+    assert_eq!(play(source, 1, &["start", "more", "more", "undo", "more", "big 6", "big 5"]), ["", "2", "3", "Undone.", "3", "big", "I don't understand that sentence."]);
+}
+
+#[test]
+fn lists_can_be_made_and_changed() {
+    let source = "L starts empty\nadd 3 to L\nadd 1 to L\nadd 2 to L\nsay L\nremove 1 from L\nsay L\nsay draw from L\nsay L\nL is [5, \"five\", [1, 2]]\nsay count of L\nsay last of L\nsay item 2 of L\nsay count of []\nsay [2 to 4]\nsay count of [4 to 2]";
+    assert_eq!(says(source), "3, 1, and 2\n3 and 2\n3\n2\n3\n1 and 2\nfive\n0\n2, 3, and 4\n0\n");
+    let source = "L starts as [3, 1, 2]\nsay total of L\nsay highest of L\nsay lowest of L\nsay L sorted\nsay L sorted reversed\nsay L without 1\nsay [\"b\", \"C\", \"a\"] sorted\nsay smaller of 3 and 2\nsay larger of 3 and 2\nrepeat 2 times, say \"hey\"\nsay \"[[1, 2] listed]\"";
+    assert_eq!(says(source), "6\n3\n1\n1, 2, and 3\n3, 2, and 1\n3 and 2\na, b, and C\n2\n3\nhey\nhey\n1 and 2\n");
+    assert!(error("L starts empty\nsay draw from L").contains("nothing left to draw"));
+    assert!(error("say [1, \"a\"] sorted").contains("can't be put in order together"));
+}
+
+#[test]
+fn shuffling_keeps_everything_and_goes_with_the_dice() {
+    let source = "L starts as [1 to 20]\nwhen typing \"shuffle\" {\n  shuffle L\n  say L\n}\nwhen typing \"sort\", say L sorted";
+    let answers = play(source, 1, &["sort", "shuffle", "sort", "undo", "undo", "shuffle"]);
+    assert_eq!(answers[0], answers[2]);
+    assert_ne!(answers[0], answers[1]);
+    assert_eq!(answers[1], answers[5]);
+}
+
+#[test]
+fn things_can_be_made_with_properties_and_listed_by_them() {
+    let source = "card is a kind of entity\nsuit, rank and worth are properties\nred, shiny are adjectives\ncard's worth is 1\ntotal score starts at 5\nL starts empty\nfor each n in 1 to 3 {\n  add a new card with rank n + 1, suit \"s[n]\" and worth n * 10 to L\n}\nadd a new card with rank 9 to L\nsay total worth of L\nsay highest rank of L\nsay every suit of (L sorted by rank reversed)\nsay (first of (L sorted by worth))'s rank\nif L contains a card whose worth is 20, say \"yes\"\nif L contains a card whose worth > 30, say \"no\"\nif L contains a card whose suit is \"s3\", say \"s3\"\nsay total score";
+    assert_eq!(says(source), "61\n9\n, s3, s2, and s1\n9\nyes\ns3\n5\n");
+}
+
+#[test]
+fn starting_a_variable_is_not_setting_one() {
+    assert!(error("gold starts at 5\nglod is 6").contains("can't read this from \"glod"));
+}
+
+#[test]
+fn blackjack_can_be_played_for_a_long_time() {
+    let answers = with_stack(|| {
+        let mut vm = Vm::default();
+        vm.compile_text(include_str!("../games/blackjack.cas"), "blackjack.cas").unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let (mut game, _) = Game::start(vm.world, 1, "unused.sav".into());
+        (0..40).flat_map(|_| ["bet 1", "hit", "stand"]).map(|line| game.turn(line)).collect::<Vec<_>>()
+    });
+    let all = answers.join("");
+    assert!(!all.contains("wrong"), "{all}");
+    for end in ["Bust!", "You win!", "You lose.", "It's a draw."] {
+        assert!(all.contains(end), "no {end}");
+    }
+}
+
+#[test]
 fn quotes_wait_to_be_said() {
     let source = "gold is a number\ngold is 5\nnote is a variable\nfixed note is a variable\nnote is \"[gold] coins\"\nfixed note is text of note\ngold is 9\nsay note\nsay fixed note";
     assert_eq!(says(source), "9 coins\n5 coins\n");

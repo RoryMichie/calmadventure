@@ -19,4 +19,4 @@ when typing "prepare", player.prepare
 * `cargo run -- build games/bedroom.cas` writes `bedroom.cab`, which plays without compiling.
 * `cargo run -- check games/bedroom.cas` only looks for mistakes.
 
-`docs/design.md` is how it works. `games/house.cas` uses most of the standard library, which is in `stdlib/`.
+`docs/design.md` is how it works. `games/house.cas` uses most of the standard library, which is in `stdlib/`, and `games/blackjack.cas` is a game made of lists, `let` and cards.

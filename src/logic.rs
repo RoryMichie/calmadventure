@@ -68,7 +68,11 @@ enum Scope {
 impl Scope {
     fn look_up(&self, name: &str) -> Option<Held> {
         match self {
-            Scope::Made(env) => look_up(env, name).map(Held::Fixed),
+            Scope::Made(env) => look_up(env, name).map(|value| match value {
+                // What is in it may change
+                Value::Cell(id) => Held::Term(Rc::new(Host("cell".into(), vec![Rc::new(Known(Value::Number(id as i64)))]))),
+                value => Held::Fixed(value),
+            }),
             Scope::Holes(holes, outer) => match holes.iter().find(|(n, _)| &**n == name) {
                 Some((_, held)) => Some(held.clone()),
                 None => outer.look_up(name),
@@ -139,7 +143,7 @@ impl Unfolder<'_> {
                 self.unfold(inner, &Scope::Holes(Rc::new(holes), Rc::new(scope.clone())))
             }
             Node::Deferred(_, inner) => self.unfold(inner, scope),
-            Node::Choice { .. } => term(Unknown),
+            Node::Choice { .. } | Node::Let(..) | Node::Place(_) => term(Unknown),
             Node::Call { def, args } => {
                 let mut holes = Vec::with_capacity(args.len());
                 for (name, arg) in args {

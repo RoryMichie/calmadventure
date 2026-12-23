@@ -36,6 +36,7 @@ A hole is `(name: kind)`. The kinds:
 * a scope's name: one of the things in that scope.
 * `word`, `digits`, `rest` (of the line), `line` (the same, up to a comment), `raw`, `raw except <characters>`: text.
 * `fresh`: words that need not mean anything yet.
+* `local`: words to name something by for the rest of a block.
 * `doing`, `does`, `do` and `done`: an action, as in `taking`, `takes`, `to take` and `has taken`. `doing` is also an event.
 * `naming`: words for `@call` to name something by.
 * `block`, `declarations`, `variable`, `property`, `symbol`: as the kernel uses them.
@@ -76,9 +77,43 @@ A quote is text and packets. `say` unravels it, and `text of` does so without sa
 
 The top level of a story runs in the compiler, and the world it leaves is the story. `initialize` runs for each thing when play begins, and for a thing made in play when it is made. So a random number at the top level is the same for everyone, and one in `initialize` is new each game.
 
-Names are global. The names of holes hide them, decided where the code is written and not where it runs.
+Names are global, apart from holes and what `let` makes. Those hide global names, decided where the code is written and not where it runs.
 
 `is` tells, except in a `condition` hole, where it asks. A condition can be any value, but never something told.
+
+## Variables and properties
+
+```
+chips starts at 100
+deck starts empty
+suit, rank and worth are properties
+card's worth is 1
+let c be a new card with suit "hearts", rank "ace" and worth 11
+```
+
+`starts at`, or `starts as`, declares a variable and gives it a value. `chips is 100` only sets one, so that a misspelt name is an error and not a new variable. `gold is a number` declares one too, starting at 0; the types say only what a variable starts as. A property given to a kind is what everything of that kind starts with.
+
+`let` names something for the rest of the block it is in. It can be changed as a variable can, with `is` and `+=`. Each time through a loop, and each call, has its own. It is a pattern like any other: a hole of the kind `local` makes the name, and what the body gives is its first value. It works only as a line of a block.
+
+A packet or quote that uses a `let` can outlive the block, and still finds it. The value is part of the world, so undo and saving include it.
+
+## Lists
+
+```
+[1, 2, 3]    [1 to 13]    []
+for each n in 1 to 13, ...    repeat 2 times, ...
+add x to L    remove x from L    shuffle L    draw from L
+count of L    first of L    last of L    item 3 of L    random item of L
+total of L    highest of L    lowest of L
+L sorted    L reversed    L without x    shuffled L    L joined to M
+L where it is lit    each of L as x, ...
+every worth of L    total worth of L    highest worth of L    L sorted by worth
+if L contains x    if L contains a card whose worth is 1
+```
+
+`draw from` takes the first off the list and gives it. `remove` and `without` take away one of what they are given and not all. Those with `worth` in them are for lists of things, by any property. A list is written on one line.
+
+A list is a value, so changing one in one variable changes no other. Things that can only be in one place, such as cards, are often better put in something than in a list: `move a random card in the deck to the hand`. Contents are in the order things were made and not the order they arrived.
 
 ## Types
 

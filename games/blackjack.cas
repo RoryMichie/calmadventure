@@ -1,0 +1,98 @@
+// Blackjack against a dealer who draws to 17. A table game more than a
+// story, to show lists, let, and things made in play.
+
+use stdlib.cai
+
+story title is "Blackjack"
+
+The casino is a room
+play begins here
+description "One table, one dealer, and no clocks. You can bet, hit and stand."
+
+// Cards are things, and are always in one of these
+
+card is a kind of entity
+suit, rank and worth are properties
+The deck is an entity
+The hand is an entity
+The house is an entity
+
+chips starts at 100
+stake starts at 0
+
+when play begins {
+  let ranks be ["ace", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "jack", "queen", "king"]
+  for each s in ["clubs", "diamonds", "hearts", "spades"] {
+    for each n in 1 to 13 {
+      let c be a new card with suit s, rank item n of ranks and worth smaller of n and 10
+      move c to the deck
+    }
+  }
+}
+
+def deal to (holder) = move a random card in the deck to holder
+
+// An ace is worth 1, or 11 if there is room for it
+def at b1: score of (holder) {
+  let sum be total worth of holder's contents
+  if holder's contents contains a card whose worth is 1 and sum < 12, sum += 10
+  sum
+}
+def at b1: face of (c) = "the [c's rank] of [c's suit]"
+def at b1: cards in (holder) = each of holder's contents as c, face of c
+
+def show hand = say "You have [cards in hand]: [score of hand]."
+
+when typing "bet [n: number]" {
+  if stake > 0 {
+    say "You're in the middle of a hand."
+  } else if n < 1 or n > chips {
+    say "You have [chips] chips to bet with."
+  } else {
+    stake is n
+    repeat 2 times {
+      deal to the hand
+      deal to the house
+    }
+    show hand
+    say "The dealer shows [first of cards in house]."
+  }
+}
+
+when typing "hit/draw" {
+  if stake is 0 {
+    say "You'll have to bet first."
+  } else {
+    let c be a random card in the deck
+    move c to the hand
+    say "You draw [face of c]."
+    show hand
+    if score of hand > 21, finish "Bust!" winning -stake
+  }
+}
+
+when typing "stand/stick" {
+  if stake is 0 {
+    say "You'll have to bet first."
+  } else {
+    while score of house < 17, deal to the house
+    say "The dealer has [cards in house]: [score of house]."
+    if score of house > 21 or score of hand > score of house {
+      finish "You win!" winning stake
+    } else if score of hand is score of house {
+      finish "It's a draw." winning 0
+    } else {
+      finish "You lose." winning -stake
+    }
+  }
+}
+
+when typing "chips", say "You have [chips] chips."
+
+def finish (words) winning (amount) {
+  chips += amount
+  stake is 0
+  for each c in hand's contents joined to house's contents, move c to the deck
+  say "[words] You have [chips] chips."
+  if chips is 0, player.lose
+}

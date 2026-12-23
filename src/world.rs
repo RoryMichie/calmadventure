@@ -37,6 +37,9 @@ pub enum Value {
     Place(Place),
     List(Rc<Vec<Value>>),
     Stream(Rc<Vec<Sym>>),
+    /// What a block keeps for a name made by `let`. This is only ever in a
+    /// frame; the value itself is in `World::cells`.
+    Cell(u64),
 }
 
 impl Value {
@@ -55,6 +58,7 @@ impl Value {
             Value::Place(_) => "place",
             Value::List(_) => "list",
             Value::Stream(_) => "stream",
+            Value::Cell(_) => "place",
         }
     }
 }
@@ -63,6 +67,7 @@ impl Value {
 pub enum Place {
     Variable(u32),
     Property(u32, u32),
+    Cell(u64),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -102,9 +107,13 @@ pub enum Node {
     /// `@packet(x)`: what is in a hole, without running it.
     Packet(Name),
     Local(Name),
+    /// Where something made by `let` is kept, for changing it.
+    Place(Name),
     Object(u32),
     Variable(u32),
     Block(Vec<Rc<Node>>),
+    /// A statement of a block whose value the rest know by a name.
+    Let(Name, Rc<Node>),
     List(Vec<Rc<Node>>),
     /// Code that can use what `@call` has just named.
     Named(Vec<Name>, Rc<Node>),
@@ -209,6 +218,9 @@ pub enum Kind {
     Digits,
     /// Words that need not mean anything yet.
     Fresh,
+    /// Words that the rest of a block will know what this statement gives
+    /// by. Only a statement in a block can have one.
+    Local,
     /// Characters up to whatever the pattern has next, on one line.
     Raw,
     RawExcept(Vec<Sym>),
@@ -305,6 +317,9 @@ pub struct World {
     pub names: Rc<BTreeMap<String, Entity>>,
     pub objects: Vec<Rc<Object>>,
     pub variables: Vec<Value>,
+    /// The values of names made by `let`. One goes when its block ends,
+    /// unless there is still something that could ask for it.
+    pub cells: Rc<BTreeMap<u64, Value>>,
     pub properties: Rc<Vec<String>>,
     /// What `it` is: a thing, or an item of the list being gone through.
     pub it: Option<Value>,

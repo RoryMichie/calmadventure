@@ -109,10 +109,38 @@ def while (test: unrun condition) (body: tail knowing test) = @while(@packet(tes
 def for each (item: fresh) in (items) (body: tail knowing item) = @map(items, item, @packet(body))
 def stop = @stop()
 
+def for each (item: fresh) in (low) to (high) (body: tail knowing item) = @map(@range(low, high), item, @packet(body))
+def repeat (n) times (body: tail) = @map(@range(1, n), "", @packet(body))
+
+// A name for the rest of the block. It can be told to be something else,
+// as a variable can. What this gives is what it begins as.
+def let (name: local) be (value) = value
+
 // Lists
+
+def [] = @list()
+def [(items: listed)] = items
+def [(low) to (high)] = @range(low, high)
+def in listed: (item) = @list(item)
+def in listed: (item), (rest: listed) = @join(@list(item), rest)
 
 def at b1: count of (items) = @count(items)
 def at b1: first of (items) = @item(items, 1)
+def at b1: last of (items) = @item(items, @count(items))
+def at b1: item (n) of (items) = @item(items, n)
+def at b1: total of (items) {
+  let sum be 0
+  for each one in items, sum += one
+  sum
+}
+def at b1: highest of (items) = last of (items sorted)
+def at b1: lowest of (items) = first of (items sorted)
+def at b1: smaller of (x) and (y) = @if(@less(y, x), y, x)
+def at b1: larger of (x) and (y) = @if(@less(x, y), y, x)
+def at b1: shuffled (items) = @shuffle(items)
+def at d1: (items) sorted = @sort(items)
+def at d1: (items) reversed = @reverse(items)
+def at d1: (items) without (x) = @without(items, x)
 def at b1: each of (items) as (item: fresh) (body: tail knowing item) = @map(items, item, @packet(body))
 // Each item is "it" to the test. The longer form gives it a name, for when
 // one test is inside another.
@@ -129,6 +157,13 @@ def in variable-type: bool = false
 def in variable-type: variable = nothing
 def in declaration: (name: fresh) is a (type: variable-type) = @variable(name, type)
 def (name: variable) is a (type: variable-type) = nothing
+// Chips starts at 100: declares it, and says what it is to begin with
+def in declaration: (name: fresh) starts at (value: rest) = @variable(name, nothing)
+def in declaration: (name: fresh) starts as (value: rest) = @variable(name, nothing)
+def in declaration: (name: fresh) starts empty = @variable(name, empty list)
+def (name: variable) starts at (value) = @set(@reference(name), value)
+def (name: variable) starts as (value) = @set(@reference(name), value)
+def (name: variable) starts empty = @set(@reference(name), empty list)
 
 // Places: what can be told to be something
 
@@ -139,3 +174,13 @@ def at g: (where: place) += (amount) = @set(where, @add(@get(where), amount))
 def at g: (where: place) -= (amount) = @set(where, @subtract(@get(where), amount))
 def put (value) at the front of (where: place) = @set(where, @join(@list(value), @get(where)))
 def put (value) at the end of (where: place) = @set(where, @join(@get(where), @list(value)))
+def add (value) to (where: place) = @set(where, @join(@get(where), @list(value)))
+def remove (value) from (where: place) = @set(where, @without(@get(where), value))
+def shuffle (where: place) = @set(where, @shuffle(@get(where)))
+// The first of a list, which is no longer in it
+def at b1: draw from (where: place) {
+  if @count(@get(where)) is 0, @fail("there is nothing left to draw")
+  let drawn be first of @get(where)
+  @set(where, @from(@get(where), 2))
+  drawn
+}
