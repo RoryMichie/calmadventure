@@ -1,0 +1,119 @@
+// The language, made from def and host calls. The first part says how text
+// is divided up, so it counts from the line after each definition and its
+// order matters. The quote comes last in it, since the lines before are
+// full of single quote marks.
+
+def in brace-skim: (space: blank) = @nothing()
+def in brace-skim: (quote: verbatim) = @nothing()
+def in brace-skim: {(inside: many brace-skim)} = @nothing()
+def in brace-skim: (text: raw except {}"/) = @nothing()
+def in brace-skim: / = @nothing()
+def in skim: {(inside: many brace-skim)} = @nothing()
+def in skim: (quote: verbatim) = @nothing()
+def in bracket-skim: (text: raw except "]) = @nothing()
+def in bracket-skim: (quote: verbatim) = @nothing()
+def in text-skim: (text: raw except "[) = @nothing()
+def in text-skim: [(inside: many bracket-skim)] = @nothing()
+def in verbatim: "(inside: many text-skim)" = @nothing()
+
+// Code to be run by the compiler. The top level is already, so this only
+// marks it.
+
+def in declaration: compile {(inside: declarations)} = @nothing()
+def compile {(inside: block)} = inside
+
+// Packets. What follows the head of a phrase like if or when is a tail: a
+// comma and one phrase, or a block.
+
+def {(body: block)} = @packet(body)
+def in tail: {(body: block)} = @packet(body)
+def in tail: , (body: code) = @packet(body)
+def in branch: {(body: block)} = @packet(body)
+def in branch: (body: code) = @packet(body)
+def in test: {(test: unrun condition)} = @packet(test)
+def in test: , (test: unrun condition) = @packet(test)
+def run (what) = @run(@packet(what))
+
+// Quotes. Each hole in one is a packet, run when the quote is said.
+
+def in text-part: (text: raw except "[) = text
+def in text-part: [(inside: unrun phrase)] = @packet(inside)
+def in text-part: ['] = @character(34)
+def "(parts: many text-part)" = @quote(parts)
+def say (text) = @print(text)
+def say (text) without a new line = @print-on(text)
+def at 85: text of (quote) = @text(quote)
+
+// Values
+
+def (digits: digits) = @number(digits)
+def ((inside)) = inside
+def nothing = @nothing()
+def true = @true()
+def false = @false()
+def empty list = @list()
+
+// Arithmetic
+
+def at 50: (x) + (y) = @add(x, y)
+def at 50: (x) - (y) = @subtract(x, y)
+def at 60: (x) * (y) = @multiply(x, y)
+def at 60: (x) / (y) = @divide(x, y)
+def at 60: (x) mod (y) = @remainder(x, y)
+def at 80: -(x) = @subtract(0, x)
+def at 85: a random number from (low) to (high) = @random(low, high)
+def at 85: random item of (items) = @item(items, @random(1, @count(items)))
+
+// Conditions: what may stand where a phrase asks something. Here "is"
+// asks; anywhere else it tells.
+
+def in condition at 90: (value: phrase) = value
+def in condition at 89: ((inside: loose condition)) = inside
+def in condition at 20: (x: condition) or (y: unrun condition) = @if(x, true, @packet(y))
+def in condition at 30: (x: condition) and (y: unrun condition) = @if(x, @packet(y), false)
+def in condition at 35: not (x: condition) = @not(x)
+def in condition at 40: (x: phrase) is (y: phrase) = @equal(x, y)
+def in condition at 40: (x: phrase) is not (y: phrase) = @not(@equal(x, y))
+def in condition at 40: (x: phrase) < (y: phrase) = @less(x, y)
+def in condition at 40: (x: phrase) > (y: phrase) = @less(y, x)
+def in condition at 40: (x: phrase) <= (y: phrase) = @not(@less(y, x))
+def in condition at 40: (x: phrase) >= (y: phrase) = @not(@less(x, y))
+def in condition at 40: (items: phrase) contains (x: phrase) = @contains(items, x)
+def in condition at 40: (items: phrase) is empty = @equal(@count(items), 0)
+def whether (test: condition) = @if(test, true, false)
+
+// Control
+
+def if (test: condition) (body: tail) = @if(test, @packet(body))
+def if (test: condition) (body: tail) else (other: branch) = @if(test, @packet(body), @packet(other))
+def unless (test: condition) (body: tail) = @if(@not(test), @packet(body))
+def while (test: unrun condition) (body: tail) = @while(@packet(test), @packet(body))
+def for each (item: fresh) in (items) (body: tail knowing item) = @map(items, item, @packet(body))
+def stop = @stop()
+
+// Lists
+
+def at 85: count of (items) = @count(items)
+def at 85: first of (items) = @item(items, 1)
+def at 85: each of (items) as (item: fresh) (body: tail knowing item) = @map(items, item, @packet(body))
+def at 85: those of (items) where (item: fresh) (test: test knowing item) = @filter(items, item, @packet(test))
+def at 50: (items) joined to (more) = @join(items, more)
+
+// Variables
+
+def in variable-type: number = 0
+def in variable-type: text = ""
+def in variable-type: list = empty list
+def in variable-type: truth state = false
+def in variable-type: variable = nothing
+def in declaration: (name: fresh) is a (type: variable-type) = @variable(name, type)
+def (name: variable) is a (type: variable-type) = nothing
+
+// Places: what can be told to be something
+
+def in place: (name: variable) = @reference(name)
+def at 15: (where: place) is (value) = @set(where, @packet(value))
+def at 15: (where: place) += (amount) = @set(where, @add(@get(where), amount))
+def at 15: (where: place) -= (amount) = @set(where, @subtract(@get(where), amount))
+def put (value) at the front of (where: place) = @set(where, @join(@list(value), @get(where)))
+def put (value) at the end of (where: place) = @set(where, @join(@get(where), @list(value)))

@@ -1,0 +1,24 @@
+[package]
+name = "calmadventure"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[[bin]]
+name = "ca"
+path = "src/main.rs"
+
+[lib]
+name = "calmadventure"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive", "rc"] }
+postcard = { version = "1", features = ["use-std"] }
+
+[profile.dev]
+opt-level = 1
+
+[profile.test]
+opt-level = 1

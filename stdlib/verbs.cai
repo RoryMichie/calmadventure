@@ -1,0 +1,217 @@
+// The standard actions, their usual rules, and the words for them.
+
+// Looking
+
+looking is an action of person
+examining is an action of person
+
+def at 85: things to notice in (holder) = those of @contents(holder) where one, not one's scenery and one is not player
+
+when looking {
+  say "[location of actor]"
+  describe actor's location
+}
+def describe (room) {
+  if room's description, say room's description
+  mention things to notice in room
+  room is visited
+}
+def mention (things) {
+  if things, say "You can see [things listed] here."
+  for each one in things {
+    if one is a supporter and things to notice in one, say "On [the one] you can see [(things to notice in one) listed]."
+  }
+}
+
+when examining {
+  if noun's description, say noun's description else unless noun is a container or noun is a supporter, say "You see nothing special about [the noun]."
+  if noun is a container, describe inside noun
+  if noun is a supporter and things to notice in noun, say "On [the noun] you can see [(things to notice in noun) listed]."
+}
+def describe inside (box) {
+  if box is not see-through {
+    say "[the box] is closed."
+  } else if things to notice in box {
+    say "In [the box] you can see [(things to notice in box) listed]."
+  } else {
+    say "[the box] is empty."
+  }
+}
+
+when typing "look/l", player.look
+when typing "examine/x/read [item: visible]", player.examine item
+when typing "look at [item: visible]", player.examine item
+
+// Carrying
+
+taking is an action of person
+dropping is an action of person
+putting is an action of person
+giving is an action of person
+inventorying is an action of person
+
+when inventorying {
+  if @contents(actor), say "You are carrying [@contents(actor) listed]." else say "You are carrying nothing."
+}
+when taking {
+  if noun is actor {
+    say "You are always self-possessed."
+  } else if noun is in actor {
+    say "You already have [the noun]."
+  } else if noun is a gen-actor {
+    say "I don't suppose [the noun] would care for that."
+  } else if noun is fixed or noun is scenery {
+    say "That's fixed in place."
+  } else {
+    move noun to actor
+    say "Taken."
+  }
+}
+when dropping {
+  move noun to actor's location
+  say "Dropped."
+}
+when putting {
+  if noun is second noun {
+    say "You can't put something inside itself."
+  } else if second noun is a container {
+    if second noun is not see-through {
+      say "[the second noun] is closed."
+    } else {
+      move noun to second noun
+      say "You put [the noun] into [the second noun]."
+    }
+  } else if second noun is a supporter {
+    move noun to second noun
+    say "You put [the noun] on [the second noun]."
+  } else {
+    say "You can't put things there."
+  }
+}
+when giving {
+  if second noun is not a gen-actor, say "You can only give things to someone." else say "[the second noun] doesn't seem interested."
+}
+
+when typing "inventory/inv/i", player.inventory
+when typing "take/get [item: ground]", player.take item
+when typing "pick up [item: ground]", player.take item
+when typing "drop [item: held]", player.drop item
+when typing "put down [item: held]", player.drop item
+when typing "put/insert [item: held] in/into/inside [box: reachable]", player.put item in box
+when typing "put [item: held] on/onto [box: reachable]", player.put item on box
+when typing "give [item: held] to [who: visible]", player.give item to who
+
+// Going
+
+going is an action of gen-actor
+waiting is an action of person
+
+when going {
+  leave by the way noun from actor's location
+}
+def leave by (there) {
+  if there is nothing {
+    say "You can't go that way."
+  } else {
+    move actor to there
+    if actor is player, player.look
+  }
+}
+when waiting, say "Time passes."
+
+when typing "go/walk/run [way: directions]", player.go way
+when typing "[way: directions]", player.go way
+when typing "wait/z", player.wait
+
+// Opening, closing and locking
+
+opening is an action of person
+closing is an action of person
+locking is an action of person
+unlocking is an action of person
+
+when opening {
+  if noun is not openable {
+    say "That's not something you can open."
+  } else if noun is locked {
+    say "It seems to be locked."
+  } else if noun is open {
+    say "That's already open."
+  } else {
+    noun is open
+    if noun is a container and things to notice in noun {
+      say "You open [the noun], revealing [(things to notice in noun) listed]."
+    } else {
+      say "You open [the noun]."
+    }
+  }
+}
+when closing {
+  if noun is not openable {
+    say "That's not something you can close."
+  } else if noun is not open {
+    say "That's already closed."
+  } else {
+    noun is not open
+    say "You close [the noun]."
+  }
+}
+when locking {
+  if noun is not lockable {
+    say "That doesn't seem to be something you can lock."
+  } else if noun is locked {
+    say "It's locked at the moment."
+  } else if noun is open {
+    say "First you'll have to close [the noun]."
+  } else if second noun is not noun's matching key {
+    say "That doesn't seem to fit the lock."
+  } else {
+    noun is locked
+    say "You lock [the noun]."
+  }
+}
+when unlocking {
+  if noun is not lockable {
+    say "That doesn't seem to be something you can unlock."
+  } else if noun is not locked {
+    say "It's unlocked at the moment."
+  } else if second noun is not noun's matching key {
+    say "That doesn't seem to fit the lock."
+  } else {
+    noun is not locked
+    say "You unlock [the noun]."
+  }
+}
+
+when typing "open [item: reachable]", player.open item
+when typing "close/shut [item: reachable]", player.close item
+when typing "lock [item: reachable] with [key: held]", player.lock item with key
+when typing "unlock [item: reachable] with [key: held]", player.unlock item with key
+
+// Eating
+
+eating is an action of person
+
+when eating {
+  if noun is not edible {
+    say "That's plainly inedible."
+  } else {
+    remove noun from play
+    say "You eat [the noun]. Not bad."
+  }
+}
+when typing "eat [item: reachable]", player.eat item
+
+// Endings
+
+winning is an action of gen-actor
+losing is an action of gen-actor
+
+when winning {
+  game over is true
+  say "*** You have won ***"
+}
+when losing {
+  game over is true
+  say "*** You have lost ***"
+}

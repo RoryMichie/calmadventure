@@ -1,0 +1,20 @@
+take key
+x it
+n
+d
+take iron
+again
+s
+light lamp
+take lantern
+n
+d
+open strongbox
+unlock strongbox with key
+brass
+unlock it with iron
+open it
+take will
+undo
+x strongbox
+take will

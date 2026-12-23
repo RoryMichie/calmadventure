@@ -1,0 +1,88 @@
+//! What the VM knows of English: -ing forms, lists, and articles.
+
+pub use crate::article::indefinite;
+
+/// Bases whose -ing form the rules below get wrong.
+const IRREGULAR: &[(&str, &str)] = &[
+    ("begin", "beginning"),
+    ("forget", "forgetting"),
+    ("permit", "permitting"),
+    ("admit", "admitting"),
+    ("refer", "referring"),
+    ("unzip", "unzipping"),
+    ("unwrap", "unwrapping"),
+    ("unplug", "unplugging"),
+    ("singe", "singeing"),
+    ("quiz", "quizzing"),
+    ("panic", "panicking"),
+];
+
+/// The -ing form of a verb: prepare, preparing. Only this direction is
+/// ever worked out, since going back is guesswork.
+pub fn gerund(base: &str) -> String {
+    let base = base.to_lowercase();
+    if let Some((_, form)) = IRREGULAR.iter().find(|(b, _)| *b == base) {
+        return form.to_string();
+    }
+    let vowel = |c: char| "aeiou".contains(c);
+    let letters: Vec<char> = base.chars().collect();
+    let n = letters.len();
+    if let Some(stem) = base.strip_suffix("ie") {
+        return format!("{stem}ying");
+    }
+    if n > 2 && letters[n - 1] == 'e' && !"eoy".contains(letters[n - 2]) {
+        return format!("{}ing", &base[..base.len() - 1]);
+    }
+    let mut groups = 0;
+    for i in 0..n {
+        // The u of qu is not a vowel here, so quit doubles
+        let sounded = |i: usize| vowel(letters[i]) && !(letters[i] == 'u' && i > 0 && letters[i - 1] == 'q');
+        if sounded(i) && (i == 0 || !sounded(i - 1)) {
+            groups += 1;
+        }
+    }
+    let doubles = n >= 3
+        && groups == 1
+        && !vowel(letters[n - 1])
+        && !"wxy".contains(letters[n - 1])
+        && vowel(letters[n - 2])
+        && (!vowel(letters[n - 3]) || (n >= 4 && letters[n - 3] == 'u' && letters[n - 4] == 'q'));
+    if doubles {
+        return format!("{base}{}ing", letters[n - 1]);
+    }
+    format!("{base}ing")
+}
+
+pub fn list(items: &[String], and: &str) -> String {
+    match items {
+        [] => "nothing".into(),
+        [one] => one.clone(),
+        [first, second] => format!("{first} {and} {second}"),
+        [rest @ .., last] => format!("{}, {and} {last}", rest.join(", ")),
+    }
+}
+
+pub fn capital(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+        None => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::gerund;
+
+    #[test]
+    fn gerunds() {
+        for (base, form) in [
+            ("prepare", "preparing"), ("take", "taking"), ("win", "winning"), ("put", "putting"), ("go", "going"),
+            ("look", "looking"), ("open", "opening"), ("lie", "lying"), ("see", "seeing"), ("quit", "quitting"),
+            ("wear", "wearing"), ("show", "showing"), ("dye", "dyeing"), ("wait", "waiting"), ("eat", "eating"),
+            ("examine", "examining"), ("unlock", "unlocking"), ("play", "playing"), ("drop", "dropping"),
+        ] {
+            assert_eq!(gerund(base), form);
+        }
+    }
+}

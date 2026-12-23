@@ -1,0 +1,274 @@
+//! Everything a snapshot holds: values, matched code, patterns, objects.
+//! A `World` is plain data. Cloning one is undo, writing one is save, and
+//! the one left when a story has compiled is the story file.
+
+use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+/// One symbol of a stream. Characters are zero and up; metacharacters are
+/// below zero, and index `World::metas`.
+pub type Sym = i32;
+pub type Name = Rc<str>;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum Meta {
+    /// Written `#meta-name` in source.
+    Named(String),
+    /// A finished value standing in a stream as one symbol.
+    Value(Value),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum Value {
+    Nothing,
+    Truth(bool),
+    Number(i64),
+    Text(Rc<str>),
+    /// Text and packets, unravelled only when said. `it` is the object
+    /// whose property the quote was read from.
+    Quote { parts: Rc<Vec<Value>>, it: Option<u32> },
+    /// A packet: code that has not been run.
+    Code(Rc<Code>),
+    Object(u32),
+    Property(u32),
+    Variable(u32),
+    Place(Place),
+    List(Rc<Vec<Value>>),
+    Stream(Rc<Vec<Sym>>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum Place {
+    Variable(u32),
+    Property(u32, u32),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Code {
+    pub node: Rc<Node>,
+    pub env: Env,
+}
+
+/// What the holes of a pattern were filled with. Frames never change once
+/// made, so packets can share them freely.
+pub type Env = Option<Rc<Frame>>;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Frame {
+    pub vars: Vec<(Name, Value)>,
+    pub parent: Env,
+}
+
+pub fn look_up(env: &Env, name: &str) -> Option<Value> {
+    let mut at = env;
+    while let Some(frame) = at {
+        if let Some((_, value)) = frame.vars.iter().find(|(n, _)| &**n == name) {
+            return Some(value.clone());
+        }
+        at = &frame.parent;
+    }
+    None
+}
+
+/// Matched code.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum Node {
+    Literal(Value),
+    Call { def: usize, args: Vec<(Name, Arg)> },
+    /// `@name(...)`, a request to the VM.
+    Host { name: String, args: Vec<Rc<Node>> },
+    /// `@packet(x)`: what is in a hole, without running it.
+    Packet(Name),
+    Local(Name),
+    Object(u32),
+    Variable(u32),
+    Block(Vec<Rc<Node>>),
+    List(Vec<Rc<Node>>),
+    /// Readings nothing could choose between, and the span they read.
+    Choice { start: usize, end: usize, options: Vec<Rc<Node>> },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum Arg {
+    Run(Rc<Node>),
+    Unrun(Rc<Node>),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum Elem {
+    /// Lower-cased characters.
+    Literal(Vec<Sym>),
+    /// `take/get`: any one of these.
+    Either(Vec<Vec<Sym>>),
+    Meta(Sym),
+    Space,
+    Hole { name: Name, kind: Kind },
+}
+
+/// What a hole takes by level, when it says: `loose` only what binds
+/// below `TIGHT`, `tight` only the rest.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum Binding {
+    Any,
+    Loose,
+    Tight,
+}
+
+pub const TIGHT: u8 = 90;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum Kind {
+    /// Anything matching a group of patterns, or naming a thing in a scope.
+    Group { group: Name, unrun: bool, binding: Binding, many: bool, knowing: Option<Name> },
+    Word,
+    Digits,
+    /// Words that need not mean anything yet.
+    Fresh,
+    /// Characters up to whatever the pattern has next, on one line.
+    Raw,
+    RawExcept(Vec<Sym>),
+    /// The rest of the line, comments and all.
+    Rest,
+    /// The rest of the line, up to a comment.
+    Line,
+    Block,
+    Declarations,
+    Variable,
+    Property,
+    /// A value standing in the stream as one symbol.
+    Symbol,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum Body {
+    /// Matched the first time it is wanted, so that it can use patterns
+    /// defined after it. `tail` is the form written with braces.
+    Source { text: Rc<Vec<Sym>>, line: usize, tail: bool },
+    Packet(Value),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Def {
+    pub group: Name,
+    pub level: u8,
+    pub head: String,
+    pub elems: Vec<Elem>,
+    pub body: Body,
+    pub file: Name,
+    pub line: usize,
+    pub compiled: RefCell<Option<Rc<Node>>>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Object {
+    pub name: String,
+    /// Declared without an article, as Bob is.
+    pub proper: bool,
+    pub aliases: Vec<String>,
+    pub parent: Option<u32>,
+    pub location: Option<u32>,
+    pub props: BTreeMap<u32, Value>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum Entity {
+    Object(u32),
+    Variable(u32),
+    Property(u32),
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct World {
+    pub metas: Vec<Meta>,
+    pub defs: Vec<Rc<Def>>,
+    pub groups: BTreeMap<Name, Vec<usize>>,
+    pub scopes: BTreeMap<Name, usize>,
+    pub names: BTreeMap<String, Entity>,
+    pub objects: Vec<Object>,
+    pub variables: Vec<Value>,
+    pub properties: Vec<String>,
+    pub it: Option<u32>,
+    pub random: u64,
+    pub seen: BTreeSet<u64>,
+}
+
+/// Property numbers from here up are objects used as keys: the exit of a
+/// room in a direction is kept under the direction.
+pub const OBJECT_KEYS: u32 = 1 << 30;
+
+impl World {
+    /// The symbol for `#meta-name`, new if the name is.
+    pub fn meta(&mut self, name: &str) -> Sym {
+        let name = name.to_lowercase();
+        let found = self.metas.iter().position(|m| matches!(m, Meta::Named(n) if *n == name));
+        let index = found.unwrap_or_else(|| {
+            self.metas.push(Meta::Named(name));
+            self.metas.len() - 1
+        });
+        -(index as Sym) - 1
+    }
+
+    /// A symbol standing for a value.
+    pub fn symbol(&mut self, value: Value) -> Sym {
+        let found = self.metas.iter().position(|m| matches!(m, Meta::Value(v) if *v == value));
+        let index = found.unwrap_or_else(|| {
+            self.metas.push(Meta::Value(value));
+            self.metas.len() - 1
+        });
+        -(index as Sym) - 1
+    }
+
+    pub fn meta_of(&self, sym: Sym) -> Option<&Meta> {
+        if sym >= 0 {
+            return None;
+        }
+        self.metas.get((-(sym as i64) - 1) as usize)
+    }
+
+    pub fn is_a(&self, object: u32, kind: u32) -> bool {
+        let mut at = Some(object);
+        while let Some(id) = at {
+            if id == kind {
+                return true;
+            }
+            at = self.objects[id as usize].parent;
+        }
+        false
+    }
+
+    /// A property of an object or of the nearest kind that has it.
+    pub fn property(&self, object: u32, property: u32) -> Option<Value> {
+        let mut at = Some(object);
+        while let Some(id) = at {
+            let object = &self.objects[id as usize];
+            if let Some(value) = object.props.get(&property) {
+                return Some(value.clone());
+            }
+            at = object.parent;
+        }
+        None
+    }
+}
+
+/// A stream as text, metacharacters shown by name.
+pub fn show(world: &World, stream: &[Sym]) -> String {
+    let mut out = String::new();
+    for &sym in stream {
+        match world.meta_of(sym) {
+            None => out.push(char::from_u32(sym as u32).unwrap_or('\u{fffd}')),
+            Some(Meta::Named(name)) => {
+                out.push_str("#meta-");
+                out.push_str(name);
+            }
+            Some(Meta::Value(Value::Object(id))) => out.push_str(&world.objects[*id as usize].name),
+            Some(Meta::Value(_)) => out.push_str("<value>"),
+        }
+    }
+    out
+}
+
+pub fn chars(text: &str) -> Vec<Sym> {
+    text.chars().map(|c| c as Sym).collect()
+}

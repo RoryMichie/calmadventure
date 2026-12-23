@@ -1,0 +1,825 @@
+//! The matcher: which patterns could be being used, from a position in a
+//! stream. Source and the player's commands are read by the same code.
+//!
+//! A group of patterns is matched at a position once, giving every place
+//! a reading could end, with the best reading for each. Better is: more
+//! literal characters; then things named in full; then fewer patterns
+//! used. Readings equal in all three become a `Node::Choice`, which is an
+//! error in source and "Which do you mean" in play.
+//!
+//! Patterns that begin with a hole of their own group (`(a) + (b)`) are
+//! grown from the readings already found, levels deciding what may hold
+//! what. Matching reads the world and never changes it.
+
+use crate::pattern::*;
+use crate::vm::{Signal, Vm};
+use crate::world::*;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Score {
+    literal: u32,
+    exact: u32,
+    patterns: u32,
+}
+
+impl Score {
+    fn plus(self, other: Score) -> Score {
+        Score {
+            literal: self.literal + other.literal,
+            exact: self.exact + other.exact,
+            patterns: self.patterns + other.patterns,
+        }
+    }
+
+    fn literal(count: usize) -> Score {
+        Score { literal: count as u32, ..Score::default() }
+    }
+
+    fn rank(self) -> (u32, u32, std::cmp::Reverse<u32>) {
+        (self.literal, self.exact, std::cmp::Reverse(self.patterns))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reading {
+    pub end: usize,
+    pub level: u8,
+    pub score: Score,
+    pub node: Rc<Node>,
+}
+
+/// How far the best attempt got, for saying what went wrong.
+#[derive(Debug, Clone, Default)]
+pub struct Far {
+    pub at: usize,
+    pub wanted: Vec<String>,
+    /// The scope that had nothing to match, if that is what stopped it.
+    pub scope: Option<Name>,
+}
+
+const ARTICLES: &[&str] = &["the", "a", "an", "some"];
+const MAX_NAME_WORDS: usize = 8;
+
+/// A position, a group, and which locals are in force.
+type Key = (usize, Name, usize);
+
+pub struct Matcher {
+    pub input: Rc<Vec<Sym>>,
+    pub far: Far,
+    pub fault: Option<Signal>,
+    memo: HashMap<Key, Rc<Vec<Reading>>>,
+    busy: HashSet<Key>,
+    /// What a group being matched has given so far, for when matching it
+    /// comes back to itself, and which ones have.
+    seeds: HashMap<Key, Rc<Vec<Reading>>>,
+    asked_again: HashSet<Key>,
+    /// The hole names in force, by number. The first is none.
+    locals: Vec<Vec<Name>>,
+    in_scope: HashMap<Name, Rc<Vec<u32>>>,
+}
+
+fn add(found: &mut Vec<Reading>, start: usize, new: Reading) {
+    let Some(old) = found.iter_mut().find(|r| r.end == new.end && r.level == new.level) else {
+        found.push(new);
+        return;
+    };
+    match new.score.rank().cmp(&old.score.rank()) {
+        std::cmp::Ordering::Greater => *old = new,
+        std::cmp::Ordering::Less => {}
+        std::cmp::Ordering::Equal => old.node = either(start, new.end, &old.node, &new.node),
+    }
+}
+
+/// One node standing for both readings.
+fn either(start: usize, end: usize, a: &Rc<Node>, b: &Rc<Node>) -> Rc<Node> {
+    let mut options: Vec<Rc<Node>> = Vec::new();
+    for node in [a, b] {
+        match &**node {
+            Node::Choice { options: more, .. } => options.extend(more.iter().cloned()),
+            _ => options.push(node.clone()),
+        }
+    }
+    let mut unique: Vec<Rc<Node>> = Vec::new();
+    for option in options {
+        if !unique.contains(&option) {
+            unique.push(option);
+        }
+    }
+    if unique.len() == 1 { unique.remove(0) } else { Rc::new(Node::Choice { start, end, options: unique }) }
+}
+
+impl Matcher {
+    pub fn new(input: Rc<Vec<Sym>>, locals: Vec<Name>) -> Matcher {
+        Matcher {
+            input,
+            far: Far::default(),
+            fault: None,
+            memo: HashMap::new(),
+            busy: HashSet::new(),
+            seeds: HashMap::new(),
+            asked_again: HashSet::new(),
+            locals: vec![Vec::new(), locals],
+            in_scope: HashMap::new(),
+        }
+    }
+
+    fn at(&self, pos: usize) -> Option<Sym> {
+        self.input.get(pos).copied()
+    }
+
+    fn is(&self, pos: usize, c: char) -> bool {
+        self.at(pos) == Some(c as Sym)
+    }
+
+    /// Whether a word runs on across this position. A hyphen before a
+    /// letter is part of a word: gen-actor.
+    fn joined(&self, pos: usize) -> bool {
+        if pos == 0 || !is_word(self.input[pos - 1]) {
+            return false;
+        }
+        let word_at = |p| self.at(p).is_some_and(is_word);
+        word_at(pos)
+            || (self.is(pos, '-') && self.at(pos + 1).and_then(char_of).is_some_and(|c| c.is_alphabetic()))
+    }
+
+    fn note(&mut self, pos: usize, wanted: impl FnOnce() -> String, scope: Option<&Name>) {
+        if pos > self.far.at {
+            self.far = Far { at: pos, ..Far::default() };
+        }
+        if pos == self.far.at {
+            let wanted = wanted();
+            if !self.far.wanted.contains(&wanted) {
+                self.far.wanted.push(wanted);
+            }
+            if let Some(scope) = scope {
+                self.far.scope = Some(scope.clone());
+            }
+        }
+    }
+
+    // Moving over space
+
+    pub fn skip_blank(&mut self, vm: &mut Vm, mut pos: usize) -> usize {
+        loop {
+            match self.at(pos) {
+                Some(c) if is_blank(c) => pos += 1,
+                Some(c) if could_start(vm, "blank", c) => match self.longest(vm, pos, "blank") {
+                    Some(end) if end > pos => pos = end,
+                    _ => return pos,
+                },
+                _ => return pos,
+            }
+        }
+    }
+
+    pub fn skip_lines(&mut self, vm: &mut Vm, mut pos: usize) -> usize {
+        loop {
+            pos = self.skip_blank(vm, pos);
+            if !self.is(pos, '\n') {
+                return pos;
+            }
+            pos += 1;
+        }
+    }
+
+    pub fn longest(&mut self, vm: &mut Vm, pos: usize, group: &str) -> Option<usize> {
+        self.group(vm, pos, &group.into(), 0).iter().map(|r| r.end).max()
+    }
+
+    /// The end of the statement at `pos`, without understanding it: the
+    /// first line end that no `skim` pattern (a quote, a block) covers.
+    pub fn skim_line(&mut self, vm: &mut Vm, mut pos: usize, stop: Option<&[Sym]>) -> usize {
+        loop {
+            pos = self.skip_blank(vm, pos);
+            let Some(c) = self.at(pos) else { return pos };
+            if c == '\n' as Sym || stop.is_some_and(|s| self.literal(pos, s)) {
+                return pos;
+            }
+            let covered = if could_start(vm, "skim", c) { self.longest(vm, pos, "skim") } else { None };
+            pos = covered.filter(|end| *end > pos).unwrap_or(pos + 1);
+        }
+    }
+
+    pub fn ends_line(&mut self, vm: &mut Vm, pos: usize) -> bool {
+        let pos = self.skip_blank(vm, pos);
+        self.at(pos).is_none() || self.is(pos, '\n')
+    }
+
+    fn literal(&self, pos: usize, text: &[Sym]) -> bool {
+        self.input.len() >= pos + text.len() && text.iter().zip(&self.input[pos..]).all(|(a, b)| *a == lower(*b))
+    }
+
+    /// Every run of whole words from `pos`: where each ends, its words
+    /// lower-cased with one space between, and how many there are.
+    fn words(&self, start: usize) -> Vec<(usize, String)> {
+        let mut found: Vec<(usize, String)> = Vec::new();
+        let mut text = String::new();
+        let mut pos = start;
+        if self.joined(start) {
+            return found;
+        }
+        while found.len() < MAX_NAME_WORDS {
+            let begun = pos;
+            while self.at(pos).is_some_and(is_word) || (pos > begun && self.is(pos, '-') && self.joined(pos)) {
+                if let Some(c) = char_of(lower(self.input[pos])) {
+                    text.push(c);
+                }
+                pos += 1;
+            }
+            if pos == begun {
+                break;
+            }
+            found.push((pos, text.clone()));
+            text.push(' ');
+            let after = pos;
+            while self.at(pos).is_some_and(is_blank) {
+                pos += 1;
+            }
+            if pos == after {
+                break;
+            }
+        }
+        found
+    }
+
+    /// Where the words begin once any article is passed over.
+    fn past_article(&self, pos: usize, articles: &[&str]) -> Option<usize> {
+        let words = self.words(pos);
+        let (end, first) = words.first()?;
+        if words.len() < 2 && !self.at(end + 1).is_some_and(|c| c < 0) {
+            return None;
+        }
+        if !articles.contains(&first.as_str()) {
+            return None;
+        }
+        let mut pos = *end;
+        while self.at(pos).is_some_and(is_blank) {
+            pos += 1;
+        }
+        Some(pos)
+    }
+
+    // Groups
+
+    pub fn group(&mut self, vm: &mut Vm, pos: usize, group: &Name, locals: usize) -> Rc<Vec<Reading>> {
+        let key = (pos, group.clone(), locals);
+        if let Some(done) = self.memo.get(&key) {
+            return done.clone();
+        }
+        if self.fault.is_some() {
+            return Rc::new(Vec::new());
+        }
+        if self.busy.contains(&key) {
+            // This group is being matched here already: a phrase can begin
+            // with a place, which begins with a phrase. Answer with what
+            // is known so far, and have it asked again.
+            let so_far = self.seeds.get(&key).cloned().unwrap_or_default();
+            self.asked_again.insert(key);
+            return so_far;
+        }
+        self.busy.insert(key.clone());
+        let mut found;
+        loop {
+            found = Rc::new(if vm.world.scopes.contains_key(group) {
+                self.scope(vm, pos, group, locals)
+            } else {
+                self.patterns(vm, pos, group, locals)
+            });
+            if !self.asked_again.remove(&key) || self.seeds.get(&key).map_or(found.is_empty(), |seed| *seed == found) {
+                break;
+            }
+            // What was learnt here from the old answer is out of date
+            self.memo.retain(|(at, _, _), _| *at != pos);
+            self.seeds.insert(key.clone(), found.clone());
+        }
+        self.busy.remove(&key);
+        self.seeds.remove(&key);
+        self.memo.insert(key, found.clone());
+        found
+    }
+
+    fn patterns(&mut self, vm: &mut Vm, pos: usize, group: &Name, locals: usize) -> Vec<Reading> {
+        let indices = vm.world.groups.get(group).cloned().unwrap_or_default();
+        if indices.is_empty() && !vm.known_group(group) {
+            self.fault = Some(Signal::Fault(format!("there is no kind of hole or scope called \"{group}\"")));
+            return Vec::new();
+        }
+        let own = |def: &Def| matches!(def.elems.first(), Some(Elem::Hole { kind: Kind::Group { group: g, many: false, .. }, .. }) if g == group);
+        let (growing, plain): (Vec<_>, Vec<_>) = indices.into_iter().map(|i| (i, vm.world.defs[i].clone())).partition(|(_, d)| own(d));
+
+        let mut found: Vec<Reading> = Vec::new();
+        for (index, def) in &plain {
+            self.sequence(vm, (*index, def), group, 0, pos, locals, &mut Vec::new(), Score::default(), &mut found, pos);
+        }
+        if &**group == "phrase" {
+            self.name(vm, pos, locals, &mut found);
+            self.host_call(vm, pos, locals, &mut found);
+        }
+
+        // Growing always goes forward, so once everything ending earlier
+        // has been grown, what ends here is final
+        let mut ready: BTreeMap<usize, Vec<Reading>> = BTreeMap::new();
+        for reading in found {
+            let at = ready.entry(reading.end).or_default();
+            add(at, pos, reading);
+        }
+        let mut done: Vec<Reading> = Vec::new();
+        while let Some((_, readings)) = ready.pop_first() {
+            for reading in readings {
+                for (index, def) in &growing {
+                    let Some(Elem::Hole { name, kind: Kind::Group { unrun, .. } }) = def.elems.first() else { continue };
+                    if reading.level < def.level || reading.end == pos {
+                        continue;
+                    }
+                    let arg = if *unrun { Arg::Unrun(reading.node.clone()) } else { Arg::Run(reading.node.clone()) };
+                    let mut grown = Vec::new();
+                    self.sequence(vm, (*index, def), group, 1, reading.end, locals, &mut vec![(name.clone(), arg)], reading.score, &mut grown, pos);
+                    for new in grown {
+                        if new.end > reading.end {
+                            add(ready.entry(new.end).or_default(), pos, new);
+                        }
+                    }
+                }
+                done.push(reading);
+            }
+        }
+        done
+    }
+
+    /// Match a pattern's elements from the `i`th, adding every reading.
+    #[allow(clippy::too_many_arguments)]
+    fn sequence(
+        &mut self,
+        vm: &mut Vm,
+        def: (usize, &Rc<Def>),
+        group: &Name,
+        i: usize,
+        pos: usize,
+        locals: usize,
+        args: &mut Vec<(Name, Arg)>,
+        score: Score,
+        out: &mut Vec<Reading>,
+        start: usize,
+    ) {
+        let (index, elems) = (def.0, &def.1.elems);
+        let Some(elem) = elems.get(i) else {
+            if matches!(elems.last(), Some(Elem::Literal(_) | Elem::Either(_))) && self.joined(pos) {
+                return;
+            }
+            let score = score.plus(Score { patterns: 1, ..Score::default() });
+            let node = Rc::new(Node::Call { def: index, args: args.clone() });
+            add(out, start, Reading { end: pos, level: def.1.level, score, node });
+            return;
+        };
+        let mut next = |me: &mut Matcher, vm: &mut Vm, end: usize, more: Score, args: &mut Vec<(Name, Arg)>| {
+            me.sequence(vm, def, group, i + 1, end, locals, args, score.plus(more), out, start)
+        };
+        match elem {
+            Elem::Literal(text) => {
+                if self.literal(pos, text) {
+                    next(self, vm, pos + text.len(), Score::literal(text.len()), args);
+                } else {
+                    self.note(pos, || text.iter().filter_map(|c| char_of(*c)).collect(), None);
+                }
+            }
+            Elem::Either(choices) => {
+                for text in choices {
+                    if self.literal(pos, text) && !self.joined(pos + text.len()) {
+                        next(self, vm, pos + text.len(), Score::literal(text.len()), args);
+                    } else {
+                        self.note(pos, || text.iter().filter_map(|c| char_of(*c)).collect(), None);
+                    }
+                }
+            }
+            Elem::Meta(sym) => {
+                if self.at(pos) == Some(*sym) {
+                    next(self, vm, pos + 1, Score::literal(1), args);
+                } else {
+                    self.note(pos, || show(&vm.world, &[*sym]), None);
+                }
+            }
+            Elem::Space => {
+                let end = self.skip_blank(vm, pos);
+                if end > pos || !self.joined(pos) {
+                    next(self, vm, end, Score::default(), args);
+                }
+            }
+            Elem::Hole { name, kind } => {
+                let own = |g: &Name| g == group;
+                let least = match kind {
+                    Kind::Group { group: g, .. } if own(g) && (i == 0 || i + 1 == elems.len()) => {
+                        let infix = i > 0 && matches!(&elems[0], Elem::Hole { kind: Kind::Group { group: g, .. }, .. } if own(g));
+                        def.1.level + infix as u8
+                    }
+                    _ => 0,
+                };
+                for (end, arg, more) in self.hole(vm, kind, &elems[i + 1..], pos, locals, args, least) {
+                    args.push((name.clone(), arg));
+                    next(self, vm, end, more, args);
+                    args.pop();
+                }
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn hole(
+        &mut self,
+        vm: &mut Vm,
+        kind: &Kind,
+        rest: &[Elem],
+        pos: usize,
+        locals: usize,
+        args: &[(Name, Arg)],
+        least: u8,
+    ) -> Vec<(usize, Arg, Score)> {
+        let text = |me: &Matcher, end: usize| {
+            let text: String = me.input[pos..end].iter().filter_map(|c| char_of(*c)).collect();
+            Arg::Run(Rc::new(Node::Literal(Value::Text(text.into()))))
+        };
+        let none = Score::default();
+        // The literal the pattern wants next, for holes that run up to it
+        let follow: Option<&[Sym]> = match rest {
+            [Elem::Literal(l), ..] | [Elem::Space, Elem::Literal(l), ..] => Some(l),
+            _ => None,
+        };
+        let line_end = |me: &Matcher| (pos..me.input.len()).find(|p| me.input[*p] < 0 || me.is(*p, '\n')).unwrap_or(me.input.len());
+        match kind {
+            Kind::Group { group, unrun, binding, many: false, knowing } => {
+                let locals = match knowing {
+                    Some(name) => self.knowing(name, args, locals),
+                    None => locals,
+                };
+                let found = self.group(vm, pos, group, locals);
+                if vm.world.scopes.contains_key(group) {
+                    if found.is_empty() {
+                        self.note(pos, || format!("something in {group}"), Some(group));
+                    }
+                } else if found.is_empty() && &**group == "phrase" {
+                    self.note(pos, || "a phrase".into(), None);
+                }
+                let arg = |node: &Rc<Node>| if *unrun { Arg::Unrun(node.clone()) } else { Arg::Run(node.clone()) };
+                let fits = |level: u8| match binding {
+                    Binding::Any => level >= least,
+                    Binding::Loose => level < TIGHT,
+                    Binding::Tight => level >= TIGHT,
+                };
+                found.iter().filter(|r| fits(r.level)).map(|r| (r.end, arg(&r.node), r.score)).collect()
+            }
+            Kind::Group { group, .. } => {
+                let mut items = Vec::new();
+                let mut at = pos;
+                let mut score = none;
+                loop {
+                    let found = self.group(vm, at, group, locals);
+                    let Some(best) = found.iter().filter(|r| r.end > at).max_by_key(|r| (r.end, r.score.rank())) else { break };
+                    items.push(best.node.clone());
+                    at = best.end;
+                    score = score.plus(best.score);
+                }
+                vec![(at, Arg::Run(Rc::new(Node::List(items))), score)]
+            }
+            Kind::Word => {
+                let word = self.words(pos).into_iter().next();
+                if word.is_none() {
+                    self.note(pos, || "a word".into(), None);
+                }
+                word.map(|(end, _)| (end, text(self, end), none)).into_iter().collect()
+            }
+            Kind::Digits => {
+                let mut end = pos;
+                while self.at(end).and_then(char_of).is_some_and(|c| c.is_ascii_digit()) {
+                    end += 1;
+                }
+                if end == pos || self.joined(end) || self.joined(pos) {
+                    self.note(pos, || "a number".into(), None);
+                    return Vec::new();
+                }
+                vec![(end, text(self, end), Score::literal(end - pos))]
+            }
+            Kind::Fresh => {
+                let has_article = self.past_article(pos, ARTICLES).is_some();
+                let mut ends = self.words(pos);
+                if has_article {
+                    ends.remove(0);
+                } else {
+                    ends.retain(|(_, words)| !vm.begins_phrase(words));
+                }
+                ends.into_iter().map(|(end, _)| (end, text(self, end), none)).collect()
+            }
+            Kind::Raw => {
+                let stop = line_end(self);
+                let end = match (rest, follow) {
+                    ([], _) => Some(stop),
+                    ([Elem::Space, ..], Some(l)) => (pos..stop).find(|p| {
+                        let mut after = *p;
+                        while self.at(after).is_some_and(is_blank) {
+                            after += 1;
+                        }
+                        after > *p && self.literal(after, l)
+                    }),
+                    (_, Some(l)) => (pos..stop).find(|p| self.literal(*p, l)),
+                    _ => Some(stop),
+                };
+                end.map(|end| (end, text(self, end), none)).into_iter().collect()
+            }
+            Kind::RawExcept(stops) => {
+                let mut end = pos;
+                while self.at(end).is_some_and(|c| c >= 0 && !stops.contains(&c)) {
+                    end += 1;
+                }
+                if end == pos { Vec::new() } else { vec![(end, text(self, end), none)] }
+            }
+            Kind::Rest => {
+                let end = line_end(self);
+                vec![(end, text(self, end), none)]
+            }
+            Kind::Line => {
+                let stop = line_end(self);
+                let mut end = pos;
+                let mut kept = pos;
+                while end < stop {
+                    let after = self.skip_blank(vm, end);
+                    if after >= stop {
+                        break;
+                    }
+                    end = after + 1;
+                    kept = end;
+                }
+                vec![(kept, text(self, kept), none)]
+            }
+            Kind::Block => {
+                let mut statements = Vec::new();
+                let mut at = pos;
+                let mut score = none;
+                loop {
+                    at = self.skip_lines(vm, at);
+                    if self.at(at).is_none() || follow.is_some_and(|l| self.literal(at, l)) {
+                        break;
+                    }
+                    let found = self.group(vm, at, &"phrase".into(), locals);
+                    let mut whole = Vec::new();
+                    for reading in found.iter() {
+                        let end = self.skip_blank(vm, reading.end);
+                        if self.at(end).is_none() || self.is(end, '\n') || follow.is_some_and(|l| self.literal(end, l)) {
+                            whole.push(Reading { end, ..reading.clone() });
+                        }
+                    }
+                    let Some(best) = best(at, &whole) else {
+                        self.note(at, || "a statement".into(), None);
+                        for reading in found.iter() {
+                            self.note(reading.end, || "the end of the line".into(), None);
+                        }
+                        return Vec::new();
+                    };
+                    score = score.plus(best.score);
+                    statements.push(best.node);
+                    at = best.end;
+                }
+                vec![(at, Arg::Unrun(Rc::new(Node::Block(statements))), score)]
+            }
+            Kind::Declarations => {
+                let mut found = Vec::new();
+                let mut at = pos;
+                loop {
+                    at = self.skip_lines(vm, at);
+                    if self.at(at).is_none() || follow.is_some_and(|l| self.literal(at, l)) {
+                        break;
+                    }
+                    let readings = self.group(vm, at, &"declaration".into(), 0);
+                    found.extend(best(at, &readings).map(|r| r.node));
+                    at = self.skim_line(vm, at, follow);
+                }
+                vec![(at, Arg::Run(Rc::new(Node::Block(found))), none)]
+            }
+            Kind::Variable | Kind::Property => {
+                let want_variable = *kind == Kind::Variable;
+                let mut found = Vec::new();
+                for from in [Some(pos), self.past_article(pos, ARTICLES)].into_iter().flatten() {
+                    for (end, words) in self.words(from) {
+                        let value = match vm.world.names.get(&words) {
+                            Some(Entity::Variable(id)) if want_variable => Value::Variable(*id),
+                            Some(Entity::Property(id)) if !want_variable => Value::Property(*id),
+                            _ => continue,
+                        };
+                        // A hole of the same name hides it
+                        if want_variable && self.locals[locals].iter().any(|l| **l == *words) {
+                            continue;
+                        }
+                        found.push((end, Arg::Run(Rc::new(Node::Literal(value))), Score::literal(words.len())));
+                    }
+                }
+                if found.is_empty() {
+                    self.note(pos, || if want_variable { "a variable" } else { "a property" }.into(), None);
+                }
+                found
+            }
+            Kind::Symbol => match self.at(pos).and_then(|s| vm.world.meta_of(s)) {
+                Some(Meta::Value(value)) => vec![(pos + 1, Arg::Run(Rc::new(Node::Literal(value.clone()))), Score::literal(1))],
+                _ => Vec::new(),
+            },
+        }
+    }
+
+    /// The locals in force plus what an earlier hole introduces: the holes
+    /// of the pattern in it, or the fresh name in it.
+    fn knowing(&mut self, hole: &Name, args: &[(Name, Arg)], locals: usize) -> usize {
+        let given = args.iter().find_map(|(name, arg)| match arg {
+            Arg::Run(node) if name == hole => match &**node {
+                Node::Literal(Value::Text(text)) => Some(text.clone()),
+                _ => None,
+            },
+            _ => None,
+        });
+        let Some(text) = given else { return locals };
+        let new = if text.contains('[') { hole_names(&text) } else { vec![plain_name(&text).into()] };
+        let mut all = self.locals[locals].clone();
+        for name in new {
+            if !all.contains(&name) {
+                all.push(name);
+            }
+        }
+        self.locals.iter().position(|l| *l == all).unwrap_or_else(|| {
+            self.locals.push(all);
+            self.locals.len() - 1
+        })
+    }
+
+    /// A name standing alone: a hole's, or a global's.
+    fn name(&mut self, vm: &Vm, pos: usize, locals: usize, found: &mut Vec<Reading>) {
+        for from in [Some(pos), self.past_article(pos, ARTICLES)].into_iter().flatten() {
+            for (end, words) in self.words(from) {
+                let node = if self.locals[locals].iter().any(|l| **l == *words) {
+                    Node::Local(words.as_str().into())
+                } else {
+                    match vm.world.names.get(&words) {
+                        Some(Entity::Object(id)) => Node::Object(*id),
+                        Some(Entity::Variable(id)) => Node::Variable(*id),
+                        Some(Entity::Property(id)) => Node::Literal(Value::Property(*id)),
+                        None => continue,
+                    }
+                };
+                let score = Score { literal: words.len() as u32, exact: 0, patterns: 1 };
+                add(found, pos, Reading { end, level: 100, score, node: Rc::new(node) });
+            }
+        }
+        if let Some(Meta::Value(value)) = self.at(pos).and_then(|s| vm.world.meta_of(s)) {
+            let score = Score { literal: 1, exact: 0, patterns: 1 };
+            add(found, pos, Reading { end: pos + 1, level: 100, score, node: Rc::new(Node::Literal(value.clone())) });
+        }
+    }
+
+    /// `@name(phrase, phrase)`.
+    fn host_call(&mut self, vm: &mut Vm, pos: usize, locals: usize, found: &mut Vec<Reading>) {
+        if !self.is(pos, '@') {
+            return;
+        }
+        let Some((mut at, name)) = self.words(pos + 1).into_iter().next() else { return };
+        if !self.is(at, '(') {
+            return;
+        }
+        if name != "packet" && !crate::vm::HOST_CALLS.contains(&name.as_str()) {
+            self.note(pos + 1, || format!("the name of a host call, which {name} isn't"), None);
+            return;
+        }
+        at += 1;
+        if name == "packet" {
+            let from = self.past_article(at, ARTICLES).unwrap_or(at);
+            let inside = self.words(from).into_iter().find(|(end, words)| self.is(*end, ')') && self.locals[locals].iter().any(|l| **l == **words));
+            match inside {
+                Some((end, words)) => add(found, pos, Reading {
+                    end: end + 1,
+                    level: 100,
+                    score: Score::literal(end + 1 - pos),
+                    node: Rc::new(Node::Packet(words.as_str().into())),
+                }),
+                None => self.note(at, || "the name of a hole".into(), None),
+            }
+            return;
+        }
+        let mut args = Vec::new();
+        let mut score = Score::literal(at - pos);
+        at = self.skip_lines(vm, at);
+        while !self.is(at, ')') {
+            let readings = self.group(vm, at, &"phrase".into(), locals);
+            let mut whole = Vec::new();
+            for reading in readings.iter() {
+                let end = self.skip_lines(vm, reading.end);
+                if self.is(end, ',') || self.is(end, ')') {
+                    whole.push(Reading { end, ..reading.clone() });
+                } else {
+                    self.note(end, || ")".into(), None);
+                }
+            }
+            let Some(best) = best(at, &whole) else { return };
+            args.push(best.node);
+            score = score.plus(best.score);
+            at = best.end;
+            if self.is(at, ',') {
+                at = self.skip_lines(vm, at + 1);
+            }
+        }
+        add(found, pos, Reading { end: at + 1, level: 100, score, node: Rc::new(Node::Host { name, args }) });
+    }
+
+    /// A thing in a scope, by any of its words, by a pronoun, or as a
+    /// symbol already standing for it.
+    fn scope(&mut self, vm: &mut Vm, pos: usize, scope: &Name, locals: usize) -> Vec<Reading> {
+        let things = match self.in_scope.get(scope) {
+            Some(things) => things.clone(),
+            None => match vm.scope_things(scope) {
+                Ok(things) => {
+                    let things = Rc::new(things);
+                    self.in_scope.insert(scope.clone(), things.clone());
+                    things
+                }
+                Err(signal) => {
+                    self.fault = Some(signal);
+                    return Vec::new();
+                }
+            },
+        };
+        let mut found = Vec::new();
+        if let Some(Meta::Value(Value::Object(id))) = self.at(pos).and_then(|s| vm.world.meta_of(s)) {
+            if things.contains(id) {
+                found.push(Reading { end: pos + 1, level: 100, score: Score::literal(1), node: Rc::new(Node::Object(*id)) });
+            }
+            return found;
+        }
+        let from = self.past_article(pos, &["the", "a", "an", "some", "my"]).unwrap_or(pos);
+        for (end, words) in self.words(from) {
+            for &id in things.iter() {
+                let object = &vm.world.objects[id as usize];
+                let names: Vec<String> = std::iter::once(&object.name).chain(&object.aliases).map(|n| n.to_lowercase()).collect();
+                let known = |word: &str| names.iter().any(|n| n.split_whitespace().any(|w| w == word));
+                if !words.split(' ').all(known) {
+                    continue;
+                }
+                let score = Score { literal: words.len() as u32, exact: names.contains(&words) as u32, patterns: 1 };
+                add(&mut found, pos, Reading { end, level: 100, score, node: Rc::new(Node::Object(id)) });
+            }
+        }
+        if vm.world.groups.contains_key("pronoun") {
+            for reading in self.group(vm, pos, &"pronoun".into(), locals).iter() {
+                match vm.look(&reading.node) {
+                    Ok(Value::Object(id)) if things.contains(&id) => {
+                        add(&mut found, pos, Reading { node: Rc::new(Node::Object(id)), ..reading.clone() })
+                    }
+                    Ok(_) => {}
+                    Err(signal) => self.fault = Some(signal),
+                }
+            }
+        }
+        found
+    }
+}
+
+/// The best of some readings, as one.
+pub fn best(start: usize, readings: &[Reading]) -> Option<Reading> {
+    let mut readings = readings.iter();
+    let mut best = readings.next()?.clone();
+    for reading in readings {
+        match reading.score.rank().cmp(&best.score.rank()) {
+            std::cmp::Ordering::Greater => best = reading.clone(),
+            std::cmp::Ordering::Less => {}
+            std::cmp::Ordering::Equal => best.node = either(start, reading.end, &best.node, &reading.node),
+        }
+    }
+    Some(best)
+}
+
+/// Whether any pattern of a group could begin with this symbol.
+fn could_start(vm: &Vm, group: &str, sym: Sym) -> bool {
+    let Some(defs) = vm.world.groups.get(group) else { return false };
+    defs.iter().any(|i| match vm.world.defs[*i].elems.first() {
+        Some(Elem::Literal(text)) => text[0] == lower(sym),
+        Some(Elem::Meta(meta)) => *meta == sym,
+        Some(Elem::Hole { kind: Kind::Group { group: inner, .. }, .. }) if **inner != *group => could_start(vm, inner, sym),
+        _ => true,
+    })
+}
+
+/// A name as it is looked up: lower case, one space between words, and no
+/// article.
+pub fn plain_name(text: &str) -> String {
+    let lowered = text.to_lowercase();
+    let mut words: Vec<&str> = lowered.split_whitespace().collect();
+    if words.len() > 1 && ARTICLES.contains(&words[0]) {
+        words.remove(0);
+    }
+    words.join(" ")
+}
+
+/// The first undecided choice in some matched code.
+pub fn find_choice(node: &Node) -> Option<&Node> {
+    match node {
+        Node::Choice { .. } => Some(node),
+        Node::Call { args, .. } => args.iter().find_map(|(_, arg)| match arg {
+            Arg::Run(node) | Arg::Unrun(node) => find_choice(node),
+        }),
+        Node::Host { args, .. } | Node::Block(args) | Node::List(args) => args.iter().find_map(|n| find_choice(n)),
+        _ => None,
+    }
+}

@@ -1,0 +1,7 @@
+// The standard library.
+
+use kernel.cai
+use world.cai
+use actions.cai
+use parser.cai
+use verbs.cai

@@ -1,0 +1,78 @@
+// A small game that uses most of the standard library.
+use stdlib.cai
+
+story title is "The Late Mr Finch"
+story author is "CalmComputers"
+
+The study is a room
+play begins here
+description "Books line every wall. A hallway lies to the north."
+
+The hallway is a room
+description "Dusty, and [if lamp is lit, "bright" else "dim"]. The study is south, and the cellar is down."
+The hallway is north of the study
+
+The cellar is a room
+description "It smells of old wine."
+The cellar is down of the hallway
+
+lit is an adjective
+
+The desk is a supporter in the study
+the desk is fixed
+
+The brass key is a door-key in the study
+description "Small and bright."
+The iron key is a door-key in the hallway
+
+The strongbox is a container in the cellar
+the strongbox is fixed
+the strongbox is openable
+the strongbox is lockable
+the strongbox is locked
+the strongbox's matching key is the iron key
+description "Its dial is stuck at [its dial]."
+to initialize the strongbox {
+  the strongbox's dial is a random number from 100 to 999
+}
+the strongbox's dial is 0
+
+The will is an item in the strongbox
+description "It leaves everything to you."
+
+The lamp is an item in the study
+it is on the desk
+the lamp is also called "lantern"
+description "An oil lamp, [if lamp is lit, "burning steadily" else "unlit"]."
+
+lighting is an action of person
+when lighting, say "You can't set fire to that."
+when lighting the lamp {
+  if lamp is lit {
+    say "It's already lit."
+  } else {
+    lamp is lit
+    say "The lamp catches."
+  }
+}
+when typing "light [item: reachable]", player.light item
+
+// Too heavy until it's empty of pride
+tries is a number
+when taking the iron key {
+  tries += 1
+  if tries < 2, say "It's stiff with rust, and doesn't come loose." else pass
+}
+
+before going {
+  if noun is down and lamp is not lit {
+    say "You aren't going down there in the dark."
+    stop
+  }
+}
+
+after taking the will, player.win
+
+when every turn {
+  if turns is 20, say "Somewhere, a clock strikes."
+}

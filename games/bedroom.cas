@@ -1,0 +1,13 @@
+use stdlib.cai
+Compile{
+the bedroom is a room
+play begins here
+description "This is the bedroom.
+You wonder what adventures await you today." //multiline string
+}
+preparing is an action of gen-actor // could also be "the gen-actor"
+when preparing{
+say "You get ready to adventure!"
+player.win
+}
+when typing "prepare", player.prepare

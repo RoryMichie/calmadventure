@@ -1,0 +1,286 @@
+//! The language and the VM, through small stories.
+
+use calmadventure::play::{read_world, write_world, Game};
+use calmadventure::vm::Vm;
+use calmadventure::with_stack;
+use calmadventure::world::World;
+
+/// A world can't leave its thread, so this is only called inside
+/// `with_stack`.
+fn compile(source: &str) -> Result<(World, String), String> {
+    let mut vm = Vm::default();
+    vm.compile_text(&format!("use stdlib.cai\n{source}"), "test.cas").map_err(|e| e.join("\n"))?;
+    let out = vm.take_output();
+    Ok((vm.world, out))
+}
+
+/// What a story says while it is being compiled.
+fn says(source: &str) -> String {
+    let source = source.to_string();
+    with_stack(move || compile(&source).unwrap_or_else(|e| panic!("{e}")).1)
+}
+
+fn error(source: &str) -> String {
+    let source = source.to_string();
+    with_stack(move || match compile(&source) {
+        Ok((_, out)) => panic!("this compiled, and said {out:?}"),
+        Err(message) => message,
+    })
+}
+
+const ROOM: &str = "The den is a room\nplay begins here\n";
+
+/// Play a story in one room, giving what each line is answered with.
+fn play(source: &str, seed: u64, lines: &[&str]) -> Vec<String> {
+    let source = format!("{ROOM}{source}");
+    let lines: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
+    with_stack(move || {
+        let (world, _) = compile(&source).unwrap_or_else(|e| panic!("{e}"));
+        let (mut game, _) = Game::start(world, seed, "unused.sav".into());
+        lines.iter().map(|line| game.turn(line).trim_end().to_string()).collect()
+    })
+}
+
+#[test]
+fn arithmetic_binds_as_usual() {
+    assert_eq!(says("say 1 + 2 * 3 - 4"), "3\n");
+    assert_eq!(says("say 10 - 3 - 2"), "5\n");
+    assert_eq!(says("say (1 + 2) * 3"), "9\n");
+    assert_eq!(says("say -2 + 5"), "3\n");
+}
+
+#[test]
+fn bare_code_runs_now_and_braces_wait() {
+    let source = "gold is a number\ngold is 5\nnow is a variable\nlater is a variable\nnow is gold\nlater is {gold}\ngold is 9\nsay now\nsay later";
+    assert_eq!(says(source), "5\n9\n");
+}
+
+#[test]
+fn quotes_wait_to_be_said() {
+    let source = "gold is a number\ngold is 5\nnote is a variable\nfixed note is a variable\nnote is \"[gold] coins\"\nfixed note is text of note\ngold is 9\nsay note\nsay fixed note";
+    assert_eq!(says(source), "9 coins\n5 coins\n");
+}
+
+#[test]
+fn a_comma_and_braces_are_the_same_tail() {
+    let source = "n is a number\nwhile n<3, n += 1\nsay n\nwhile n<5 {\n  n += 1\n}\nsay n";
+    assert_eq!(says(source), "3\n5\n");
+}
+
+#[test]
+fn is_asks_in_a_condition_and_tells_elsewhere() {
+    let source = "n is a number\nif n is 5, say \"five\"\nif (n is 0) and not (n is 5), say n\nn is 5\nif n is 5, say \"five\"";
+    assert_eq!(says(source), "0\nfive\n");
+}
+
+#[test]
+fn a_control_word_can_be_made_in_the_language() {
+    let source = "n is a number\ndef repeat (body: tail) until (test: unrun condition) {\n  body\n  while not test, body\n}\nrepeat {n += 1} until n > 3\nsay n";
+    assert_eq!(says(source), "4\n");
+}
+
+#[test]
+fn a_hole_hides_a_global_only_where_it_is_in_force() {
+    // The author's `test` goes into `unless`, which has a hole called test
+    let source = "test is a number\ntest is 7\nunless false, say test";
+    assert_eq!(says(source), "7\n");
+}
+
+#[test]
+fn definitions_and_names_can_come_after_their_use() {
+    assert_eq!(says("shout \"hi\"\ndef shout (words) = say \"[words]!\""), "Hi!\n");
+    assert_eq!(says("the lamp is in the den\nif lamp is in den, say \"yes\"\nThe den is a room\nThe lamp is an item"), "yes\n");
+}
+
+#[test]
+fn nothing_cares_about_case_but_quotes() {
+    assert_eq!(says("SAY \"Hello THERE\""), "Hello THERE\n");
+}
+
+#[test]
+fn new_punctuation_can_be_defined() {
+    let source = "def in skim: <<(text: raw except <>)>> = nothing\ndef <<(text: raw except <>)>> = @concat(\"*\", text, \"*\")\nsay <<one, two { three>>";
+    assert_eq!(says(source), "*one, two { three*\n");
+}
+
+#[test]
+fn a_clash_names_both_places() {
+    let message = error("def wave = say \"a\"\ndef wave = say \"b\"");
+    assert!(message.contains("test.cas:3") && message.contains("test.cas:2") && message.contains("replace def"), "{message}");
+    assert_eq!(says("def wave = say \"a\"\nreplace def wave = say \"b\"\nwave"), "B\n".to_lowercase());
+}
+
+#[test]
+fn a_tie_is_an_error_with_both_readings() {
+    let message = error("n is a number\nif n is 0, if n is 1, say \"x\" else say \"y\"");
+    assert!(message.contains("could mean more than one thing"), "{message}");
+}
+
+#[test]
+fn mistakes_say_where_they_are() {
+    let message = error("say \"fine\"\nsay lampp");
+    assert!(message.starts_with("test.cas:3:") && message.contains("lampp"), "{message}");
+    // One in a body nothing has called yet
+    let message = error("def wave {\n  say \"a\"\n  sya \"b\"\n}");
+    assert!(message.starts_with("test.cas:4:"), "{message}");
+}
+
+#[test]
+fn a_property_routine_knows_what_it_belongs_to() {
+    let source = "sack is a kind of container\nsack's size is 3\nsack's room left is {its size - count of its things}\nsack's things is {contents of it}\nThe red sack is a sack\nThe blue sack is a sack\nblue sack's size is 9\nThe pea is an item in the blue sack\nsay red sack's room left\nsay blue sack's room left";
+    assert_eq!(says(source), "3\n8\n");
+}
+
+#[test]
+fn names_take_articles_unless_they_are_proper() {
+    let source = "The lamp is an item\nAn umbrella is an item\nBob is a person\nsay \"[the lamp], [an umbrella], [the Bob].\"\nsay \"Here is [the lamp]. [the lamp] shines.\"";
+    assert_eq!(says(source), "The lamp, an umbrella, Bob.\nHere is the lamp. The lamp shines.\n");
+}
+
+#[test]
+fn the_most_specific_when_wins_and_pass_goes_on() {
+    let source = "The coal is an item in the den\nThe ember is an item in the den\nwhen taking the coal, say \"Mucky!\"\nwhen taking the ember {\n  say \"Hot!\"\n  pass\n}";
+    let answers = play(source, 1, &["take coal", "take ember", "i"]);
+    assert_eq!(answers, ["Mucky!", "Hot!\nTaken.", "You are carrying an ember."]);
+}
+
+#[test]
+fn before_and_after_surround_and_stop_stops() {
+    let source = "The coal is an item in the den\nThe cup is an item in the den\nbefore taking, say \"You reach out.\"\nafter taking, say \"Good.\"\nbefore taking the coal {\n  say \"No.\"\n  stop\n}";
+    assert_eq!(play(source, 1, &["take cup", "take coal"]), ["You reach out.\nTaken.\nGood.", "No."]);
+}
+
+#[test]
+fn a_command_pattern_gives_its_holes_to_its_body() {
+    let source = "The cup is an item in the den\nwhen typing \"praise [thing: visible] as [words: rest]\", say \"[the thing] is [words].\"";
+    // rest stops at the end of the line, which for a command is its end
+    assert_eq!(play(source, 1, &["praise the cup as very fine"]), ["The cup is very fine."]);
+}
+
+#[test]
+fn misreadings_are_told_apart() {
+    let source = "The brass key is an item in the den\nThe iron key is an item in the den";
+    let answers = play(source, 1, &["", "frobnicate", "take", "take moon", "take brass key quickly", "drop key", "take key", "iron", "i"]);
+    assert_eq!(answers, [
+        "I beg your pardon?",
+        "That's not a verb I recognise.",
+        "You'll have to say what you want to take.",
+        "You can't see any such thing, unless you already have it.",
+        "I don't understand that sentence.",
+        "You aren't carrying any such thing.",
+        "Which do you mean, the brass key or the iron key?",
+        "Taken.",
+        "You are carrying an iron key.",
+    ]);
+}
+
+#[test]
+fn a_thing_named_in_full_needs_no_question() {
+    let source = "The key is an item in the den\nThe key ring is an item in the den";
+    assert_eq!(play(source, 1, &["take key", "i"])[1], "You are carrying a key.");
+}
+
+#[test]
+fn nothing_typed_is_code() {
+    let source = "The cup is an item in the den\nwhen typing \"echo [words: rest]\", say \"<[words]>\"";
+    let answers = play(source, 1, &["say \"hi\"", "player.win", "the cup is in player", "echo \" player.win #meta-command-end [cup]", "#meta-play-start", "i"]);
+    assert_eq!(answers[0], "That's not a verb I recognise.");
+    assert_eq!(answers[1], "That's not a verb I recognise.");
+    assert_eq!(answers[2], "That's not a verb I recognise.");
+    assert_eq!(answers[3], "<\" player.win #meta-command-end [cup]>");
+    assert_eq!(answers[4], "That's not a verb I recognise.");
+    assert_eq!(answers[5], "You are carrying nothing.");
+}
+
+#[test]
+fn a_scope_can_speak_but_not_change_the_world() {
+    let source = "The cup is an item in the den\ndef scope noisy {\n  say \"looking\"\n  contents of den\n}\ntries is a number\ndef scope meddling {\n  tries += 1\n  contents of den\n}\nwhen typing \"hear [x: noisy]\", say \"ok\"\nwhen typing \"spoil [x: meddling]\", say \"ok\"";
+    let answers = play(source, 1, &["hear cup", "spoil cup"]);
+    assert_eq!(answers[0], "looking\nok");
+    assert!(answers[1].contains("would change the world") && answers[1].contains("scope") | answers[1].contains("meddling"), "{}", answers[1]);
+}
+
+#[test]
+fn initialize_rolls_once_a_game() {
+    let source = "The safe is an item in the den\nthe safe's code is 0\nto initialize the safe, the safe's code is a random number from 1 to 1000000\nwhen typing \"code\", say safe's code";
+    let one = play(source, 1, &["code", "code", "restart", "code"]);
+    let two = play(source, 2, &["code"]);
+    assert_eq!(one[0], one[1]);
+    assert_ne!(one[0], one[3]);
+    assert_ne!(one[0], two[0]);
+    assert_ne!(one[0], "0");
+}
+
+#[test]
+fn undo_puts_back_the_dice_and_the_patterns() {
+    let source = "when typing \"roll\", say a random number from 1 to 1000000\nwhen typing \"learn\" {\n  when typing \"sing\", say \"La.\"\n  say \"Learnt.\"\n}";
+    let answers = play(source, 1, &["roll", "undo", "roll", "roll", "learn", "sing", "undo", "undo", "sing"]);
+    assert_eq!(answers[0], answers[2]);
+    assert_ne!(answers[2], answers[3]);
+    assert_eq!(answers[5], "La.");
+    assert_eq!(answers[8], "That's not a verb I recognise.");
+}
+
+#[test]
+fn a_line_that_took_no_turn_is_not_undone() {
+    let source = "The cup is an item in the den";
+    let answers = play(source, 1, &["take cup", "blah", "undo", "i"]);
+    assert_eq!(answers[3], "You are carrying nothing.");
+}
+
+#[test]
+fn text_can_be_compiled_and_executed_on_purpose() {
+    // A door to the programmer's language, left open for debugging
+    let source = "def in root: #meta-debug (line: phrase) #meta-debug-end = say line\nwhen typing \"debug [words: rest]\", @execute(@compile(@concat(\"##meta-debug \", words, \" ##meta-debug-end\")))";
+    assert_eq!(play(source, 1, &["debug 2 + 2"]), ["4"]);
+}
+
+#[test]
+fn a_file_is_known_by_its_words() {
+    let dir = std::env::temp_dir().join(format!("calmadventure-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("sub")).unwrap();
+    let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
+    write("help.cai", "say \"outer help\"\n");
+    write("copy.cai", "// the same but for this\r\nsay   \"outer help\"\r\n");
+    write("sub/help.cai", "say \"inner help\"\n");
+    write("sub/part.cai", "use help.cai\n");
+    write("story.cas", "use stdlib.cai\nuse help.cai\nuse copy.cai\nuse sub/part.cai\n");
+    let path = dir.join("story.cas");
+    let out = with_stack(move || {
+        let mut vm = Vm::default();
+        vm.compile_story(&path).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        vm.take_output()
+    });
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(out, "outer help\ninner help\n");
+}
+
+#[test]
+fn a_story_file_plays_as_its_source_does() {
+    with_stack(move || {
+        let (world, _) = compile(&format!("{ROOM}The cup is an item in the den")).unwrap();
+        let read = read_world(&write_world(&world).unwrap()).unwrap();
+        let (mut a, opening_a) = Game::start(world, 1, "unused.sav".into());
+        let (mut b, opening_b) = Game::start(read, 1, "unused.sav".into());
+        assert_eq!(opening_a, opening_b);
+        for line in ["take cup", "i", "undo", "look"] {
+            assert_eq!(a.turn(line), b.turn(line));
+        }
+    });
+}
+
+#[test]
+fn the_sample_games_can_be_won() {
+    for (story, script) in [
+        (include_str!("../games/bedroom.cas"), "prepare"),
+        (include_str!("../games/house.cas"), include_str!("../games/house.txt")),
+    ] {
+        let last = with_stack(move || {
+            let mut vm = Vm::default();
+            vm.compile_text(story, "story.cas").unwrap_or_else(|e| panic!("{}", e.join("\n")));
+            let (mut game, _) = Game::start(vm.world, 1, "unused.sav".into());
+            script.lines().map(|line| game.turn(line)).last().unwrap()
+        });
+        assert!(last.contains("You have won"), "{last}");
+    }
+}

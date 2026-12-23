@@ -1,0 +1,115 @@
+// Events, actions, and the rules that answer them.
+//
+// The rules of an action are tried most specific first, and newest first
+// among equals. The first that applies takes the place of the rest, unless
+// it says pass. Before and after rules all run. Stop, anywhere, ends the
+// action there. An event has no such contest: all its when rules run, in
+// the order they were written.
+
+event is a kind
+action is a kind of event
+
+performer is a property
+when-rules is a property
+special when-rules is a property
+before-rules is a property
+after-rules is a property
+
+def in declaration: (name: fresh) is an action of (who: rest) = @object(name)
+def at 15: (what) is an action of (who) {
+  what is an action
+  what's performer is who
+}
+
+actor is a variable
+noun is a variable
+second noun is a variable
+remaining rules is a variable
+finished is a variable
+
+// A rule is a list: what it is about, or nothing, and its packet
+
+def when (happening) (body: tail) {
+  if happening is an action {
+    put @list(nothing, @packet(body)) at the front of happening's when-rules
+  } else {
+    put @list(nothing, @packet(body)) at the end of happening's when-rules
+  }
+}
+def when (happening) (about) (body: tail) = put @list(about, @packet(body)) at the front of happening's special when-rules
+def before (happening) (body: tail) = put @list(nothing, @packet(body)) at the front of happening's before-rules
+def before (happening) (about) (body: tail) = put @list(about, @packet(body)) at the front of happening's before-rules
+def after (happening) (body: tail) = put @list(nothing, @packet(body)) at the end of happening's after-rules
+def after (happening) (about) (body: tail) = put @list(about, @packet(body)) at the end of happening's after-rules
+
+def in condition at 40: (rule: phrase) applies = whether @item(rule, 1) is nothing or @is-a(noun, @item(rule, 1))
+def at 85: applicable (rules) = those of rules where rule, rule applies
+def follow rule (rule) = @run(@item(rule, 2))
+def follow all (rules) {
+  for each rule in applicable rules, follow rule rule
+}
+def follow first of (rules) {
+  if rules {
+    remaining rules is @from(rules, 2)
+    follow rule @item(rules, 1)
+  }
+}
+def pass = follow first of remaining rules
+
+// Performing
+
+def perform (act) by (who) on (what) and (other) = enact act by who on what and other, then put back actor, noun, second noun, remaining rules
+def enact (act) by (who) on (what) and (other), then put back (old actor), (old noun), (old second), (old rules) {
+  actor is who
+  noun is what
+  second noun is other
+  if who is player and what is an item, last noun is what
+  if act is an action {
+    unless @is-a(who, act's performer), @fail("[who] can't do that action")
+  }
+  @attempt({
+    follow all act's before-rules
+    if act is an action {
+      follow first of (applicable act's special when-rules) joined to applicable act's when-rules
+    } else {
+      follow all act's when-rules
+    }
+    follow all act's after-rules
+  })
+  actor is old actor
+  noun is old noun
+  second noun is old second
+  remaining rules is old rules
+}
+
+def in preposition: to = nothing
+def in preposition: with = nothing
+def in preposition: in = nothing
+def in preposition: on = nothing
+def in preposition: from = nothing
+def in preposition: about = nothing
+def at 90: (who).(verb: word) = perform @action-called(verb) by who on nothing and nothing
+def at 90: (who).(verb: word) (what) = perform @action-called(verb) by who on what and nothing
+def at 90: (who).(verb: word) (what) (between: preposition) (other) = perform @action-called(verb) by who on what and other
+
+// The events every story has
+
+play begins is an event
+every turn is an event
+def happen (what) = perform what by player on nothing and nothing
+
+story title is a text
+story author is a text
+game over is a truth state
+
+def begin play {
+  for each one in all instances of entity, one's initialize
+  happen play begins
+  if story title is not "", say story title
+  if story author is not "", say "by [story author]"
+  if player's location is nothing {
+    say "(This story has no room marked with: play begins here.)"
+  } else {
+    player.look
+  }
+}
