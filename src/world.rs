@@ -219,19 +219,22 @@ pub enum Entity {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+/// What seldom changes in play is behind an `Rc`, and so is each thing, so
+/// that a snapshot shares all that a turn didn't touch. Change those with
+/// `Rc::make_mut`, or `object_mut`.
 pub struct World {
-    pub metas: Vec<Meta>,
-    pub defs: Vec<Rc<Def>>,
-    pub groups: BTreeMap<Name, Vec<usize>>,
-    pub scopes: BTreeMap<Name, usize>,
-    pub names: BTreeMap<String, Entity>,
-    pub objects: Vec<Object>,
+    pub metas: Rc<Vec<Meta>>,
+    pub defs: Rc<Vec<Rc<Def>>>,
+    pub groups: Rc<BTreeMap<Name, Vec<usize>>>,
+    pub scopes: Rc<BTreeMap<Name, usize>>,
+    pub names: Rc<BTreeMap<String, Entity>>,
+    pub objects: Vec<Rc<Object>>,
     pub variables: Vec<Value>,
-    pub properties: Vec<String>,
+    pub properties: Rc<Vec<String>>,
     /// What `it` is: a thing, or an item of the list being gone through.
     pub it: Option<Value>,
     pub random: u64,
-    pub seen: BTreeSet<u64>,
+    pub seen: Rc<BTreeSet<u64>>,
 }
 
 /// Property numbers from here up are objects used as keys: the exit of a
@@ -244,7 +247,7 @@ impl World {
         let name = name.to_lowercase();
         let found = self.metas.iter().position(|m| matches!(m, Meta::Named(n) if *n == name));
         let index = found.unwrap_or_else(|| {
-            self.metas.push(Meta::Named(name));
+            Rc::make_mut(&mut self.metas).push(Meta::Named(name));
             self.metas.len() - 1
         });
         -(index as Sym) - 1
@@ -254,7 +257,7 @@ impl World {
     pub fn symbol(&mut self, value: Value) -> Sym {
         let found = self.metas.iter().position(|m| matches!(m, Meta::Value(v) if *v == value));
         let index = found.unwrap_or_else(|| {
-            self.metas.push(Meta::Value(value));
+            Rc::make_mut(&mut self.metas).push(Meta::Value(value));
             self.metas.len() - 1
         });
         -(index as Sym) - 1
@@ -265,6 +268,10 @@ impl World {
             return None;
         }
         self.metas.get((-(sym as i64) - 1) as usize)
+    }
+
+    pub fn object_mut(&mut self, id: u32) -> &mut Object {
+        Rc::make_mut(&mut self.objects[id as usize])
     }
 
     pub fn is_a(&self, object: u32, kind: u32) -> bool {

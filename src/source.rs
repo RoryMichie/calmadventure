@@ -102,10 +102,11 @@ impl Vm {
         let already = self.errors.len();
         let input = Rc::new(self.read_source(text));
         let print = self.fingerprint(&input);
-        if !self.world.seen.insert(print) {
+        if !Rc::make_mut(&mut self.world.seen).insert(print) {
             return;
         }
-        let line_of = |pos: usize| 1 + input[..pos].iter().filter(|c| **c == '\n' as Sym).count();
+        let breaks: Vec<usize> = (0..input.len()).filter(|p| input[*p] == '\n' as Sym).collect();
+        let line_of = |pos: usize| 1 + breaks.partition_point(|b| *b < pos);
         let mut statements = Vec::new();
         let mut pos = 0;
         loop {
@@ -311,7 +312,7 @@ impl Vm {
         }
         let index = self.add_def(def, replace)?;
         if let Some(name) = scope {
-            self.world.scopes.insert(name, index);
+            Rc::make_mut(&mut self.world.scopes).insert(name, index);
         }
         Ok(end)
     }
@@ -319,11 +320,11 @@ impl Vm {
     /// Add a pattern. One with the same head in the same group is a clash,
     /// or gives way in place, so that everything already using it follows.
     pub fn add_def(&mut self, def: Def, replace: bool) -> Result<usize, String> {
-        let group = self.world.groups.entry(def.group.clone()).or_default();
+        let group = Rc::make_mut(&mut self.world.groups).entry(def.group.clone()).or_default();
         let old = group.iter().copied().find(|i| self.world.defs[*i].head == def.head);
         match old {
             Some(index) if replace => {
-                self.world.defs[index] = Rc::new(def);
+                Rc::make_mut(&mut self.world.defs)[index] = Rc::new(def);
                 Ok(index)
             }
             Some(index) => {
@@ -333,7 +334,7 @@ impl Vm {
             None => {
                 let index = self.world.defs.len();
                 group.push(index);
-                self.world.defs.push(Rc::new(def));
+                Rc::make_mut(&mut self.world.defs).push(Rc::new(def));
                 Ok(index)
             }
         }

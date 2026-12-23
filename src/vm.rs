@@ -154,8 +154,8 @@ impl Vm {
     }
 
     /// Match a whole stream against the root patterns and run it.
-    pub fn execute(&mut self, stream: Vec<Sym>) -> Outcome {
-        let stream = Rc::new(stream);
+    pub fn execute(&mut self, stream: impl Into<Rc<Vec<Sym>>>) -> Outcome {
+        let stream = stream.into();
         let mut matcher = Matcher::new(stream.clone(), Vec::new());
         matcher.runs_now = true;
         let found = matcher.group(self, 0, &"root".into(), 0);
@@ -215,10 +215,17 @@ impl Vm {
             Value::Stream(stream.clone()),
             text(line.trim()),
         ]));
-        let stream = vec![self.world.meta("misunderstood"), self.world.symbol(report)];
+        let start = self.world.meta("misunderstood");
+        let before = self.world.metas.len();
+        let stream = Rc::new(vec![start, self.world.symbol(report)]);
         self.misunderstanding = true;
-        let result = self.execute(stream);
+        let result = self.execute(stream.clone());
         self.misunderstanding = false;
+        // The report's symbol was only for this, so unless the story kept
+        // the stream, don't keep one for every mistyped line
+        if Rc::strong_count(&stream) == 1 && self.world.metas.len() == before + 1 {
+            Rc::make_mut(&mut self.world.metas).pop();
+        }
         result
     }
 
@@ -743,7 +750,7 @@ impl Vm {
                     None => {
                         self.world.variables.push(value);
                         let id = self.world.variables.len() as u32 - 1;
-                        self.world.names.insert(name, Entity::Variable(id));
+                        Rc::make_mut(&mut self.world.names).insert(name, Entity::Variable(id));
                     }
                 }
                 Ok(Value::Nothing)
@@ -754,9 +761,9 @@ impl Vm {
                     Some(Entity::Property(id)) => Ok(Value::Property(*id)),
                     Some(_) => fault(format!("\"{name}\" is already something else, so it can't be a property too")),
                     None => {
-                        self.world.properties.push(name.clone());
+                        Rc::make_mut(&mut self.world.properties).push(name.clone());
                         let id = self.world.properties.len() as u32 - 1;
-                        self.world.names.insert(name, Entity::Property(id));
+                        Rc::make_mut(&mut self.world.names).insert(name, Entity::Property(id));
                         Ok(Value::Property(id))
                     }
                 }
@@ -775,7 +782,7 @@ impl Vm {
                         let has_article = name.split(' ').count() < words.len();
                         let shown = words[has_article as usize..].join(" ");
                         let id = self.create(&shown, !has_article);
-                        self.world.names.insert(name, Entity::Object(id));
+                        Rc::make_mut(&mut self.world.names).insert(name, Entity::Object(id));
                         Ok(Value::Object(id))
                     }
                 }
@@ -784,7 +791,7 @@ impl Vm {
                 let kind = args.object()?;
                 let name = self.world.objects[kind as usize].name.clone();
                 let id = self.create(&name, false);
-                self.world.objects[id as usize].parent = Some(kind);
+                self.world.object_mut(id).parent =Some(kind);
                 Ok(Value::Object(id))
             }
             "become" => {
@@ -792,7 +799,7 @@ impl Vm {
                 if self.world.is_a(kind, object) {
                     return fault("a thing can't be a kind of itself");
                 }
-                self.world.objects[object as usize].parent = Some(kind);
+                self.world.object_mut(object).parent =Some(kind);
                 Ok(Value::Object(object))
             }
             "is-a" => match (args.next()?, args.next()?) {
@@ -831,7 +838,7 @@ impl Vm {
                 match place {
                     Place::Variable(id) => self.world.variables[id as usize] = value.clone(),
                     Place::Property(object, key) => {
-                        self.world.objects[object as usize].props.insert(key, value.clone());
+                        self.world.object_mut(object).props.insert(key, value.clone());
                     }
                 }
                 Ok(value)
@@ -854,7 +861,7 @@ impl Vm {
                     }
                     at = self.world.objects[id as usize].location;
                 }
-                self.world.objects[object as usize].location = to;
+                self.world.object_mut(object).location = to;
                 Ok(Value::Nothing)
             }
             "location" => match args.next()? {
@@ -884,13 +891,13 @@ impl Vm {
             "rename" => {
                 let object = args.object()?;
                 let name = args.text(self)?;
-                self.world.objects[object as usize].name = name;
+                self.world.object_mut(object).name = name;
                 Ok(Value::Nothing)
             }
             "alias" => {
                 let object = args.object()?;
                 let alias = args.text(self)?;
-                self.world.objects[object as usize].aliases.push(alias);
+                self.world.object_mut(object).aliases.push(alias);
                 Ok(Value::Nothing)
             }
             "action-called" => {
@@ -941,7 +948,7 @@ impl Vm {
                 Ok(Value::Stream(Rc::new(self.read_source(&text))))
             }
             "execute" => match args.next()? {
-                Value::Stream(stream) => self.execute(stream.to_vec()),
+                Value::Stream(stream) => self.execute(stream),
                 _ => fault("only a stream can be executed; compile text first"),
             },
             "retry" => {
@@ -980,7 +987,7 @@ impl Vm {
     }
 
     fn create(&mut self, name: &str, proper: bool) -> u32 {
-        self.world.objects.push(Object { name: name.into(), proper, ..Object::default() });
+        self.world.objects.push(Rc::new(Object { name: name.into(), proper, ..Object::default() }));
         self.world.objects.len() as u32 - 1
     }
 }

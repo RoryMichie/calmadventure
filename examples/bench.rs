@@ -1,0 +1,71 @@
+//! How time grows with the size of a story.
+//! `cargo run --release --example bench -- 10 100 300`: rooms, each with
+//! four things, a rule of its own, and every third a command.
+
+use calmadventure::play::write_world;
+use calmadventure::vm::Vm;
+use std::fmt::Write;
+use std::time::{Duration, Instant};
+
+fn story(rooms: usize) -> String {
+    let mut s = String::from("use stdlib.cai\nvisits is a number\n");
+    for i in 0..rooms {
+        writeln!(s, "The chamber{i} is a room").unwrap();
+        if i == 0 {
+            s.push_str("play begins here\n");
+        }
+        writeln!(s, "description \"This is chamber {i}. You have been here [visits] times, and [if lamp{i} is open, \"it is open\" else \"it is shut\"].\"").unwrap();
+        if i > 0 {
+            writeln!(s, "The chamber{i} is north of the chamber{}", i - 1).unwrap();
+        }
+        writeln!(s, "The lamp{i} is an item in the chamber{i}\ndescription \"A lamp.\"").unwrap();
+        writeln!(s, "The red box{i} is a container in the chamber{i}\nthe red box{i} is openable").unwrap();
+        writeln!(s, "The coin{i} is an item in the red box{i}\nThe table{i} is a supporter in the chamber{i}").unwrap();
+        writeln!(s, "when taking the lamp{i} {{\n  visits += 1\n  if visits > 3 and lamp{i} is not open, say \"Again?\"\n  pass\n}}").unwrap();
+        if i % 3 == 0 {
+            writeln!(s, "gesturing{i} is an action of person\nwhen gesturing{i}, say \"You gesture.\"\nwhen typing \"gesture{i} at [thing: visible]\", say \"You gesture at [the thing].\"").unwrap();
+        }
+    }
+    s
+}
+
+fn ms(time: Duration) -> f64 {
+    time.as_secs_f64() * 1000.0
+}
+
+fn measure(rooms: usize) {
+    let source = story(rooms);
+    let began = Instant::now();
+    let mut vm = Vm::default();
+    vm.compile_text(&source, "bench.cas").unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let compile = began.elapsed();
+    let bytes = write_world(&vm.world).unwrap().len();
+    let began = Instant::now();
+    vm.start(1).unwrap();
+    let start = began.elapsed();
+    println!("\n{rooms} rooms, {} lines, {} things, {} patterns", source.lines().count(), vm.world.objects.len(), vm.world.defs.len());
+    println!("  compile {:9.1} ms, start {:7.2} ms, story file {} KB", ms(compile), ms(start), bytes / 1024);
+
+    let began = Instant::now();
+    let copies: Vec<_> = (0..20).map(|_| vm.world.clone()).collect();
+    println!("  snapshot {:8.3} ms", ms(began.elapsed()) / copies.len() as f64);
+    drop(copies);
+
+    for line in ["wait", "look", "inventory", "take lamp0", "drop lamp0", "x red box0", "north", "south", "blah", "take moon"] {
+        let mut times: Vec<Duration> = (0..15)
+            .map(|_| {
+                let began = Instant::now();
+                vm.turn(line).unwrap();
+                began.elapsed()
+            })
+            .collect();
+        times.sort();
+        println!("  {line:12} {:8.3} ms", ms(times[times.len() / 2]));
+    }
+}
+
+fn main() {
+    let sizes: Vec<usize> = std::env::args().skip(1).filter_map(|a| a.parse().ok()).collect();
+    let sizes = if sizes.is_empty() { vec![1, 30, 100] } else { sizes };
+    calmadventure::with_stack(move || sizes.into_iter().for_each(measure));
+}
