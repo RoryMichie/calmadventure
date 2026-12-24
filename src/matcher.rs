@@ -88,6 +88,24 @@ const MAX_NAME_WORDS: usize = 8;
 /// A position, a group, and which locals are in force.
 type Key = (usize, Name, usize);
 
+/// What a group was found to be somewhere.
+struct Known {
+    group: Name,
+    locals: usize,
+    found: Rc<Vec<Reading>>,
+    /// Whether that came of asking for something still being matched, whose
+    /// answer could change.
+    unsettled: bool,
+}
+
+/// The patterns of a group tried at a place, for when it is gone over again.
+#[derive(Default)]
+struct Tried {
+    any: bool,
+    /// Which each is, what came of it, and whether that could change.
+    heads: Vec<(usize, Vec<Reading>, bool)>,
+}
+
 pub struct Matcher {
     pub input: Rc<Vec<Sym>>,
     pub far: Far,
@@ -106,8 +124,9 @@ pub struct Matcher {
     /// Where the statement of a block being matched begins.
     statement: Option<usize>,
     /// What each group was found to be, by place.
-    #[allow(clippy::type_complexity)]
-    memo: QuickMap<usize, Vec<(Name, usize, Rc<Vec<Reading>>)>>,
+    memo: QuickMap<usize, Vec<Known>>,
+    /// Goes up whenever something is given an answer that may yet change.
+    unsettled: usize,
     /// Whether to try even what can't match, so that `far` has all that
     /// could have come next. Only a mistake needs that.
     thorough: bool,
@@ -180,6 +199,7 @@ impl Matcher {
             verb: 0,
             statement: None,
             memo: Default::default(),
+            unsettled: 0,
             thorough: false,
             nothing: Rc::default(),
             busy: Default::default(),
@@ -406,8 +426,9 @@ impl Matcher {
             return self.nothing.clone();
         }
         let key = (pos, group.clone(), locals);
-        if let Some((.., done)) = self.memo.get(&pos).into_iter().flatten().find(|(g, l, _)| g == group && *l == locals) {
-            return done.clone();
+        if let Some(known) = self.memo.get(&pos).into_iter().flatten().find(|k| k.group == *group && k.locals == locals) {
+            self.unsettled += known.unsettled as usize;
+            return known.found.clone();
         }
         if self.fault.is_some() {
             return Rc::new(Vec::new());
@@ -418,30 +439,37 @@ impl Matcher {
             // is known so far, and have it asked again.
             let so_far = self.seeds.get(&key).cloned().unwrap_or_default();
             self.asked_again.insert(key);
+            self.unsettled += 1;
             return so_far;
         }
         self.busy.insert(key.clone());
+        let before = self.unsettled;
+        let mut tried = Tried::default();
         let mut found;
         loop {
             found = Rc::new(if vm.world.scopes.contains_key(group) {
                 self.scope(vm, pos, group, locals)
             } else {
-                self.patterns(vm, pos, group, locals)
+                self.patterns(vm, pos, group, locals, &mut tried)
             });
             if !self.asked_again.remove(&key) || self.seeds.get(&key).map_or(found.is_empty(), |seed| *seed == found) {
                 break;
             }
             // What was learnt here from the old answer is out of date
-            self.memo.remove(&pos);
+            if let Some(known) = self.memo.get_mut(&pos) {
+                known.retain(|k| !k.unsettled);
+            }
             self.seeds.insert(key.clone(), found.clone());
         }
         self.busy.remove(&key);
         self.seeds.remove(&key);
-        self.memo.entry(pos).or_default().push((*group, locals, found.clone()));
+        // If all it asked for was itself, that is settled now
+        let unsettled = self.unsettled > before && !self.asked_again.is_empty();
+        self.memo.entry(pos).or_default().push(Known { group: *group, locals, found: found.clone(), unsettled });
         found
     }
 
-    fn patterns(&mut self, vm: &mut Vm, pos: usize, group: &Name, locals: usize) -> Vec<Reading> {
+    fn patterns(&mut self, vm: &mut Vm, pos: usize, group: &Name, locals: usize, tried: &mut Tried) -> Vec<Reading> {
         let heads = vm.heads(group);
         if heads.plain.is_empty() && heads.growing.is_empty() && !vm.known_group(group) {
             self.fault = Some(Signal::Fault(format!("there is no kind of hole or scope called \"{group}\"")));
@@ -451,11 +479,21 @@ impl Matcher {
         let plain = if self.thorough { heads.plain.clone() } else { heads.starting(self.at(pos).unwrap_or(END)) };
 
         let mut found: Vec<Reading> = Vec::new();
-        for head in plain.iter().filter(|h| h.def.level <= most) {
-            if self.lacks(head, pos) {
-                continue;
+        if !tried.any {
+            tried.any = true;
+            let could = (0..plain.len()).filter(|i| plain[*i].def.level <= most && !self.lacks(&plain[*i], pos));
+            tried.heads = could.map(|i| (i, Vec::new(), true)).collect();
+        }
+        for (i, readings, unsettled) in &mut tried.heads {
+            if *unsettled {
+                let (head, before) = (&plain[*i], self.unsettled);
+                readings.clear();
+                self.sequence(vm, (head.index, &head.def), group, 0, pos, locals, &mut Vec::new(), Score::default(), readings, pos);
+                *unsettled = self.unsettled > before;
             }
-            self.sequence(vm, (head.index, &head.def),group, 0, pos, locals, &mut Vec::new(), Score::default(), &mut found, pos);
+            for reading in readings.iter() {
+                add(&mut found, pos, reading.clone());
+            }
         }
         if group == phrase() {
             self.name(vm, pos, locals, &mut found);

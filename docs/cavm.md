@@ -119,7 +119,7 @@ One Windows desktop, December 2026.
 | `north` | 0.035 ms | 0.077 ms |
 | Input that fails to parse | 0.026 ms | 0.034 ms |
 | Undo snapshot | 0.001 ms | 0.002 ms |
-| Compile | 104 ms | 307 ms |
+| Compile | 85 ms | 260 ms |
 
 A path from corner to corner of a grid of 20 by 20 rooms, by all 12 directions, takes about 1.5 ms.
 
