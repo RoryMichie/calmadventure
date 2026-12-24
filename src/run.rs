@@ -5,6 +5,7 @@ use crate::host::HostCall;
 use crate::logic::{self, Term};
 use crate::matcher::{find_choice, Matcher};
 use crate::pattern::holes;
+use crate::trace::Did;
 use crate::vm::{fault, Mode, Outcome, Signal, Vm};
 use crate::world::*;
 use std::rc::Rc;
@@ -95,6 +96,26 @@ impl Vm {
     /// Run the code at a place, leaving `at` after it. If it stops early,
     /// `at` is left anywhere.
     pub(crate) fn exec(&mut self, chunk: &ChunkRef, at: &mut usize, env: &Env, mode: Mode) -> Outcome {
+        if self.trace.is_some() {
+            return self.traced(chunk, at, env, mode);
+        }
+        self.step(chunk, at, env, mode, None)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn traced(&mut self, chunk: &ChunkRef, at: &mut usize, env: &Env, mode: Mode) -> Outcome {
+        let event = self.doing(|| Did::Op(chunk.clone(), *at as u32));
+        let result = self.step(chunk, at, env, mode, event);
+        self.done(event, &result);
+        result
+    }
+
+    /// One instruction, and so all it is given. `event` is where it is in
+    /// the trace, if there is one. It is in both of those above, so that
+    /// play without a trace doesn't pay for there being such a thing.
+    #[inline(always)]
+    fn step(&mut self, chunk: &ChunkRef, at: &mut usize, env: &Env, mode: Mode, event: Option<usize>) -> Outcome {
         match chunk.byte(at) {
             NOTHING | FALSE | TRUE | NUMBER | VALUE | THING | LIST if mode == Mode::Untell => wrong(mode),
             NOTHING => Ok(Value::Nothing),
@@ -198,6 +219,7 @@ impl Vm {
                     return wrong(mode);
                 }
                 let values = self.all(chunk, at, env)?;
+                self.given(event, &values);
                 if self.matching > 0 && call.writes() {
                     // What `let` made is no part of the world to anyone else
                     let own = call.changes_place() && matches!(values.first(), Some(Value::Place(Place::Cell(_))));
@@ -436,6 +458,16 @@ impl Vm {
     // Definitions
 
     pub(crate) fn call(&mut self, index: usize, values: Vec<Value>, mode: Mode) -> Outcome {
+        if self.trace.is_none() {
+            return self.call_def(index, values, mode);
+        }
+        let event = self.doing(|| Did::Call(index, values.clone()));
+        let result = self.call_def(index, values, mode);
+        self.done(event, &result);
+        result
+    }
+
+    fn call_def(&mut self, index: usize, values: Vec<Value>, mode: Mode) -> Outcome {
         let def = self.world.defs[index].clone();
         self.deeper()?;
         let result = match &def.body {

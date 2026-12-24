@@ -3,6 +3,8 @@
 
 mod article;
 pub mod code;
+mod debug;
+mod describe;
 pub mod english;
 pub mod file;
 pub mod glk;
@@ -22,6 +24,7 @@ pub mod play;
 mod relation;
 mod run;
 pub mod source;
+mod trace;
 pub mod vm;
 pub mod watch;
 pub mod world;

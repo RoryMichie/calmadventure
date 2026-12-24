@@ -8,6 +8,7 @@ use crate::host::{Args, HostCall};
 use crate::logic::Term;
 use crate::matcher::*;
 use crate::pattern::*;
+use crate::trace::{Did, Trace};
 use crate::watch::{Read, Watching};
 use crate::world::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -137,6 +138,8 @@ pub struct Vm {
     pub(crate) sources: Option<Vec<(PathBuf, Option<u64>)>>,
     /// The images looked for beside the source.
     pub(crate) images: HashMap<PathBuf, Option<&'static [u8]>>,
+    /// Where all that is run is written down, while someone wants it.
+    pub(crate) trace: Option<Box<Trace>>,
 }
 
 impl Default for Vm {
@@ -180,6 +183,7 @@ impl Vm {
             only_library: false,
             sources: None,
             images: HashMap::new(),
+            trace: None,
         }
     }
 
@@ -294,7 +298,9 @@ impl Vm {
         let mut matcher = Matcher::new(stream.clone(), Vec::new());
         matcher.runs_now = true;
         matcher.within(0, stream.len());
+        let reading = self.doing(|| Did::Stage("working out what it means"));
         let found = matcher.group(self, 0, &"root".into(), 0);
+        self.done(reading, &Ok(Value::Nothing));
         if let Some(signal) = matcher.fault.take() {
             return Err(signal);
         }
@@ -316,7 +322,9 @@ impl Vm {
             return self.misunderstand(&stream, far, Some(choice));
         }
         let outer = std::mem::replace(&mut self.stream, stream);
+        let running = self.doing(|| Did::Stage("doing it"));
         let result = self.eval(&node, Mode::Tell);
+        self.done(running, &result);
         self.stream = outer;
         result
     }

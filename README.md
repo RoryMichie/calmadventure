@@ -18,7 +18,7 @@ when typing "prepare", player.prepare
 ```
 
 * `cargo run -- play games/bedroom.cas` compiles a story and plays it. `--seed 1` makes its dice repeatable, and commands can be piped in.
-* `cargo run -- build games/bedroom.cas` writes `bedroom.cax`, which plays without compiling. `--release` leaves out what is only for testing, and which line of the source each part came from.
+* `cargo run -- build games/bedroom.cas` writes `bedroom.cax`, which plays without compiling. `--release` leaves out what is only for testing, and which line of the source each part came from. `--debug` leaves nothing out, for Intfic's debug tools.
 * `cargo run -- list bedroom.cax` writes out what is in a story file, code and all, to be read.
 * `cargo run -- check games/bedroom.cas` only looks for mistakes.
 * `cargo run -- library <folder>` writes out the standard library, to read or to change.

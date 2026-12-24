@@ -415,6 +415,20 @@ pub fn read(chunk: &Chunk, at: &mut usize, world: Option<&World>) -> Rc<Node> {
 /// indented under it. `packets` is what to call a packet kept as a value.
 pub fn list(chunk: &Chunk, at: &mut usize, depth: usize, world: &World, packets: &dyn Fn(&Code) -> String, out: &mut String) {
     let place = *at;
+    let (what, inside, measured) = instruction(chunk, at, world, packets);
+    let _ = writeln!(out, "{place:5}{}{what}", " ".repeat(depth * 2 + 2));
+    for _ in 0..inside {
+        if measured {
+            chunk.number(at);
+        }
+        list(chunk, at, depth + 1, world, packets, out);
+    }
+}
+
+/// One instruction, leaving `at` where the first thing it is given begins.
+/// Gives how many of those there are, and whether each has its length
+/// before it.
+pub fn instruction(chunk: &Chunk, at: &mut usize, world: &World, packets: &dyn Fn(&Code) -> String) -> (String, usize, bool) {
     let op = chunk.byte(at);
     let mut inside = 0;
     let mut measured = false;
@@ -467,13 +481,7 @@ pub fn list(chunk: &Chunk, at: &mut usize, depth: usize, world: &World, packets:
             format!("@{}", name.name())
         }
     };
-    let _ = writeln!(out, "{place:5}{}{what}", " ".repeat(depth * 2 + 2));
-    for _ in 0..inside {
-        if measured {
-            chunk.number(at);
-        }
-        list(chunk, at, depth + 1, world, packets, out);
-    }
+    (what, inside, measured)
 }
 
 fn variable(id: u32, world: &World) -> String {

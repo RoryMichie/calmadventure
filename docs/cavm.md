@@ -598,6 +598,7 @@ The packer transforms the compiler's output:
 * Unreachable definitions are emptied, but keep their index.
 * Source text is removed.
 * `--release` also removes headings, file names and line numbers, and clears `fixed_dice`.
+* `--debug` does none of this but remove the source text.
 
 If a story can compile source at run time, nothing is removed as unreachable. That is so if it uses `tokenize`, `match` or `use`, or has a parameter that accepts any expression in a command.
 

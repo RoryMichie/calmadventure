@@ -324,6 +324,18 @@ A file has the line each part came from, for messages about mistakes. `ca build 
 
 The status line is what the root pattern `#status` says. A story changes it with `replace def status line = "[location of player]"`.
 
+## Debugging
+
+Between turns, the other program can also send `{"type": "debug", "id": 1, ...}`, and gets a `debug` with the same id back. RemGlk has nothing like it. `debug.rs` lists what can be asked:
+
+* `open` gives what is inside a node of a tree: the variables, things and patterns, or the last turn. Nodes are made as they are opened, so the tree can go round for ever: a lamp is in a desk that has a lamp in it.
+* `edit` and `set` change a value. They go through the same setters as the story does, so that both ends of a relation agree and rules about `becomes` run. A change is a turn as far as `undo` is concerned. One that goes wrong never happened.
+* `read` says how a line would be read, what else fits it and why that lost, and what nearly fits.
+
+A turn isn't recorded as it is played. To look into the last one, it is played again from the snapshot before it, on the side, with the same dice and the same answers to `@input` (`trace.rs`). So nobody pays for it who doesn't look.
+
+A story file lacks what play can't reach, so the patterns in it are only some of them, and nothing new can be read, such as a template. `ca build --debug` and `ca glk story.cas --debug` keep everything, as `whole` in an answer says. The story plays the same, only slower.
+
 ## Rules
 
 ```

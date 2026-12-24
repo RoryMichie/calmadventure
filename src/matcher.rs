@@ -42,8 +42,24 @@ impl Score {
         Score { literal: count as u32, ..Score::default() }
     }
 
-    fn rank(self) -> (u32, u32, u32, std::cmp::Reverse<u32>) {
+    pub fn rank(self) -> (u32, u32, u32, std::cmp::Reverse<u32>) {
         (self.literal, self.exact, self.guards, std::cmp::Reverse(self.patterns))
+    }
+
+    /// Why something else was the better reading, or nothing if it wasn't.
+    pub fn beaten_by(self, best: Score) -> Option<String> {
+        let more = |what: &str, best: u32, own: u32| Some(format!("the other has more {what}, {best} to {own}"));
+        if self.rank() >= best.rank() {
+            None
+        } else if best.literal != self.literal {
+            more("of its own letters", best.literal, self.literal)
+        } else if best.exact != self.exact {
+            more("things named in full", best.exact, self.exact)
+        } else if best.guards != self.guards {
+            more("conditions met", best.guards, self.guards)
+        } else {
+            Some(format!("the other takes fewer patterns, {} to {}", best.patterns, self.patterns))
+        }
     }
 }
 
@@ -538,6 +554,15 @@ impl Matcher {
             }
         }
         done
+    }
+
+    /// What one pattern makes of a place, whatever the rest of its group
+    /// would. This is for asking why something wasn't chosen.
+    pub fn alone(&mut self, vm: &mut Vm, index: usize, pos: usize) -> Vec<Reading> {
+        let def = vm.world.defs[index].clone();
+        let mut found = Vec::new();
+        self.sequence(vm, (index, &def), &def.group, 0, pos, 0, &mut Vec::new(), Score::default(), &mut found, pos);
+        found
     }
 
     /// Match a pattern's elements from the `i`th, adding every reading.

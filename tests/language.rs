@@ -1,7 +1,7 @@
 //! The language and the VM, through small stories.
 
-use calmadventure::file::{read_world, write_world};
-use calmadventure::pack::pack;
+use calmadventure::file::{read_world, write_save, write_world};
+use calmadventure::pack::{pack, whole};
 use calmadventure::play::Game;
 use calmadventure::vm::Vm;
 use calmadventure::with_stack;
@@ -52,7 +52,9 @@ fn play(source: &str, seed: u64, lines: &[&str]) -> Vec<String> {
             let (mut game, _) = Game::start(world, seed, "unused.sav".into());
             lines.iter().map(|line| game.turn(line).trim_end().to_string()).collect()
         };
+        let to_debug = played(read_world(&write_save(&whole(vm.world.clone())).unwrap()).unwrap());
         let (plain, packed) = (played(vm.world.clone()), played(from_file(vm.world)));
+        assert_eq!(plain, to_debug, "it was changed by being made to debug");
         // Where a mistake was is told by what was called to get there
         let without_calls = |said: &String| said.lines().filter(|l| !l.starts_with("  in ")).map(|l| l.trim_end_matches(']').to_string()).collect::<Vec<_>>();
         for (plain, packed) in plain.iter().zip(&packed) {

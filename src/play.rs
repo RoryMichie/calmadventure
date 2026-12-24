@@ -2,19 +2,22 @@
 //! Intfic by way of `glk`. Undo, restart, save and restore are the host's, and all are
 //! a matter of which `World` is current.
 
+use crate::debug::Debugger;
 use crate::file::{read_world, write_save};
 use crate::vm::{Outcome, Reader, Request, Signal, Vm};
 use crate::world::World;
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 const MAX_UNDO: usize = 200;
 
 pub struct Game {
-    story: World,
-    vm: Vm,
+    pub(crate) story: World,
+    pub(crate) vm: Vm,
     /// The world as it was before each turn.
     past: Vec<World>,
-    seed: u64,
+    pub(crate) seed: u64,
     save_path: PathBuf,
     pub over: bool,
     /// Whether what shows the game will be asked which file to use. If not,
@@ -22,6 +25,17 @@ pub struct Game {
     pub asks: bool,
     /// What a file is wanted for, until `answer` gives one.
     pub asking: Option<Ask>,
+    pub(crate) last: Turn,
+    pub(crate) debugger: Debugger,
+}
+
+/// The last turn, for playing over again to see how it went.
+pub(crate) struct Turn {
+    pub before: World,
+    /// Nothing for the beginning of play.
+    pub line: Option<String>,
+    /// What `@input` was given during it.
+    pub heard: Rc<RefCell<Vec<Option<String>>>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -39,9 +53,18 @@ impl Game {
     /// The same, with a way for `@input` to get a line during a turn.
     pub fn start_reading(story: World, seed: u64, save_path: PathBuf, reader: Option<Reader>) -> (Game, String) {
         let mut vm = Vm::new(story.clone());
-        vm.reader = reader;
+        let heard = Rc::new(RefCell::new(Vec::new()));
+        let kept = heard.clone();
+        vm.reader = reader.map(|mut reader| -> Reader {
+            Box::new(move |said| {
+                let line = reader(said);
+                kept.borrow_mut().push(line.clone());
+                line
+            })
+        });
         let seed = if story.fixed_dice { 1 } else { seed };
-        let mut game = Game { story, vm, past: Vec::new(), seed, save_path, over: false, asks: false, asking: None };
+        let last = Turn { before: story.clone(), line: None, heard };
+        let mut game = Game { story, vm, past: Vec::new(), seed, save_path, over: false, asks: false, asking: None, last, debugger: Debugger::default() };
         let result = game.vm.start(seed);
         let text = game.finish(result);
         (game, text)
@@ -49,18 +72,31 @@ impl Game {
 
     pub fn turn(&mut self, line: &str) -> String {
         let before = self.vm.world.clone();
+        self.began(before.clone(), Some(line.into()));
         self.vm.turned = false;
         let result = self.vm.turn(line);
         if self.vm.turned && !matches!(result, Err(Signal::Host(_))) {
-            self.past.push(before);
-            if self.past.len() > MAX_UNDO {
-                self.past.remove(0);
-            }
+            self.keep(before);
         }
         self.finish(result)
     }
 
-    fn finish(&mut self, result: Outcome) -> String {
+    /// Note how a turn begins, or a new game.
+    fn began(&mut self, before: World, line: Option<String>) {
+        (self.last.before, self.last.line) = (before, line);
+        self.last.heard.borrow_mut().clear();
+        self.debugger.new_turn();
+    }
+
+    /// Have undo go back to this.
+    pub(crate) fn keep(&mut self, before: World) {
+        self.past.push(before);
+        if self.past.len() > MAX_UNDO {
+            self.past.remove(0);
+        }
+    }
+
+    pub(crate) fn finish(&mut self, result: Outcome) -> String {
         match result {
             Ok(_) | Err(Signal::Stop) => {}
             Err(Signal::Fault(message)) => self.vm.out.push_str(&format!("[Something is wrong with this story: {message}]\n")),
@@ -93,6 +129,7 @@ impl Game {
                 self.vm = Vm::new(self.story.clone());
                 self.vm.reader = reader;
                 self.past.clear();
+                self.began(self.story.clone(), None);
                 let result = self.vm.start(self.seed);
                 self.finish(result)
             }

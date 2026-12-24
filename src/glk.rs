@@ -3,6 +3,9 @@
 //! Intfic does, plays these too. It is JSON objects both ways, one for each
 //! thing that happens. There is a window for the story and one a line high
 //! for the status line.
+//!
+//! There is one message that isn't RemGlk's, `debug`, for looking into the
+//! game between turns. `debug` says what can be asked.
 
 use crate::play::{Ask, Game};
 use crate::world::World;
@@ -77,9 +80,7 @@ impl Link {
         let mut status = paragraph("normal", &self.status);
         status["line"] = json!(0);
         update["content"] = json!([{ "id": STATUS, "lines": [status] }, { "id": STORY, "text": text }]);
-        if let Err(error) = writeln!(self.output, "{update}").and_then(|_| self.output.flush()) {
-            self.failed = Some(error);
-        }
+        self.send(&update);
     }
 
     fn next(&mut self) -> Option<Value> {
@@ -104,6 +105,15 @@ impl Link {
                 self.typed = Some(line.clone());
                 return Some(line);
             }
+            if message["type"] == "debug" {
+                self.send(&json!({ "type": "debug", "id": message["id"], "error": "The game is in the middle of a turn. Answer it first." }));
+            }
+        }
+    }
+
+    fn send(&mut self, message: &Value) {
+        if let Err(error) = writeln!(self.output, "{message}").and_then(|_| self.output.flush()) {
+            self.failed = Some(error);
         }
     }
 }
@@ -165,6 +175,16 @@ fn run(link: &Rc<RefCell<Link>>, story: World, seed: u64) {
                 game.turn(line)
             }
             (Some("specialresponse"), Some(_)) => game.answer(value.map(Path::new)),
+            (Some("debug"), _) => {
+                let (mut reply, said) = game.debug(&message);
+                (reply["type"], reply["id"]) = (json!("debug"), message["id"].clone());
+                link.borrow_mut().send(&reply);
+                // A change can set something off, or be in the status line
+                match said {
+                    Some(said) => said,
+                    None => continue,
+                }
+            }
             _ => continue,
         };
         show(link, &mut game, &said);

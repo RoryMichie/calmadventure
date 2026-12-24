@@ -39,10 +39,17 @@ struct Reach<'a> {
 /// The story to play, from one that has compiled. One for release also says
 /// nothing of where in the source anything was.
 pub fn pack(world: World, release: bool) -> World {
-    packed(&world, release, true).or_else(|| packed(&world, release, false)).unwrap_or(world)
+    packed(&world, release, true, false).or_else(|| packed(&world, release, false, false)).unwrap_or(world)
 }
 
-fn packed(world: &World, release: bool, inline: bool) -> Option<World> {
+/// The story to play for someone finding out how it works: with every
+/// pattern, and nothing put in place of the use of one. It goes the same
+/// way as the other.
+pub fn whole(world: World) -> World {
+    packed(&world, false, false, true).unwrap_or(world)
+}
+
+fn packed(world: &World, release: bool, inline: bool, whole: bool) -> Option<World> {
     let count = world.defs.len();
     let mut vm = Vm::new(world.clone());
     let mut inliner = inline.then(Inliner::default);
@@ -59,7 +66,7 @@ fn packed(world: &World, release: bool, inline: bool) -> Option<World> {
         scopes: BTreeSet::new(),
         packets: HashSet::new(),
         names: false,
-        everything: false,
+        everything: whole,
         replaces: false,
         vm: &mut vm,
     };
