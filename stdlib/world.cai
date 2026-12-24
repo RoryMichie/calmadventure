@@ -1,9 +1,7 @@
-// The world a story is set in: rooms, what is in them, and what everything
-// is called.
-
-description is a property
-match description (text) = @poke(@property-address(@it(), description), text)
-match at comparison: (thing) is also called (word) = @alias(thing, word)
+// The world a story is set in: rooms, what is in them, the map, and what can
+// be seen and reached from where. Everything about place is here and in
+// verbs.cai, so a story can leave both out by using ministdlib.cai. The
+// routines this replaces are how the rest of the library asks about it.
 
 // Where things are
 
@@ -34,116 +32,26 @@ def move (thing) to (holder) = @fact(no answer, {
 def no answer = @panic("this does something, and gives no answer")
 def remove (thing) from play = move thing to nothing
 
-// Names in text: [the lamp], [the lamp's], [a lamp]. One declared with no
-// article, as Bob is, is given none. A verb in the brackets goes with the
-// name: [the actor takes] is "you take" or "the guard takes".
+// Descriptions with a place in them: someone in the den, a coin on the table
 
-match in text-part: [the (thing: closure)] = {definite name of thing}
-match in text-part: [the (thing: closure)'s] = {possessive name of thing}
-match in text-part: [the (thing: closure) (verb: verb)] = {definite name of thing with verb}
-match in text-part: [a (thing: closure)] = {indefinite name of thing}
-match in text-part: [a (thing: closure) (verb: verb)] = {indefinite name of thing with verb}
-match in text-part: [an (thing: closure)] = {indefinite name of thing}
-match in text-part: [an (thing: closure) (verb: verb)] = {indefinite name of thing with verb}
+match in trait at clause: in (place: phrase up to postfix) = its location suits place
+match in trait at clause: on (place: phrase up to postfix) = its location suits place
+match at comparison: (x) has (what: closure indefinite) = there is one of x's contents where @closure(what)
+match at comparison: (x) is in (what: closure indefinite) = @fact(@with-it(x's location, what))
+match at comparison: (x) is on (what: closure indefinite) = @fact(@with-it(x's location, what))
 
-// What comes before its name instead of a or an, such as "some" or "the".
-// Declaring some milk sets it.
-article is a property
+// The classes of a world
 
-def (x) needs an article = @is-instance(x, x) and not @proper(x)
-def definite name of (x) {
-  @mention(x)
-  if x is player {"you"} else if x needs an article {@concat-text("the ", @name(x))} else {x}
-}
-def indefinite name of (x) {
-  @mention(x)
-  if x is player {"you"} else if x needs an article {@name(x) after usual article of x} else {x}
-}
-def usual article of (x) = if x's article is nothing and x is several {"some"} else {x's article}
-def (name) after (article) = @concat-text(article, " ", name)
-def (name) after (article) when article is nothing = @indefinite(name)
-def (name) after (article) when article is "" = name
-def possessive name of (x) = if x is player {pronoun 3 for x} else {@possessive(definite name of x, x is several)}
-def definite name of (x) with (verb) = @concat-text(definite name of x, " ", verb as x's name takes it)
-def indefinite name of (x) with (verb) = @concat-text(indefinite name of x, " ", verb as x's name takes it)
-match at call: (verb) as (x)'s name takes it = if x is several {@plural-verb(verb)} else {@singular-verb(verb)}
-def (x) is several = x is player or (@is-instance(x, x) and x's pronouns is "plural")
-def (things) listed = @english-list(each of things as one, indefinite name of one)
-
-// Pronouns in text. They are written as they, whoever they are about, since
-// those are the only five that all differ: [they], [them], [their] hat, the
-// hat is [theirs], [themself]. [Vox.they] is about Vox, and [they] is about
-// whatever was named last. In a description it is what is described. A verb
-// can go with it: [they look] is "she looks" or "you look".
-
-pronouns is a property // the name of a set, or a list of five
-
-match in pronoun-form: they = 1
-match in pronoun-form: them = 2
-match in pronoun-form: their = 3
-match in pronoun-form: theirs = 4
-match in pronoun-form: themself = 5
-match in pronoun-form: themselves = 5
-match in text-part: [(form: pronoun-form)] = {pronoun form for whoever was mentioned}
-match in text-part: [(who: closure).(form: pronoun-form)] = {pronoun form for who}
-match in text-part: [they (verb: raw except ])] = {pronoun for whoever was mentioned with verb}
-match in text-part: [(who: closure).they (verb: raw except ])] = {pronoun for who with verb}
-
-def whoever was mentioned {
-  if @mentioned() is empty, @panic("nobody has been named yet, so there is nobody for a pronoun to be about")
-  first of @mentioned()
-}
-def pronoun (n) for (x) {
-  @mention(x)
-  item n of (if x is player {["you", "you", "your", "yours", "yourself"]} else {forms of x's pronouns})
-}
-def pronoun for (x) with (verb) {
-  @concat-text(pronoun 1 for x, " ", if x is several or x's pronouns is "they" {@plural-verb(verb)} else {@singular-verb(verb)})
-}
-def forms of (set) {
-  if type of set is not "list" or count of set is not 5 {
-    @panic("I don't know the pronouns [set]. They can be it, he, she, they or plural, or a list of five to use in place of they, them, their, theirs and themself")
-  }
-  set
-}
-def forms of (set) when set is "it" = ["it", "it", "its", "its", "itself"]
-def forms of (set) when set is "he" = ["he", "him", "his", "his", "himself"]
-def forms of (set) when set is "she" = ["she", "her", "her", "hers", "herself"]
-def forms of (set) when set is "they" = ["they", "them", "their", "theirs", "themself"]
-def forms of (set) when set is "plural" = ["they", "them", "their", "theirs", "themselves"]
-
-// Vox's pronouns are she
-match in pronoun-set: it = "it"
-match in pronoun-set: it\/its = "it"
-match in pronoun-set: he = "he"
-match in pronoun-set: he\/him = "he"
-match in pronoun-set: she = "she"
-match in pronoun-set: she\/her = "she"
-match in pronoun-set: they = "they"
-match in pronoun-set: they\/them = "they"
-match in pronoun-set: plural = "plural"
-match in pronoun-set: [(forms: listed)] = forms
-match at comparison: (x)'s pronouns are (set: pronoun-set) = @fact(@equal(x's pronouns, set), @poke(@property-address(x, pronouns), set))
-
-// The classes of a story
-
-entity is a class
 room is a subclass of entity
 direction is a subclass of entity
-item is a subclass of entity
-gen-actor is a subclass of item
-person is a subclass of gen-actor
 container is a subclass of item
 supporter is a subclass of item
 door-key is a subclass of item
-entity's pronouns are it
-person's pronouns are they
 
 fixed, scenery, openable, open, lockable, locked and edible are adjectives of items
 matching key is a property of items
 visited is an adjective
 
-the player is a person
 the player's description is "As good-looking as ever."
 the player is scenery
 
@@ -193,10 +101,47 @@ def play begins here = move player to it
 // itself.
 
 def (x) is see-through = x is not openable or x is open
-def (x) is visible = @contains(everything visible, x)
-def everything visible = everything in player's location joined to everything in player
+replace def everything visible = everything in player's location joined to everything in player
 def everything in (holder) {
   holder's contents joined to everything inside each of holder's contents
 }
 def everything inside each of (holders) = @flatten(each of holders as one, everything showing in one)
 def everything showing in (one) = if one is see-through and one is not a person {everything in one} else empty list
+def (x) is held by (who) = @contains(everything in who, x)
+
+// Where the things a command names are looked for, besides "visible"
+
+def things held = player's contents
+def things reachable = everything visible
+def things ground = everything in player's location
+def things directions = all instances of direction
+// All that could be taken leaves out what is in something else that will be
+replace def things all-visible = everything visible where it is not player and it is not scenery
+def things all-reachable = things all-visible
+def things all-ground = things to take in player's location
+def things to take in (holder) = @flatten(each of holder's contents as one, things to take at one)
+def things to take at (one) {
+  if one is a gen-actor {
+    empty list
+  } else if one is fixed or one is scenery {
+    if one is see-through {things to take in one} else {empty list}
+  } else {
+    [one]
+  }
+}
+
+// What the player is shown, and told of a line that couldn't be read
+
+replace def status line = "[location of player]     Turns: [turns]"
+
+replace def complaint about (report) = "I don't understand that sentence."
+def complaint about (report) when reason of report is "verb" = "That's not a verb I recognise."
+def complaint about (report) when reason of report is "missing" = "You'll have to say what you want to [line of report]."
+def complaint about (report) when reason of report is "all" = "You can only do that with one thing at a time."
+def complaint about (report) when reason of report is "ambiguous" = "I could take that more than one way."
+def complaint about (report) when reason of report is "scope" = complaint for failed scope of report
+
+def complaint for (scope) = "You can't see any such thing."
+def complaint for (scope) when scope is "held" = "You aren't carrying any such thing."
+def complaint for (scope) when scope is "ground" = "You can't see any such thing, unless you already have it."
+def complaint for (scope) when scope is "directions" = "That's not a direction I recognise."

@@ -4,9 +4,10 @@
 // ministdlib.cai changes what is here with "replace def":
 //
 //   introduction                 what is done and said as play begins
-//   end of turn                  what happens after each command
 //   status line                  what is always in view
 //   complaint about (report)     what to say to a line that can't be read
+//
+// For what happens after each command, it writes an "each turn" rule.
 //
 // Nothing here leads to the phrase group, so nothing typed can be code.
 

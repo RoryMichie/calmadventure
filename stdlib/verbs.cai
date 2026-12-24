@@ -48,6 +48,14 @@ when typing "look/l", player.look
 when typing "examine/x/read [item: visible]", player.examine item
 when typing "look at [item: visible]", player.examine item
 
+replace def opening scene {
+  if player's location is nothing {
+    say "(This story has no room marked with: play begins here.)"
+  } else {
+    player.look
+  }
+}
+
 // Carrying
 
 taking is an action of person
@@ -193,13 +201,3 @@ when someone eats {
 }
 when someone has eaten, report "You eat [the noun]. Not bad." or "[the actor] eats [the noun]."
 when typing "eat [item: reachable]", player.eat item
-
-// Endings
-
-winning is an action of gen-actor
-losing is an action of gen-actor
-
-when winning, game over is true
-when the player has won, say "*** You have won ***"
-when losing, game over is true
-when the player has lost, say "*** You have lost ***"

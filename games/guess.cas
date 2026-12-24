@@ -1,6 +1,5 @@
-// A game with no rooms and no things, so it only needs the small library:
-// commands, turns, undo and the like. The routines it replaces are in
-// commands.cai.
+// A game with no rooms, so it only needs the small library. The routines it
+// replaces are in commands.cai.
 
 use ministdlib.cai
 

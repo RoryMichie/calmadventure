@@ -22,6 +22,7 @@ const LIBRARY: &[(&str, &str)] = &[
     ("stdlib.cai", include_str!("../stdlib/stdlib.cai")),
     ("kernel.cai", include_str!("../stdlib/kernel.cai")),
     ("objects.cai", include_str!("../stdlib/objects.cai")),
+    ("names.cai", include_str!("../stdlib/names.cai")),
     ("world.cai", include_str!("../stdlib/world.cai")),
     ("descriptions.cai", include_str!("../stdlib/descriptions.cai")),
     ("ministdlib.cai", include_str!("../stdlib/ministdlib.cai")),

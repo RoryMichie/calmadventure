@@ -863,7 +863,7 @@ It is `@input()` with a question before it. The answer isn't read as a command, 
 
 ## Games without rooms
 
-`ministdlib.cai` is a smaller library, with no rooms, things or actions. It has the language itself, `when typing`, numbers, `undo`, `restart`, `quit`, `save`, `restore` and `again`.
+`ministdlib.cai` is a smaller library, with everything that isn't about places. It has the language itself, things, classes, actions, rules, `when typing`, numbers, `undo`, `restart`, `quit`, `save`, `restore` and `again`. It has no rooms, `location` or `contents`, and none of the usual actions, such as taking and looking.
 
 ```cas
 use ministdlib.cai
@@ -891,11 +891,38 @@ Try: add 5
 `replace def` puts your own routine in place of one in the library, as the next section explains. These are there to be replaced:
 
 * `introduction`: what is done and said as play begins, after the title
-* `end of turn`: what happens after each command
 * `status line`: the line that is always in view
 * `complaint about (report)`: what to say to a line that makes no sense
 
-`game over is true` ends the game, though the player can still undo. For things and classes, add `use objects.cai`. `games/guess.cas` is a whole game made this way.
+For what happens after each command, write an `each turn` rule. `game over is true` ends the game, though the player can still undo, and `player.win` and `player.lose` say so as well. `games/guess.cas` is a whole game made this way.
+
+Things and actions work as they do anywhere else. With no rooms to hide them, all things are visible, so `[c: visible]` takes any of them:
+
+```cas
+use ministdlib.cai
+
+card is a subclass of item
+flipped is an adjective of cards
+The red ace is a card
+The black ace is a card
+
+flipping is an action of person
+when someone tries to flip and noun is flipped, refuse "[The noun is] face up already."
+when someone flips, noun is flipped
+when someone has flipped, report "You flip [the noun]."
+when the player has flipped the black ace, say "Unlucky!"
+
+when typing "flip [c: visible]", player.flip c
+```
+```play
+>flip ace
+Which do you mean, the red ace or the black ace?
+>black
+You flip the black ace.
+Unlucky!
+>flip it
+The black ace is face up already.
+```
 
 ## Changing the library
 
@@ -907,7 +934,7 @@ The library is made of routines too, and your game can have its own in place of 
 def status line = "Score: 0"
 ```
 ```fails
-"status line" is already defined at parser.cai:9; write "replace def" to take its place
+"status line" is already defined at world.cai:135; write "replace def" to take its place
 ```
 
 `replace def` says that you mean to. The old routine is gone, and everything that called it calls yours, the library included. It is like overriding a method, except that there is no calling the old one. The heading has to be the same as the old one's, and if there is no such routine, that is an error too.

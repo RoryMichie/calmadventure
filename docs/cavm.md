@@ -74,13 +74,13 @@ Built with `--release`.
 
 | Story | Source lines | File | Uncompressed | Bytecode | Instructions |
 | --- | --- | --- | --- | --- | --- |
-| `guess.cas`, with `ministdlib.cai` | 29 | 1.5 KB | 6.4 KB | 557 B | 267 |
-| `bedroom.cas` | 13 | 6.3 KB | 32.8 KB | 10.3 KB | 4,612 |
-| `house.cas` | 70 | 7.1 KB | 35.1 KB | 11.4 KB | 5,099 |
-| `blackjack.cas` | 98 | 8.0 KB | 37.1 KB | 11.6 KB | 5,257 |
+| `guess.cas`, with `ministdlib.cai` | 29 | 2.9 KB | 13.5 KB | 2.4 KB | 1,111 |
+| `bedroom.cas` | 13 | 6.3 KB | 32.9 KB | 10.3 KB | 4,616 |
+| `house.cas` | 70 | 7.1 KB | 35.3 KB | 11.4 KB | 5,103 |
+| `blackjack.cas` | 98 | 8.1 KB | 37.2 KB | 11.7 KB | 5,261 |
 | Generated, 100 rooms, 576 objects | 1,504 | 10 KB | | | |
 
-The standard library accounts for about 6 KB, and the small one for about 1 KB. The generated story is repetitive, so it compresses unusually well. A save contains the whole state, code included: 7.5 KB for `house.cas`.
+The standard library accounts for about 6 KB, and the small one for about 2.5 KB. The generated story is repetitive, so it compresses unusually well. A save contains the whole state, code included: 7.5 KB for `house.cas`.
 
 ### Instruction frequency
 
@@ -88,16 +88,16 @@ Static counts in `house.cas`. Core opcodes are 59% of the total, and 83 of the 1
 
 | Opcode | Share |
 | --- | --- |
-| `variable` | 9.6% |
+| `variable` | 9.5% |
 | `value` | 8.2% |
 | `thing` | 7.4% |
 | `hole` | 6.6% |
-| `fact` | 5.5% |
+| `fact` | 5.4% |
 | `call` | 5.3% |
 | `once` | 4.3% |
 | `later` | 4.0% |
 | `equal` | 3.5% |
-| `closure` | 3.5% |
+| `closure` | 3.4% |
 
 ### Speed
 

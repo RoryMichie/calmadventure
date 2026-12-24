@@ -153,9 +153,25 @@ A file is read twice. The first pass takes in definitions, declared names and th
 
 `use` ignores a file whose words have been read before, whatever its name, spacing or comments. A file is looked for beside the one using it, then in the standard library.
 
-`stdlib.cai` uses the whole library. A story can use only the first parts of it: `kernel.cai` is the language itself, and `objects.cai`, which needs only that, adds things, properties, classes and `a new ...`. Rooms, `location` and `contents` begin with `world.cai`.
+The library is in two halves. `ministdlib.cai` is everything that doesn't depend on there being places, for a game with no rooms. `stdlib.cai` is that, with `world.cai` and `verbs.cai` after it.
 
-`commands.cai` also needs only the kernel. It has the root patterns: `when typing`, the turn, undo and the like, and a line that can't be read. `actions.cai` and `parser.cai` replace the routines in it that a story with things needs to be different. `ministdlib.cai` is the kernel, `commands.cai` and `numbers.cai`, for a game with no rooms.
+The small half, in order:
+
+* `kernel.cai`: the language itself.
+* `objects.cai`: things, properties, classes and `a new ...`. It needs only the kernel.
+* `names.cai`: `entity`, `item`, `gen-actor`, `person`, the player, the property `description`, and names and pronouns in text.
+* `descriptions.cai`: `someone`, `a lit lamp`.
+* `commands.cai`: the root patterns, which are `when typing`, the turn, undo and the like, and a line that can't be read. It needs only the kernel.
+* `actions.cai`: actions, events and rules, with `winning` and `losing`. It replaces some of the routines in `commands.cai`.
+* `parser.cai`: commands about things, such as `it`, `all` and "Which do you mean?". It replaces some too.
+* `numbers.cai`: numbers as a player types them.
+
+`world.cai` has rooms, `location`, `contents`, the map, and what can be seen and reached. `verbs.cai` has the usual actions, such as taking and going. The small half never mentions a place. Where it depends on one, it calls a routine that these replace:
+
+* `everything visible` is everything there is, until `world.cai` makes it what is in the room or carried. `is visible`, `[item: visible]` and what `report` says of others all go by it.
+* `things all-visible` is what `all` means there. `world.cai` leaves out scenery.
+* `opening scene` is what is shown after the introduction, which is nothing until `verbs.cai` has the player look.
+* `status line` and `complaint about (report)` are plain, until `world.cai` has more to say.
 
 ## Now and later
 

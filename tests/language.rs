@@ -1268,13 +1268,64 @@ fn another_program_can_play_it() {
 }
 
 #[test]
+fn the_small_library_has_things_and_actions() {
+    let source = "use ministdlib.cai
+card is a subclass of item
+flipped is an adjective of cards
+The red ace is a card
+The black ace is a card
+Dealer is a person
+flipping is an action of person
+when someone tries to flip and noun is flipped, refuse player \"[The noun is] face up.\"
+when someone flips, noun is flipped
+when someone has flipped, report \"You flip [the noun].\" or \"[The actor] flips [the noun].\"
+when the player has flipped the black ace, Dealer flips a random card that is not flipped
+when something (called x) becomes flipped, say \"([The x].)\"
+each turn if every card is done, player.win
+def every card is done = (all instances of card where it is not flipped) is empty
+when typing \"flip [c: each visible]\" {
+  if c is a card, player.flip c else say \"Only cards.\"
+}
+";
+    let shown = play_reading(source, &["flip ace", "red", "flip it", "undo", "undo", "flip dealer", "look", "flip black ace", "flip red ace"]);
+    let wanted = ">flip ace
+Which do you mean, the red ace or the black ace?
+>red
+(the red ace.)
+You flip the red ace.
+>flip it
+The red ace is face up.
+>undo
+Undone.
+>undo
+Undone.
+>flip dealer
+Only cards.
+>look
+I don't understand that.
+>flip black ace
+(the black ace.)
+You flip the black ace.
+(the red ace.)
+Dealer flips the red ace.
+*** You have won ***
+>flip red ace
+The story is over. You can restart, undo or quit.
+>(none)
+";
+    assert_eq!(shown, wanted);
+}
+
+#[test]
 fn a_game_can_use_the_small_library() {
     let (answers, status) = with_stack(|| {
         let mut vm = Vm::default();
         let source = concat!(include_str!("../games/guess.cas"), "\nthe dice are fixed\n");
         vm.compile_text(source, "guess.cas").unwrap_or_else(|e| panic!("{}", e.join("\n")));
         assert!(vm.world.fixed_dice);
-        assert!(vm.world.objects.is_empty());
+        // It has things, but nowhere for them to be
+        assert!(vm.world.names.contains_key("player"));
+        assert!(["location", "contents", "room", "north"].iter().all(|name| !vm.world.names.contains_key(*name)));
         let (mut game, opening) = Game::start(from_file(vm.world), 1, "unused.sav".into());
         assert!(opening.starts_with("Guess the Number\nby CalmComputers\n"), "{opening}");
         let mut answers = vec![game.turn("look"), game.turn("0"), game.turn("101"), game.turn("undo")];

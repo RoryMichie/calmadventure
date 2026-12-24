@@ -6,8 +6,6 @@
 pending is a variable // a report of the line a question was asked about
 last noun is a variable
 
-replace def status line = "[location of player]     Turns: [turns]"
-
 replace def obey (line) {
   pending is nothing
   let several be @split-command(line)
@@ -49,29 +47,12 @@ def things choice = if pending is nothing, empty list else @nth(pending, 4)
 match in root: #command-start (answer: choice) #command-end = @retry(pending, answer)
 
 // Where the things a command names are looked for. A hole such as
-// [item: held] looks in "things held", and a story can make its own.
+// [item: visible] looks in "things visible", and a story can make its own.
+// World.cai has more of them: held, reachable, ground and directions.
 
-def things held = player's contents
 def things visible = everything visible
-def things reachable = everything visible
-def things ground = everything in player's location
-def things directions = all instances of direction
-// What "all" means in one of those, where it isn't everything there. All
-// that could be taken leaves out what is in something else that will be.
-def things all-visible = everything visible where it is not player and it is not scenery
-def things all-reachable = things all-visible
-def things all-ground = things to take in player's location
-def things to take in (holder) = @flatten(each of holder's contents as one, things to take at one)
-def things to take at (one) {
-  if one is a gen-actor {
-    empty list
-  } else if one is fixed or one is scenery {
-    if one is see-through {things to take in one} else {empty list}
-  } else {
-    [one]
-  }
-}
-def (x) is held by (who) = @contains(everything in who, x)
+// What "all" means in one of those, where it isn't everything there
+def things all-visible = everything visible where it is not player
 
 match in pronoun: me/myself/self = player
 match in pronoun: it = last noun
@@ -92,17 +73,5 @@ replace def misunderstand (report) {
     say complaint about report
   }
 }
-
-replace def complaint about (report) = "I don't understand that sentence."
-def complaint about (report) when reason of report is "verb" = "That's not a verb I recognise."
-def complaint about (report) when reason of report is "missing" = "You'll have to say what you want to [line of report]."
-def complaint about (report) when reason of report is "all" = "You can only do that with one thing at a time."
-def complaint about (report) when reason of report is "ambiguous" = "I could take that more than one way."
-def complaint about (report) when reason of report is "scope" = complaint for failed scope of report
-
-def complaint for (scope) = "You can't see any such thing."
-def complaint for (scope) when scope is "held" = "You aren't carrying any such thing."
-def complaint for (scope) when scope is "ground" = "You can't see any such thing, unless you already have it."
-def complaint for (scope) when scope is "directions" = "That's not a direction I recognise."
 
 def alternatives (things) = @english-list(each of things as one, definite name of one, "or")

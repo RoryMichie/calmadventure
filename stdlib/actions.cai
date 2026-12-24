@@ -269,6 +269,11 @@ def refuse player (text) {
   stop
 }
 
+// What the player can see. With no world to hide anything, it is everything;
+// world.cai replaces this.
+def everything visible = all instances of entity
+def (x) is visible = @contains(everything visible, x)
+
 // What the player is told of something they did or saw done. It can be one
 // thing if they did it, and another if they saw it. This is for the usual
 // way of doing it, so when a rule has done it instead, what that says is
@@ -297,9 +302,17 @@ replace def begin play {
   happen play begins
   say the title
   introduction
-  if player's location is nothing {
-    say "(This story has no room marked with: play begins here.)"
-  } else {
-    player.look
-  }
+  opening scene
 }
+// What the player sees first, after the introduction. Verbs.cai has them look.
+def opening scene = nothing
+
+// Endings
+
+winning is an action of gen-actor
+losing is an action of gen-actor
+
+when winning, game over is true
+when the player has won, say "*** You have won ***"
+when losing, game over is true
+when the player has lost, say "*** You have lost ***"
