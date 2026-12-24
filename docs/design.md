@@ -65,7 +65,7 @@ A hole in a `match` is `(name: kind)`. The kinds:
 * `memory`: no words. It holds a variable, a new one for each place in the source that uses the pattern, as each `[one of]` needs. Change it only if `@only-asking()` is false.
 * `block`, `declarations`, `variable`, `property`, `symbol`: as the kernel uses them.
 
-A `many` hole stops at anything in the group with `-end` after its name, if there is one. `text-part-end` is how `[or]` ends a choice.
+A `many` hole matches its group over and over, each straight after the last, until it doesn't match; none at all is allowed. Each time it takes the longest match, and it never goes back to try a shorter one. Its value is a list of theirs. It stops early at anything in the group with `-end` after its name, if there is one: `text-part-end` is how `[or]` ends a choice.
 
 `up to <level>` after a group limits it to patterns of that level or tighter, and `after <level>` to looser ones. In `(place: phrase up to postfix)`, `lamp's location` needs no brackets and `x + 1` does.
 
@@ -120,6 +120,30 @@ The reading with the most literal characters; then the one with more things name
 A pattern's level is its precedence. From the tightest, they are `primary`, `postfix`, `call`, `infix`, `multiplicative`, `additive`, `clause`, `comparison`, `not`, `and`, `or`, `assignment` and `statement`; the top of `kernel.cai` says what goes at each. A hole at the edge of a pattern, of the pattern's own group, takes only what binds at least as tightly. Operators are left associative. A `match` that doesn't say is `statement` if it is open at an edge, and `primary` if it is closed at both ends. So `count of things + 1` adds to the count, and `flag is a and b` is `(flag is a) and b`.
 
 `level power is before multiplicative` adds a level, just tighter than that one, and `after` one just looser. It goes at the top level of a file, before the matches that use it.
+
+## Dividing up a file
+
+Most languages have a lexer, which knows what comments, strings and brackets are before anything else happens. Here those are patterns like any other, so the matcher has three groups that it uses for itself:
+
+* `blank`: what counts as space, besides spaces and tabs. Wherever a pattern allows a space, anything in this group can be there too, and is ignored. Comments are the only one: `match in blank: //(text: rest) = @nothing()` in `boot.cai`.
+* `skim`: what a statement can continue through. The compiler has to know where each statement ends before it can read any, and a statement ends at the first line end that isn't inside one of these. The kernel has two, a block in braces and a quote.
+* `verbatim`: a quote. The kernel's `skim` patterns use it, and so does the check for whether two files are the same, since spacing counts inside quotes.
+
+To find the end of a statement, the compiler goes along it a character at a time. At each, it passes over anything `blank`. If it is then at a line end, the statement is over. Otherwise it tries `skim`: if something there matches, it goes to the end of that, and if not, on by one character. So with
+
+```
+when typing "wave" {
+  say "Hello }"
+}
+```
+
+it goes over `"wave"` as a quote, and from `{` to its own `}` as a block, in which the other `}` is inside a quote and doesn't count.
+
+All that is used is where a match ends. Its value isn't, so the body never runs, and is `@nothing()` only because a match has to have one. Nothing is understood at this stage either: `{ nonsense }` is skimmed perfectly well, and the mistake is found when the statement is read.
+
+`brace-skim`, `text-skim` and `bracket-skim` aren't special. They are helpers in the kernel for what can be inside a block, a quote, and the square brackets in a quote. They are separate because different characters matter in each. They refer to each other, which is how the code in a quote's square brackets can have a quote of its own.
+
+A new kind of bracket or quote only needs a `skim` of its own if it can go over a line end, or have an unmatched brace or quotation mark in it.
 
 ## Order
 

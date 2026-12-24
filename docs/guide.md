@@ -806,6 +806,32 @@ A command can be written this way too: `when typing "hug [x: visible]"` is `matc
 
 `design.md` has the rest, including how to say what can be told as well as asked.
 
+### New quotes, brackets and comments
+
+These take two more groups, which are about finding where things end and not what they mean:
+
+* `blank` is what counts as space, such as a comment.
+* `skim` is what a line can end inside without ending the statement, such as a block.
+
+This adds a quote that can go over several lines, and a comment that can go in the middle of one:
+
+```cas
+match in skim: <<(text: raw except >)>> = nothing
+match <<(text: raw except >)>> = text
+match in blank: ~(text: raw except ~)~ = nothing
+
+say ~ twice, for luck ~ <<Two
+lines>>
+```
+```says
+Two
+lines
+```
+
+`raw except >` is a run of characters up to a `>`, whatever they are. The first match only says that `<<` to `>>` stays together. The second says what it means. Without the first, the statement would be `say <<Two`. The bodies of matches in `skim` and `blank` never run, so they are `nothing`.
+
+"Dividing up a file" in `design.md` has the details.
+
 ### Running code from the prompt
 
 A command can have a hole that takes code, which is all that an eval command needs. This makes two: `eval` runs something, and `print` says what something is.

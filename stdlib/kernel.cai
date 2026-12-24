@@ -1,7 +1,6 @@
 // The language, made from match, def and host calls. The first part says how
 // text is divided up, so it counts from the line after each match and its
-// order matters. The quote comes last in it, since the lines before are
-// full of single quote marks.
+// order matters.
 //
 // A match says how words are read. A def makes a routine, which only has to
 // say what it is given. Most of this file is matches, since it is where the
@@ -27,17 +26,44 @@
 //
 // A hole can say how loose a phrase it takes: (place: phrase up to postfix)
 
+// Where a statement ends.
+//
+// A file has to be cut into statements before any of them can be read. A
+// statement ends at the end of its line, unless the line end is inside a
+// block or a quote. These patterns find where blocks and quotes end, without
+// reading what is in them. The compiler tries the group called skim at each
+// place in a line, and jumps to the end of whatever it matches.
+//
+// Only where a match ends is used. What it means never is, and its body
+// never runs. A match has to have a body, so these have @nothing().
+//
+// "many" is any number of a group, one straight after another, or none.
+// "raw except" is one or more characters that aren't any of those listed.
+
+// What can be inside braces: a comment, which could have a brace or a quote
+// in it that doesn't count; a quote, likewise; more braces; a run of anything
+// else; and a slash that didn't begin a comment. Blank is the group for
+// comments, which is in boot.cai.
 match in brace-skim: (space: blank) = @nothing()
 match in brace-skim: (quote: verbatim) = @nothing()
 match in brace-skim: {(inside: many brace-skim)} = @nothing()
 match in brace-skim: (text: raw except {}"/) = @nothing()
 match in brace-skim: / = @nothing()
+
+// The two things a line can end inside: a block and a quote
 match in skim: {(inside: many brace-skim)} = @nothing()
 match in skim: (quote: verbatim) = @nothing()
+
+// What can be inside a quote: words, and code in square brackets. That code
+// can have quotes of its own, as in "[if lit]bright[else]" or "[name of "x"]",
+// which is why finding the next quotation mark isn't enough.
 match in bracket-skim: (text: raw except "]) = @nothing()
 match in bracket-skim: (quote: verbatim) = @nothing()
 match in text-skim: (text: raw except "[) = @nothing()
 match in text-skim: [(inside: many bracket-skim)] = @nothing()
+
+// A whole quote. This is what makes a quotation mark mean anything, so it is
+// after the lines above, which have single ones in them.
 match in verbatim: "(inside: many text-skim)" = @nothing()
 
 // Code to be run by the compiler. The top level is already, so this only
