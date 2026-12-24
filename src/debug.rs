@@ -871,6 +871,8 @@ impl Events<'_> {
         };
         let came = match &event.came {
             Some(Ok(Value::Nothing)) => String::new(),
+            // It is usually what the line has said already
+            Some(Ok(Value::Code(_))) if answers => ", gives a closure".into(),
             Some(Ok(value)) if answers => format!(", gives {}", short(value)),
             Some(Err(Signal::Fault(why))) => format!(", goes wrong: {}", why.lines().next().unwrap_or("")),
             Some(Err(Signal::Stop)) => ", stops".into(),

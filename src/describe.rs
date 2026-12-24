@@ -136,6 +136,8 @@ impl<'a> Describer<'a> {
             Node::List(nodes) => all(nodes, ", "),
             Node::Line(_, inner) | Node::Named(_, inner) | Node::Deferred(_, inner) => self.node(inner, env, depth),
             Node::Packed(inner) | Node::Again(inner) | Node::Later(inner) | Node::Once(inner) => self.node(inner, env, depth),
+            // The pattern that made it has the name in it, and says it better
+            Node::Let(_, inner) if self.names(inner) => within(inner),
             Node::Let(name, inner) => format!("let {name} be {}", within(inner)),
             Node::Choice { options, .. } => all(options, ", or "),
             Node::Host { name: HostCall::Template, args } => format!("\"{}\"", args.iter().map(|arg| self.text_of(arg, env, depth + 1)).collect::<String>()),
@@ -155,6 +157,16 @@ impl<'a> Describer<'a> {
                     node => Some(within(node)),
                 }
             }),
+        }
+    }
+
+    /// Whether this is a call of a pattern that names something, as
+    /// `let (name: local) be (value)` does.
+    fn names(&self, node: &Node) -> bool {
+        match node {
+            Node::Line(_, inner) | Node::Named(_, inner) | Node::Deferred(_, inner) => self.names(inner),
+            Node::Call { def, .. } => self.world.defs[*def].elems.iter().any(|elem| matches!(elem, Elem::Hole { kind: Kind::Local, .. })),
+            _ => false,
         }
     }
 
@@ -251,7 +263,7 @@ impl<'a> Describer<'a> {
     pub fn whence(&self, def: usize) -> String {
         match self.world.defs.get(def) {
             // One made as the story was read has no line of its own
-            Some(def) if !def.file.is_empty() && def.line > 0 =>format!(", {} line {}", def.file, def.line),
+            Some(def) if !def.file.is_empty() && def.line > 0 => format!(", {} line {}", def.file, def.line),
             _ => String::new(),
         }
     }
