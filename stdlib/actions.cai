@@ -90,15 +90,15 @@ match at postfix: (who).(what: closure do-it) = perform @tell(what) by who
 // This is looser than "is", so that "taking is an action" is about the
 // action
 match at not: (what: closure doing-it) = asked (it is player) about what
-match at comparison: (who: closure description) is (what: closure doing-it using who) = asked who about what
+match at comparison: (who: closure description) is/are (what: closure doing-it using who) = asked who about what
 
 match at comparison: trying to (what: closure do-it) = asked trying (it is player) about what
-match at comparison: (who: closure description) is trying to (what: closure do-it using who) = asked trying who about what
-match at comparison: (who: closure description) tries to (what: closure do-it using who) = asked trying who about what
+match at comparison: (who: closure description) is/are trying to (what: closure do-it using who) = asked trying who about what
+match at comparison: (who: closure description) tries/try to (what: closure do-it using who) = asked trying who about what
 
 match at comparison: failing to (what: closure do-it) = asked failing (it is player) about what
-match at comparison: (who: closure description) is failing to (what: closure do-it using who) = asked failing who about what
-match at comparison: (who: closure description) fails to (what: closure do-it using who) = asked failing who about what
+match at comparison: (who: closure description) is/are failing to (what: closure do-it using who) = asked failing who about what
+match at comparison: (who: closure description) fails/fail to (what: closure do-it using who) = asked failing who about what
 
 // Asking about the past. "Was" is about this turn, unless it says how far
 // back to go, and "has" is about any time so far.
@@ -109,21 +109,21 @@ match in window: in the last (n: phrase up to postfix) turns = @turn() - n + 1
 def the deed = @list(@address-of(happening), @address-of(doer), @address-of(done to), @address-of(done with))
 match at call: recalled (which) since (turn) (who: closure) about (what: closure) = @search-history(which, turn, the deed, {asked who about what})
 
-match at comparison: (who: closure description) has (what: closure done-it using who) = recalled "done" since 0 who about what
-match at comparison: (who: closure description) has (what: closure done-it using who) (since: window) = recalled "done" since since who about what
-match at comparison: (who: closure description) was (what: closure doing-it using who) = recalled "done" since @turn() who about what
-match at comparison: (who: closure description) was (what: closure doing-it using who) (since: window) = recalled "done" since since who about what
-match at comparison: (who: closure description) was trying to (what: closure do-it using who) = recalled "tried" since @turn() who about what
-match at comparison: (who: closure description) was trying to (what: closure do-it using who) (since: window) = recalled "tried" since since who about what
+match at comparison: (who: closure description) has/have (what: closure done-it using who) = recalled "done" since 0 who about what
+match at comparison: (who: closure description) has/have (what: closure done-it using who) (since: window) = recalled "done" since since who about what
+match at comparison: (who: closure description) was/were (what: closure doing-it using who) = recalled "done" since @turn() who about what
+match at comparison: (who: closure description) was/were (what: closure doing-it using who) (since: window) = recalled "done" since since who about what
+match at comparison: (who: closure description) was/were trying to (what: closure do-it using who) = recalled "tried" since @turn() who about what
+match at comparison: (who: closure description) was/were trying to (what: closure do-it using who) (since: window) = recalled "tried" since since who about what
 
 // The past of anything else that can be asked with "is"
 
-match at comparison: (x) was (fact: closure kept past phrase) = @was-true-since(x, fact, @turn())
-match at comparison: (x) was (fact: closure kept past phrase) (since: window) = @was-true-since(x, fact, since)
-match at comparison: (x) was ever (fact: closure kept past phrase) = @was-true-since(x, fact, 0)
-match at comparison: (x) was never (fact: closure kept past phrase) = @not(@was-true-since(x, fact, 0))
-match at comparison: (x) has been (fact: closure kept past phrase) = @was-true-since(x, fact, 0)
-match at comparison: (x) has been (fact: closure kept past phrase) (since: window) = @was-true-since(x, fact, since)
+match at comparison: (x) was/were (fact: closure kept past phrase) = @was-true-since(x, fact, @turn())
+match at comparison: (x) was/were (fact: closure kept past phrase) (since: window) = @was-true-since(x, fact, since)
+match at comparison: (x) was/were ever (fact: closure kept past phrase) = @was-true-since(x, fact, 0)
+match at comparison: (x) was/were never (fact: closure kept past phrase) = @not(@was-true-since(x, fact, 0))
+match at comparison: (x) has/have been (fact: closure kept past phrase) = @was-true-since(x, fact, 0)
+match at comparison: (x) has/have been (fact: closure kept past phrase) (since: window) = @was-true-since(x, fact, since)
 
 // Rules. One is a list of its test, its body, and whether it is instead of
 // others.

@@ -787,7 +787,8 @@ impl Matcher {
                     let names: Vec<String> = match kind {
                         Kind::Doing => vec![words.clone()],
                         Kind::Do => vec![gerund(first) + &rest],
-                        Kind::Does => bases(first).iter().map(|b| gerund(b) + &rest).collect(),
+                        // The guard takes, and the guards take
+                        Kind::Does => bases(first).iter().map(String::as_str).chain([first]).map(|b| gerund(b) + &rest).collect(),
                         _ => std::iter::once(format!("has {words}")).chain(gerunds_of_participle(first).into_iter().map(|g| g + &rest)).collect(),
                     };
                     let action = names.iter().find_map(|name| vm.world.verbs.get(name).copied());
@@ -973,8 +974,8 @@ impl Matcher {
     }
 
     /// Where the verb and the `not` of the first `is not`, `was not` or
-    /// `has not` are in what begins here, leaving out anything in quotes or
-    /// brackets.
+    /// `has not`, or the plural of one, are in what begins here, leaving out
+    /// anything in quotes or brackets.
     fn not_at(&self, pos: usize, end: usize) -> Option<(usize, usize)> {
         let not = chars("not");
         let word = |at: usize, text: &[Sym]| at + text.len() <= end && self.literal(at, text) && !self.joined(at) && !self.joined(at + text.len());
@@ -988,7 +989,7 @@ impl Matcher {
                 ')' | ']' if depth > 0 => depth -= 1,
                 ')' | ']' | '{' | '}' | ',' if depth == 0 => return None,
                 'i' | 'w' | 'h' | 'a' | 'I' | 'W' | 'H' | 'A' if depth == 0 => {
-                    let Some(verb) = ["is", "are", "was", "has"].iter().map(|v| chars(v)).find(|v| word(p, v)) else { continue };
+                    let Some(verb) = ["is", "are", "was", "were", "has", "have"].iter().map(|v| chars(v)).find(|v| word(p, v)) else { continue };
                     let mut at = p + verb.len();
                     while self.at(at).is_some_and(is_blank) {
                         at += 1;

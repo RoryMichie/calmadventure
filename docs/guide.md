@@ -924,6 +924,8 @@ A rule can be about four stages:
 
 In the last two, the closest goes last, so that what a story adds is said after what the library says.
 
+For someone who is several, any of these can be plural: `the guards take the lamp`, `when the guards are taking the lamp`, `if the guards have taken the lamp`.
+
 An action belongs to a class of performer, which can be any class.
 
 ```cas

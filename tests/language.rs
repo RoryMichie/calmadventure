@@ -1475,6 +1475,25 @@ fn verbs_of_relations_can_be_plural() {
 }
 
 #[test]
+fn actions_can_be_plural() {
+    let source = "The guards is a person in the den\nthe guards's pronouns are plural\nThe lamp is an item in the den\nlit is an adjective\n\
+        The rock is an item in the den\nthe rock is fixed\n\
+        when the guards try to take the lamp, say \"try\"\nwhen the guards are taking the lamp, say \"taking\"\n\
+        when the guards have taken the lamp, say \"taken\"\nwhen the guards fail to take the rock, say \"fail\"\n\
+        when typing \"go on\", the guards take the lamp\nwhen typing \"heave\", the guards take the rock\n\
+        when typing \"open\" {\n  the guards drop the lamp\n  the guards is lit\n}\n\
+        when typing \"ask\" {\n  if the guards have taken the lamp, say 1\n  if the guards have not taken the lamp, say 2\n\
+          if the guards were taking the lamp in the last 3 turns, say 3\n  if the guards were not taking the lamp, say 4\n\
+          if the guards were trying to take the rock in the last 9 turns, say 5\n  if the guards have been lit, say 6\n  if the guards were never lit, say 7\n}";
+    let said = play(source, 1, &["ask", "go on", "ask", "heave", "open", "ask"]);
+    assert_eq!(said[0], "2\n4\n7");
+    assert_eq!(said[1].lines().filter(|l| ["try", "taking", "taken"].contains(l)).collect::<Vec<_>>(), ["try", "taking", "taken"]);
+    assert_eq!(said[2], "1\n3\n4\n7");
+    assert!(said[3].contains("fail"), "{}", said[3]);
+    assert_eq!(said[5], "1\n4\n5\n6");
+}
+
+#[test]
 fn verbs_of_relations_are_moments() {
     let source = format!("{PEOPLE}{USING}{VERBS}\
         when Bob uses the ring, say \"on\"\nwhen Bob isn't using the ring, say \"off\"\n\

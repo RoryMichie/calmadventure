@@ -80,7 +80,7 @@ A `many` hole matches its group over and over, each straight after the last, unt
 
 `up to <level>` after a group limits it to patterns of that level or tighter, and `after <level>` to looser ones. In `(place: phrase up to postfix)`, `lamp's location` needs no brackets and `x + 1` does.
 
-Some holes read their words as if they were others, so that a fact is only written once. `its` puts `it` first, `whose` puts `its`, and `past` puts `it is`. `becoming` reads `becomes` as `is`, and `denied` leaves out the `not` of `is not`, `was not` or `has not`. They take one fact, without any `and`.
+Some holes read their words as if they were others, so that a fact is only written once. `its` puts `it` first, `whose` puts `its`, and `past` puts `it is`. `becoming` reads `becomes` as `is`, and `denied` leaves out the `not` of `is not`, `was not` or `has not`, or of their plurals. They take one fact, without any `and`.
 
 A `kept` hole holds the number of a memory of its fact, for `@was-true-since`. Names introduced in a `private` hole can't be used outside it. `using <hole>` after a group puts the names introduced in an earlier hole in scope in this one, which is how the body of `when typing "take [item: held]"` can say `item`.
 
@@ -361,7 +361,7 @@ The preposition is not checked: a rule about putting in the box also answers put
 
 ## Doing
 
-An action and what follows it is a fact. Told, it happens: `the guard takes the lamp`. Asked, it is true while that is going on: `if the guard is taking the lamp`, or `takes`. With no subject it is about the player: `if taking the lamp`. There is no passive.
+An action and what follows it is a fact. Told, it happens: `the guard takes the lamp`. Asked, it is true while that is going on: `if the guard is taking the lamp`, or `takes`. The plurals mean the same: `take`, `are taking`, `have taken`, `were taking`. With no subject it is about the player: `if taking the lamp`. There is no passive.
 
 `player.take lamp` does it whether it is told or asked. Its answer is whether it worked: false if something stopped it in the trying or the doing. The action is found from the -ing form of `take`.
 
