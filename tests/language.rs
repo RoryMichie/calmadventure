@@ -544,6 +544,26 @@ fn a_pronoun_alone_is_about_whoever_was_named_last() {
 }
 
 #[test]
+fn another_verb_goes_with_whoever_had_the_last() {
+    let source = format!("{CREW}The lantern is an item in the den\nwhen typing \"all\" {{\n  for each who in [Vox, Kim, guards, player] {{\n    say \"[The who opens] [their] bag[, gets] [a lantern] from it[, and proffers] it to [the Zed].\"\n    say \"[Who.they bow] [and seldom smiles][, but doesn't] speak to [themself].\"\n  }}\n}}");
+    assert_eq!(play(&source, 1, &["all"]), ["Vox opens her bag, gets a lantern from it, and proffers it to Zed.\n\
+        She bows and seldom smiles, but doesn't speak to herself.\n\
+        Kim opens their bag, gets a lantern from it, and proffers it to Zed.\n\
+        They bow and seldom smile, but don't speak to themself.\n\
+        The guards open their bag, get a lantern from it, and proffer it to Zed.\n\
+        They bow and seldom smile, but don't speak to themselves.\n\
+        You open your bag, get a lantern from it, and proffer it to Zed.\n\
+        You bow and seldom smile, but don't speak to yourself."]);
+    assert!(error("say \"You nod[, and smiles].\"").contains("nobody has had a verb yet"));
+}
+
+#[test]
+fn a_pronoun_can_come_before_the_name() {
+    let source = format!("{CREW}when typing \"turn\", say \"[The Vox] waits. [about the Zed]As [they turn] round, [the Zed sees] [Vox.them].\"\nwhen typing \"look back\", say \"[about player][They wave].\"");
+    assert_eq!(play(&source, 1, &["turn", "look back"]), ["Vox waits. As xe turns round, Zed sees her.", "You wave."]);
+}
+
+#[test]
 fn the_player_can_use_any_pronoun() {
     assert_eq!(play(CREW, 1, &["x vox", "x her", "x him", "take milk", "drop them", "x guards", "x them", "x her"]), [
         "She looks tired. Her hat is red.", "She looks tired. Her hat is red.", "You can't see any such thing.", "Taken.", "Dropped.",

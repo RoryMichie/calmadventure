@@ -679,9 +679,42 @@ You bow, and you have to hold on to your hat.
 The guard bows, and they have to hold on to their hat.
 ```
 
-After a name, write the verb as it is with *she*, and after a pronoun, as it is with *they*. It has to be in the present. Only the first verb in the brackets changes, so give a second one its own: `[The actor bows] and [they smile]`.
+After a name, write the verb as it is with *she*, and after a pronoun, as it is with *they*. It has to be in the present. `report` says something only if the player did it or can see who did.
 
-`report` says something only if the player did it or can see who did.
+Only the first verb in the brackets changes. To give the same person another, begin the brackets with a comma, `and` or `but`:
+
+```cas
+Viv is a person in the den
+Viv's pronouns are she
+The guard is a person in the den
+The lantern is an item in the den
+
+offering is an action of person
+when someone has offered, report "[The actor opens] [their] bag[, gets] [a lantern] from it[, and proffers] it to [the guard]."
+when typing "offer", player.offer
+when typing "ask viv", Viv offers
+```
+```play
+>offer
+You open your bag, get a lantern from it, and proffer it to the guard.
+>ask viv
+Viv opens her bag, gets a lantern from it, and proffers it to the guard.
+```
+
+You can use `[, and gets]` and `[, but gets]` too. Write the verb as it is with *she*, even if the last one went with a pronoun. It is for whoever last had a verb in brackets, so naming the lantern on the way does no harm. A pronoun after it is about them again.
+
+### Pronouns that come first
+
+`[about the guard]` says nothing itself, but the pronouns after it are about the guard. Use it when the name comes later, or not at all:
+
+```cas
+The guard is a person in the den
+when typing "wait here", say "[about the guard]As [they turn] round, [the guard sees] you."
+```
+```play
+>wait here
+As they turn round, the guard sees you.
+```
 
 ### Text that varies
 
