@@ -220,7 +220,7 @@ A `.cax` file is the world the compiler left, made smaller in three ways (`pack.
 * Whatever play can't reach is left out: the source, and most of the library, which is patterns for reading source. A story that can read source while it is played keeps everything. One that could use another file in play also has nothing put in place, because that file could replace it.
 * It is compressed.
 
-Code is bytes (`code.rs`). An instruction is a number, then what it works on, then the instructions for whatever it is given. Those from 32 up are the host calls, in the order they have in `host.rs`. Names and fixed values are kept in tables that the whole file shares. The file starts with the number of its format, and a different one is refused; a story is then compiled again from its source.
+Code is bytes (`code.rs`), and `cavm.md` describes them and the file in full. Names are kept in a table that the whole file shares. The file starts with the number of its format, and a different one is refused; a story is then compiled again from its source.
 
 `ca list story.cax` writes a file out to be read: its size, things, variables, patterns and code. It takes a `.cas` as well, and shows what would be in the file.
 
