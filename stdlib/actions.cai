@@ -205,7 +205,8 @@ match when (change: change) (body: tail using change) {
   }
 }
 
-// Performing. A deed is a list, as above.
+// Performing. A deed is a list, as above. The answer is whether it worked:
+// false if a rule stopped it in the trying or the doing.
 
 def perform (deed) by (who) = perform @nth(deed, 1) by who on @nth(deed, 2) and @nth(deed, 3)
 def perform (act) by (who) on (what) and (other) {
@@ -219,18 +220,19 @@ def perform (act) by (who) on (what) and (other) {
   if act is an action {
     if what is an item {@mention(what)} else {@mention(who)}
   }
-  enact act by who on what and other, then put back happening, stage, actor, noun, second noun, replaced
+  (enact act by who on what and other, then put back happening, stage, actor, noun, second noun, replaced)
 }
 def enact (act) by (who) on (what) and (other), then put back (old act), (old stage), (old actor), (old noun), (old second), (old replaced) {
   set act by who on what and other
   replaced is false
   if act is an action, @record-action(false, @list(act, who, what, other))
-  if @catch-stop({
+  let worked be @catch-stop({
     stage is "trying"
     @run-rules(act's trying-rules, false)
     stage is "doing"
     replaced is @run-rules(act's when-rules, act is not an action)
-  }) {
+  })
+  if worked {
     // Events too, or a rule for after one would never be true
     @record-action(true, @list(act, who, what, other))
     stage is "done"
@@ -242,6 +244,7 @@ def enact (act) by (who) on (what) and (other), then put back (old act), (old st
   set old act by old actor on old noun and old second
   stage is old stage
   replaced is old replaced
+  (worked)
 }
 def set (act) by (who) on (what) and (other) {
   happening is act

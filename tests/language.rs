@@ -1329,6 +1329,17 @@ fn a_template_with_itself_in_it_is_a_mistake() {
 }
 
 #[test]
+fn an_action_answers_whether_it_worked() {
+    let source = "The lamp is an item in the den\nThe rock is an item in the den\nthe rock is fixed\nnapping is an action of person\nwhen someone naps, stop\nwhen someone has taken, stop\ndef grab (x) = player.take x\nwhen typing \"go\" {\n  let first be grab lamp\n  let again be grab lamp\n  say \"[first] [again] [player.take rock] [player.nap] [player.drop lamp]\"\n}\nwhen typing \"both\", if player.take lamp and player.take rock {say \"yes\"} else {say \"no\"}\nwhen typing \"ask\", if the player takes the lamp {say \"yes\"} else {say \"no\"}\nwhen typing \"tell\" {\n  player.drop lamp\n  player.take lamp\n}";
+    let said = play(source, 1, &["go", "both", "ask", "tell"]);
+    // Being stopped once it is done makes no difference
+    assert!(said[0].ends_with("True false false false true"), "{}", said[0]);
+    assert!(said[1].ends_with("no"), "{}", said[1]);
+    assert_eq!(said[2], "no");
+    assert!(!said[3].contains("rue"), "{}", said[3]);
+}
+
+#[test]
 fn the_sample_games_can_be_won() {
     for (story, script) in [
         (include_str!("../games/bedroom.cas"), "prepare"),

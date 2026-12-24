@@ -303,7 +303,7 @@ The preposition is not checked: a rule about putting in the box also answers put
 
 An action and what follows it is a fact. Told, it happens: `the guard takes the lamp`. Asked, it is true while that is going on: `if the guard is taking the lamp`, or `takes`. With no subject it is about the player: `if taking the lamp`. There is no passive.
 
-`player.take lamp` tells too. The action is found from the -ing form of `take`.
+`player.take lamp` does it whether it is told or asked. Its answer is whether it worked: false if something stopped it in the trying or the doing. The action is found from the -ing form of `take`.
 
 ## Descriptions
 

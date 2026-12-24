@@ -579,6 +579,60 @@ It's jammed.
 
 `mill.grind grain` is another way to write `the mill grinds the grain`.
 
+### Actions for a class of your own
+
+To change how a class does something, make a rule about it. With `instead`, yours takes the place of the library's rule at that stage. Without, yours runs first and then the library's does.
+
+```cas
+robot is a subclass of person
+Dusty is a robot in the den
+The lamp is an item in the den
+The mat is an item in the den
+The safe is an item in the den
+the safe is fixed
+
+when a robot takes {
+	say "[The actor] vacuums up [the noun]."
+	move noun to actor
+} instead
+when a robot tries to take the lamp, refuse "[The actor] is afraid of [the noun]."
+
+when typing "robot, get [x: visible]", Dusty.take x
+```
+```play
+>robot, get mat
+Dusty vacuums up the mat.
+>robot, get lamp
+Dusty is afraid of the lamp.
+```
+
+Make it a subclass of `person`, not of `gen-actor`. Of the library's actions, a `gen-actor` can only go and win, and the rest are for a `person`.
+
+### Whether it worked
+
+With a dot, an action has an answer: true if it was done, and false if a rule stopped it while it was being tried or done.
+
+```cas+
+when typing "send robot for [x: visible]" {
+	if Dusty.take x {
+		say "Good robot!"
+	} else {
+		say "Nothing happens."
+	}
+}
+```
+```play
+>send robot for mat
+Dusty vacuums up the mat.
+Good robot!
+>send robot for safe
+Nothing happens.
+```
+
+This does the action. `if Dusty takes the mat` doesn't: it asks whether that is happening now. So don't use the dot in the test of a rule, or it would be done each time the rule is considered.
+
+True and false are the only answers an action has, since many rules can run for one. To work something out, write a routine, which can have versions for a class.
+
 ## Other rules
 
 ```cas
