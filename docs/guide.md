@@ -723,7 +723,7 @@ def status line = "Score: 0"
 "status line" is already defined at parser.cai:9; write "replace def" to take its place
 ```
 
-`replace def` says that you mean to. The old routine is gone, and everything that called it calls yours, the library included. It is like overriding a method, except that there is no calling the old one. The heading has to be the same as the old one's.
+`replace def` says that you mean to. The old routine is gone, and everything that called it calls yours, the library included. It is like overriding a method, except that there is no calling the old one. The heading has to be the same as the old one's, and if there is no such routine, that is an error too.
 
 ```cas
 replace def status line = "Score: 0"
@@ -805,6 +805,33 @@ A command can be written this way too: `when typing "hug [x: visible]"` is `matc
 `at` gives its precedence, by the name of a level. The list is at the top of `kernel.cai`, and `level` adds one, before the matches that use it.
 
 `design.md` has the rest, including how to say what can be told as well as asked.
+
+### Running code from the prompt
+
+A command can have a hole that takes code, which is all that an eval command needs. This makes two: `eval` runs something, and `print` says what something is.
+
+```cas
+match in always: eval (code: closure) = @run(code)
+match in always: print (value: phrase) = say value
+
+The coin is an item in the den
+gold is 5
+```
+```play
+>eval gold is 7
+>print gold * 2
+14
+>eval player.take the coin
+Taken.
+>print the coin's location is player
+true
+```
+
+`always` is the group for commands that don't take a turn, such as `undo`. Because they aren't turns, `undo` doesn't take back what `eval` did by itself. Put them in `command` instead if you want that, and each will then be a turn.
+
+What is typed can use everything in the story, but can't declare anything new, such as a room or a `def`.
+
+Nothing else lets the player run code, so leave these out of the game you give people. To keep them apart, put them in a file such as `debug.cai` beside the game, and take out the line `use debug.cai` when it is finished. It makes the story file bigger too, since the compiler can't leave out any of the library.
 
 ## Which to use
 

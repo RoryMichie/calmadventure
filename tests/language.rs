@@ -634,6 +634,21 @@ fn a_clash_names_both_places() {
 }
 
 #[test]
+fn what_is_replaced_has_to_be_there() {
+    let missing = |source: &str, what: &str| {
+        let message = error(source);
+        assert!(message.contains(&format!("there is no \"{what}\" to replace")), "{message}");
+    };
+    missing("replace def wave = say \"a\"", "wave");
+    missing("def wave = say \"a\"\nreplace def wav = say \"b\"", "wav");
+    missing("replace match wave = say \"a\"", "wave");
+    let sizes = "def size of (n) = \"small\"\ndef size of (n) when n > 5 = \"big\"\n";
+    missing(&format!("{sizes}replace def size of (n) when n > 9 = \"huge\""), "size of (n) when n > 9");
+    missing("def size of (n) = \"small\"\nreplace def size of (n) when n > 9 = \"huge\"", "size of (n) when n > 9");
+    assert_eq!(says(&format!("{sizes}replace def size of (n) when n > 5 = \"huge\"\nsay size of 6\nsay size of 5")), "huge\nsmall\n");
+}
+
+#[test]
 fn a_tie_is_an_error_with_both_readings() {
     let message = error("n is a number\nif n is 0, if n is 1, say \"x\" else say \"y\"");
     assert!(message.contains("could mean more than one thing"), "{message}");

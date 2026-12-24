@@ -39,6 +39,11 @@ fn already(new: &Def, old: &Def) -> String {
     format!("\"{}\" is already defined at {}:{}; write \"replace {what}\" to take its place", new.head, old.file, old.line)
 }
 
+fn nothing_to_replace(new: &Def) -> String {
+    let what = if new.routine { "def" } else { "match" };
+    format!("there is no \"{}\" to replace; write \"{what}\" without \"replace\" to make a new one", new.head)
+}
+
 /// Whether a file, by name, is one of the standard library's.
 pub fn in_library(file: &str) -> bool {
     file == "boot.cai" || LIBRARY.iter().any(|(name, _)| *name == file)
@@ -462,7 +467,9 @@ impl Vm {
             if routine {
                 def.when = Some(self.keep_def(tested));
             } else {
-                def.guard = Some(self.add_def(tested, replace)?);
+                // What this replaces needn't have had a test
+                let known = replace && self.known_def(&tested).is_some();
+                def.guard = Some(self.add_def(tested, known)?);
             }
         }
         if !routine {
@@ -498,12 +505,15 @@ impl Vm {
             old.routine && old.elems.len() == form.len() && shape(&old.elems) == form
         });
         let Some(index) = known else {
+            if replace {
+                return Err(nothing_to_replace(&def));
+            }
             if def.when.is_none() {
-                return self.add_def(def, replace);
+                return self.add_def(def, false);
             }
             let holder = Def { when: None, instead: false, ..def.clone() };
             let version = self.keep_def(def);
-            return self.add_def(Def { body: Body::Versions(vec![version]), ..holder }, replace);
+            return self.add_def(Def { body: Body::Versions(vec![version]), ..holder }, false);
         };
         self.unfolded.clear();
         self.ordered.clear();
@@ -518,6 +528,7 @@ impl Vm {
                 Rc::make_mut(&mut self.world.defs)[index] = Rc::new(def);
                 return Ok(index);
             }
+            _ if replace => return Err(nothing_to_replace(&def)),
             _ => vec![self.keep_def((*old).clone())],
         };
         let same = versions.iter().position(|v| {
@@ -527,10 +538,16 @@ impl Vm {
         match same {
             Some(at) if replace => versions[at] = self.keep_def(def),
             Some(at) => return Err(already(&def, &self.world.defs[versions[at]])),
+            None if replace => return Err(nothing_to_replace(&def)),
             None => versions.insert(0, self.keep_def(def)),
         }
         Rc::make_mut(&mut self.world.defs)[index] = Rc::new(Def { body: Body::Versions(versions), compiled: Default::default(), code: Default::default(), ..(*old).clone() });
         Ok(index)
+    }
+
+    /// The pattern there already is with the same head in the same group.
+    pub fn known_def(&self, def: &Def) -> Option<usize> {
+        self.world.groups.get(&def.group)?.iter().copied().find(|i| self.world.defs[*i].head == def.head)
     }
 
     /// Add a pattern. One with the same head in the same group is a clash,
@@ -539,9 +556,7 @@ impl Vm {
         // Conditions unfolded so far may have used what this replaces
         self.unfolded.clear();
         self.ordered.clear();
-        let group = Rc::make_mut(&mut self.world.groups).entry(def.group.clone()).or_default();
-        let old = group.iter().copied().find(|i| self.world.defs[*i].head == def.head);
-        match old {
+        match self.known_def(&def) {
             Some(index) if replace => {
                 Rc::make_mut(&mut self.world.defs)[index] = Rc::new(def);
                 Ok(index)
@@ -549,9 +564,10 @@ impl Vm {
             Some(index) => {
                 Err(already(&def, &self.world.defs[index]))
             }
+            None if replace => Err(nothing_to_replace(&def)),
             None => {
                 let index = self.world.defs.len();
-                group.push(index);
+                Rc::make_mut(&mut self.world.groups).entry(def.group.clone()).or_default().push(index);
                 Rc::make_mut(&mut self.world.defs).push(Rc::new(def));
                 Ok(index)
             }

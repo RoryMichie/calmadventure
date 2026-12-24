@@ -570,7 +570,7 @@ impl Vm {
                 let pattern = args.text(self)?;
                 let body = args.next()?;
                 let elems = parse_pattern(&chars(&pattern), true, &self.world.levels).or_else(fault)?;
-                self.add_def(Def {
+                let def = Def {
                     file: format!("in {group}").into(),
                     group: group.to_lowercase().into(),
                     level: STATEMENT,
@@ -579,7 +579,10 @@ impl Vm {
                     elems,
                     body: Body::Packet(body),
                     ..Def::default()
-                }, true).or_else(fault)?;
+                };
+                // One made again in play takes the place of the first
+                let known = self.known_def(&def).is_some();
+                self.add_def(def, known).or_else(fault)?;
                 Ok(Value::Nothing)
             }
             Use => {

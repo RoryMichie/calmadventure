@@ -2377,7 +2377,7 @@ true
 109  match  nonterminal:text pattern:text body  [writes]
 ```
 
-Adds a production at run time, at precedence level `statement`. Parameters in the pattern are in square brackets. `when typing` compiles to this.
+Adds a production at run time, at precedence level `statement`. Parameters in the pattern are in square brackets. Replaces the production with the same pattern, if there is one. `when typing` compiles to this.
 
 ```cas
 use ministdlib.cai
