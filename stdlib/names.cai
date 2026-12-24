@@ -87,10 +87,15 @@ last subject is a variable
 last agreement is a variable // true if the verb was as it is with they
 
 match in text-part: [, (verb: verb)] = {@concat-text(", ", another verb verb)}
-match in text-part: [, and (verb: verb)] = {@concat-text(", and ", another verb verb)}
-match in text-part: [, but (verb: verb)] = {@concat-text(", but ", another verb verb)}
-match in text-part: [and (verb: verb)] = {@concat-text("and ", another verb verb)}
-match in text-part: [but (verb: verb)] = {@concat-text("but ", another verb verb)}
+match in text-part: [, (joining: conjunction) (verb: verb)] = {@concat-text(", ", joining, " ", another verb verb)}
+match in text-part: [(joining: conjunction) (verb: verb)] = {@concat-text(joining, " ", another verb verb)}
+
+// "Then" needs no line here, being an adverb: [, then gets], [and then gets]
+match in conjunction: and = "and"
+match in conjunction: but = "but"
+match in conjunction: or = "or"
+match in conjunction: nor = "nor"
+match in conjunction: yet = "yet"
 
 def agreement of (verb) with (x), (plural) {
   unless @only-asking() {

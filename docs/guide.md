@@ -681,7 +681,7 @@ The guard bows, and they have to hold on to their hat.
 
 After a name, write the verb as it is with *she*, and after a pronoun, as it is with *they*. It has to be in the present. `report` says something only if the player did it or can see who did.
 
-Only the first verb in the brackets changes. To give the same person another, begin the brackets with a comma, `and` or `but`:
+Only the first verb in the brackets changes. To give the same person another, begin the brackets with a comma, or with `and`, `but`, `or`, `nor` or `yet`:
 
 ```cas
 Viv is a person in the den
@@ -701,7 +701,7 @@ You open your bag, get a lantern from it, and proffer it to the guard.
 Viv opens her bag, gets a lantern from it, and proffers it to the guard.
 ```
 
-You can use `[, and gets]` and `[, but gets]` too. Write the verb as it is with *she*, even if the last one went with a pronoun. It is for whoever last had a verb in brackets, so naming the lantern on the way does no harm. A pronoun after it is about them again.
+The comma can go before any of the others, and `then` can go before the verb, as in `[, then gets]` and `[and then gets]`. Write the verb as it is with *she*, even if the last one went with a pronoun. It is for whoever last had a verb in brackets, so naming the lantern on the way does no harm. A pronoun after it is about them again.
 
 ### Pronouns that come first
 

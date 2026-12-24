@@ -255,7 +255,7 @@ Pronouns are kept in the property `pronouns`, as the name of a set or a list of 
 
 `[the actor takes]` is read as a name and a verb, and not as asking whether the actor takes something.
 
-`[, takes]`, `[and takes]`, `[but takes]`, `[, and takes]` and `[, but takes]` give another verb to whoever had the last one, and mention them as a pronoun would. The variable `last subject` holds who that was, and not `@mentioned()`, so that things named in between make no difference. `last agreement` is whether the verb was as it is with *they*: a name and a pronoun can differ in that for the same person. `[about x]` changes neither.
+`[, takes]`, `[and takes]` and `[, and takes]` give another verb to whoever had the last one, and mention them as a pronoun would. The words that can be there are the group `conjunction`, and `match in conjunction: plus = "plus"` adds one. The variable `last subject` holds who that was, and not `@mentioned()`, so that things named in between make no difference. `last agreement` is whether the verb was as it is with *they*: a name and a pronoun can differ in that for the same person. `[about x]` changes neither.
 
 ## Lists
 

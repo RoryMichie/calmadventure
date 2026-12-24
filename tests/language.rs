@@ -558,6 +558,13 @@ fn another_verb_goes_with_whoever_had_the_last() {
 }
 
 #[test]
+fn verbs_can_be_joined_by_any_conjunction() {
+    let source = format!("{CREW}match in conjunction: and\\/or = \"and/or\"\nwhen typing \"all\" {{\n  for each who in [Vox, player] {{\n    say \"[The who neither bows] [nor smiles][, yet waves][, then sits] [and then either sleeps] [or reads] [and/or hums].\"\n    say \"[one of][The who nods] [or blinks].[or]No.[stopping]\"\n  }}\n}}");
+    assert_eq!(play(&source, 1, &["all"]), ["Vox neither bows nor smiles, yet waves, then sits and then either sleeps or reads and/or hums.\nVox nods or blinks.\n\
+        You neither bow nor smile, yet wave, then sit and then either sleep or read and/or hum.\nNo."]);
+}
+
+#[test]
 fn a_pronoun_can_come_before_the_name() {
     let source = format!("{CREW}when typing \"turn\", say \"[The Vox] waits. [about the Zed]As [they turn] round, [the Zed sees] [Vox.them].\"\nwhen typing \"look back\", say \"[about player][They wave].\"");
     assert_eq!(play(&source, 1, &["turn", "look back"]), ["Vox waits. As xe turns round, Zed sees her.", "You wave."]);

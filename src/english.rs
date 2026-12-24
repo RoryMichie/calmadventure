@@ -119,6 +119,7 @@ const SAME_FOR_ALL: &[&str] = &[
 /// Adverbs that don't end in ly, or are too short to be known by it.
 const ADVERBS: &[&str] = &[
     "always", "never", "often", "also", "still", "just", "now", "then", "almost", "soon", "only", "even", "already", "sometimes", "seldom",
+    "either", "neither",
 ];
 
 /// Verbs that end as adverbs do.
