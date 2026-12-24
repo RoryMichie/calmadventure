@@ -6,6 +6,8 @@
 use calmadventure::play::Game;
 use calmadventure::vm::Vm;
 use calmadventure::with_stack;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 const START: &str = "use stdlib.cai\nThe den is a room\nplay begins here\n";
 
@@ -31,8 +33,23 @@ fn run(source: &str, play: Option<&str>) -> Result<String, String> {
     let start = if source.starts_with("use ") { "" } else { START };
     vm.compile_text(&format!("{start}{source}"), "guide.cas").map_err(|e| e.join("\n"))?;
     let Some(play) = play else { return Ok(vm.take_output()) };
-    let (mut game, _) = Game::start(vm.world, 1, "unused.sav".into());
-    Ok(play.lines().filter_map(|line| line.strip_prefix('>')).map(|line| format!(">{line}\n{}", game.turn(line))).collect())
+    // A line can be a command, or wanted by `@input` in the middle of one
+    let lines: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(play.lines().rev().filter_map(|line| line.strip_prefix('>')).map(String::from).collect()));
+    let shown = Rc::new(RefCell::new(String::new()));
+    let next = {
+        let (lines, shown) = (lines.clone(), shown.clone());
+        move |said: &str| {
+            let line = lines.borrow_mut().pop()?;
+            *shown.borrow_mut() += &format!("{said}>{line}\n");
+            Some(line)
+        }
+    };
+    let (mut game, _) = Game::start_reading(vm.world, 1, "unused.sav".into(), Some(Box::new(next.clone())));
+    let mut said = String::new();
+    while let Some(line) = next(&said) {
+        said = game.turn(&line);
+    }
+    Ok(shown.take() + &said)
 }
 
 fn check(text: &str, least: usize) {

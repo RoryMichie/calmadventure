@@ -65,6 +65,7 @@ host_calls! {
     // The host
     PrintLine "print-line", Print "print", EndLine "end-line", BeginTurn "begin-turn", FixRandomSeed "fix-random-seed",
     Undo "undo", Restart "restart", Quit "quit", Save "save", Restore "restore",
+    Input "input",
 }
 
 use HostCall::*;
@@ -86,7 +87,7 @@ impl HostCall {
             self,
             DeclareVariable | DeclareIfSet | DeclareProperty | DeclareObject | DeclareVerb | DeclareInverse | Instantiate | SetClass | Poke | Append
                 | Prepend | PopFirst | Remove | SetIt | Rename | Alias | Random | Shuffle | Match | Use | Watch | WatchEach
-                | BeginWatching | RecordAction | PastOf | FixRandomSeed | Undo | Restart | Quit | Save | Restore
+                | BeginWatching | RecordAction | PastOf | FixRandomSeed | Undo | Restart | Quit | Save | Restore | Input
         )
     }
 
@@ -759,6 +760,17 @@ impl Vm {
             Quit => Err(Signal::Host(Request::Quit)),
             Save => Err(Signal::Host(Request::Save)),
             Restore => Err(Signal::Host(Request::Restore)),
+            // The one thing that waits. What has been said is handed over
+            // first, since it is likely to be the question
+            Input => {
+                let Some(reader) = &mut self.reader else {
+                    return fault("there is nobody to type a line; @input only works while a story is being played");
+                };
+                match reader(&std::mem::take(&mut self.out)) {
+                    Some(line) => Ok(Value::Text(line.trim().into())),
+                    None => Err(Signal::Host(Request::Quit)),
+                }
+            }
         }
     }
 

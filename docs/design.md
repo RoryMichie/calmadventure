@@ -10,7 +10,7 @@ Source writes a metacharacter as `#name`, and reading source converts it. Any na
 
 ## The loop
 
-Everything is: take a stream, match it, run the result. `@execute` does it from inside the language, and a match always begins at the group called `root`. The root patterns in `parser.cai` are the start of play, a command, an answer to a question, and a line that couldn't be read.
+Everything is: take a stream, match it, run the result. `@execute` does it from inside the language, and a match always begins at the group called `root`. The root patterns in `commands.cai` are the start of play, a command, the status line, and a line that couldn't be read. `parser.cai` adds an answer to "Which do you mean?".
 
 The player's root reaches only the groups its holes name, and none of those lead to `phrase`, the group of ordinary code. That is the whole of the protection, so a hole leading there is how to make a debugging console.
 
@@ -129,6 +129,8 @@ A file is read twice. The first pass takes in definitions, declared names and th
 
 `stdlib.cai` uses the whole library. A story can use only the first parts of it: `kernel.cai` is the language itself, and `objects.cai`, which needs only that, adds things, properties, classes and `a new ...`. Rooms, `location` and `contents` begin with `world.cai`.
 
+`commands.cai` also needs only the kernel. It has the root patterns: `when typing`, the turn, undo and the like, and a line that can't be read. `actions.cai` and `parser.cai` replace the routines in it that a story with things needs to be different. `ministdlib.cai` is the kernel, `commands.cai` and `numbers.cai`, for a game with no rooms.
+
 ## Now and later
 
 Code without braces runs where it stands. Code in braces is a closure. Naming a hole, variable or property that holds a closure runs it; `@closure(hole)` doesn't. A host call that takes code, such as `@filter`, `@with-it` or `@poke`, is handed what is in a hole and runs it itself, so `@closure` is only needed when putting one in a list. A comma after the head of a phrase like `if` or `while` makes a closure of the phrase after it.
@@ -210,7 +212,7 @@ Anything that would change a snapshot is an error while a line is being matched:
 
 ## Snapshots
 
-The world is one value: things, variables, patterns, metacharacters, and the state of the dice. Undo is the world before the last turn, restart is the world the compiler left, and save writes the world to a file. All three belong to the host; the VM can only ask. A line that wasn't understood, or that came after the end, is not a turn. A saved game can only be restored in the story it was saved in, and changing the source makes it another story.
+The world is one value: things, variables, patterns, metacharacters, and the state of the dice. Undo is the world before the last turn, restart is the world the compiler left, and save writes the world to a file. All three belong to the host; the VM can only ask. `@input()` waits for a line in the middle of a turn, and where the turn has got to is not part of the world, so nothing can be saved until it is over. A line that wasn't understood, or that came after the end, is not a turn. A saved game can only be restored in the story it was saved in, and changing the source makes it another story.
 
 `the dice are fixed` at the top level of a story makes its random numbers the same each time it is played, for testing. `ca build --release` leaves that out.
 

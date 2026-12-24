@@ -1,6 +1,6 @@
 # The CalmAdventure Virtual Machine
 
-Specification, format 14.
+Specification, format 15.
 
 1. Overview
 2. Statistics
@@ -50,8 +50,8 @@ The main loop:
 | | |
 | --- | --- |
 | Core opcodes | 23 (0 to 22) |
-| Host calls | 109 (32 to 140) |
-| Unassigned | 23 to 31, 141 to 255 |
+| Host calls | 110 (32 to 141) |
+| Unassigned | 23 to 31, 142 to 255 |
 | Mean instruction length | 2.2 bytes, immediates included |
 | Deepest expression in the sample stories | 15 |
 
@@ -74,29 +74,29 @@ Built with `--release`.
 
 | Story | Source lines | File | Uncompressed | Bytecode | Instructions |
 | --- | --- | --- | --- | --- | --- |
-| `guess.cas`, no library | 40 | 481 B | 2.8 KB | 155 B | 76 |
-| `bedroom.cas` | 13 | 6.2 KB | 32.6 KB | 10.2 KB | 4,582 |
-| `house.cas` | 70 | 7.0 KB | 34.6 KB | 11.2 KB | 5,038 |
-| `blackjack.cas` | 98 | 7.9 KB | 36.8 KB | 11.6 KB | 5,227 |
+| `guess.cas`, with `ministdlib.cai` | 29 | 1.5 KB | 6.4 KB | 557 B | 267 |
+| `bedroom.cas` | 13 | 6.3 KB | 32.8 KB | 10.3 KB | 4,612 |
+| `house.cas` | 70 | 7.1 KB | 35.1 KB | 11.4 KB | 5,099 |
+| `blackjack.cas` | 98 | 8.0 KB | 37.1 KB | 11.6 KB | 5,257 |
 | Generated, 100 rooms, 576 objects | 1,504 | 10 KB | | | |
 
-The standard library accounts for about 6 KB. The generated story is repetitive, so it compresses unusually well. A save contains the whole state, code included: 7.5 KB for `house.cas`.
+The standard library accounts for about 6 KB, and the small one for about 1 KB. The generated story is repetitive, so it compresses unusually well. A save contains the whole state, code included: 7.5 KB for `house.cas`.
 
 ### Instruction frequency
 
-Static counts in `house.cas`. Core opcodes are 58% of the total, and 83 of the 132 opcodes occur.
+Static counts in `house.cas`. Core opcodes are 59% of the total, and 83 of the 133 opcodes occur.
 
 | Opcode | Share |
 | --- | --- |
-| `variable` | 9.5% |
-| `value` | 8.3% |
+| `variable` | 9.6% |
+| `value` | 8.2% |
 | `thing` | 7.4% |
 | `hole` | 6.6% |
 | `fact` | 5.5% |
 | `call` | 5.3% |
-| `once` | 4.2% |
+| `once` | 4.3% |
 | `later` | 4.0% |
-| `equal` | 3.6% |
+| `equal` | 3.5% |
 | `closure` | 3.5% |
 
 ### Speed
@@ -138,7 +138,7 @@ The others were not benchmarked. Their entries come from their specifications, e
 | --- | --- | --- | --- | --- | --- |
 | Architecture | expression tree | stack and variables | stack and memory | stack | registers, unification |
 | Word | typed values, 64-bit integers | 16-bit | 32-bit | typed values, 32-bit integers | 16-bit tagged |
-| Opcodes | 132 | 121 over all versions | 150 | 157 | not counted |
+| Opcodes | 133 | 121 over all versions | 150 | 157 | not counted |
 | Addressable memory | no | yes | yes | no | partly |
 | Maximum story | none set | 128, 256 or 512 KB by version | 4 GB | 32-bit offsets | not checked |
 | Memory management | reference counting | manual | manual, with `malloc` | garbage collection | heaps reset on backtracking |
@@ -157,7 +157,7 @@ The others were not benchmarked. Their entries come from their specifications, e
 **Costs of this design**
 
 * Dispatch is a recursive call per instruction, and parameters are looked up by name, so computation is slow.
-* State has no program counter or call stack in it, so saving is only possible between turns.
+* State has no program counter or call stack in it, so saving is only possible between turns, and not while `input` waits.
 * The file format mirrors the Rust types, and parts of the behaviour are defined only by the implementation.
 
 **Benefits**
@@ -406,7 +406,7 @@ The exception prevents forcing twice, because those three have forced already or
 ### 7.6 Non-local exits
 
 * **Stop**: raised by `stop`. Caught by `catch-stop`, or ends the turn silently.
-* **Request**: raised by `undo`, `restart`, `quit`, `save` and `restore`. Ends the turn and is handled by the host.
+* **Request**: raised by `undo`, `restart`, `quit`, `save` and `restore`, and by `input` at the end of input. Ends the turn and is handled by the host.
 * **Fault**: a run-time error. Ends the turn, and the host prints the message. Changes already made are kept.
 
 ### 7.7 Watches
@@ -516,7 +516,7 @@ Cloning copies only references. Objects and tables are copied when first written
 
 Story files (`.cax`) and saves are the same:
 
-1. The bytes `CalmAdventure 14`, then a newline. The number is the format. Readers must reject any other.
+1. The bytes `CalmAdventure 15`, then a newline. The number is the format. Readers must reject any other.
 2. A Brotli stream.
 
 The decompressed data is a [postcard](https://postcard.jamesmunns.com/wire-format) tuple:
@@ -1630,3 +1630,11 @@ Sets `fixed_dice`, so that play always starts with seed 1. For testing.
 ```
 
 End the turn, and request that operation from the host (section 9). Code after them isn't executed.
+
+### input
+
+```
+141  input -> (text)  [writes]
+```
+
+Passes any pending output to the host, blocks until the host supplies a line, and returns it with surrounding whitespace removed. The line isn't parsed. Execution then continues within the same turn, so undo returns to before the whole turn. If there is no more input, requests `quit`. Faults if the host doesn't support it, as during compilation.

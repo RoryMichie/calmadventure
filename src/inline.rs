@@ -76,7 +76,7 @@ fn is_plain(node: &Node) -> bool {
                 | Not | Type | Map | Filter | ConcatLists | Flatten | Count | Contains | SliceFrom | Range | Without | Shuffle | Sort | Reverse
                 | Indefinite | EnglishList | Possessive | SingularVerb | PluralVerb | Mentioned | OnlyAsking | DeclareObject | Instantiate
                 | IsInstance | Instances | Name | Proper | Random | Turn | SearchHistory | JustHappened | WasTrueSince | PrintLine | Print | Poke
-                | While | CatchStop | AddressOf
+                | While | CatchStop | AddressOf | Input
         ),
         Node::Once(inner) => is_plain(inner),
         _ => false,

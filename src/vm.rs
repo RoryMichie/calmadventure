@@ -35,6 +35,11 @@ pub enum Request {
 
 pub type Outcome = Result<Value, Signal>;
 
+/// How `@input` gets a line in the middle of a turn. It is given what has
+/// been said and not yet shown, and gives nothing if there is no more to
+/// read.
+pub type Reader = Box<dyn FnMut(&str) -> Option<String>>;
+
 /// How code is run. It is told when it is a line, and asked anywhere else.
 /// Most code does the same either way; a fact is made so by one, and looked
 /// at by the other.
@@ -70,6 +75,7 @@ pub struct Vm {
     pub world: World,
     /// What has been printed and not yet taken by the host.
     pub out: String,
+    pub reader: Option<Reader>,
     pub errors: Vec<String>,
     /// The statements of each file, with their lines, until it is known
     /// that they only tell what can be told.
@@ -117,6 +123,7 @@ impl Vm {
         Vm {
             world,
             out: String::new(),
+            reader: None,
             errors: Vec::new(),
             statements: Vec::new(),
             perhaps: Vec::new(),

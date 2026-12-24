@@ -651,6 +651,65 @@ Done.
 
 To leave a routine with an answer, arrange it as `if` and `else`.
 
+## Asking the player something
+
+`ask` says a question, waits for a line, and gives it as a text:
+
+```cas
+when typing "sign the book" {
+  let name be ask "What name?"
+  if name is "" {
+    say "You think better of it."
+  } else {
+    say "You write [name] in careful letters."
+  }
+}
+```
+```play
+>sign the book
+What name?
+>Viv
+You write Viv in careful letters.
+```
+
+It is `@input()` with a question before it. The answer isn't read as a command, so anything can be typed. It is all part of one turn, and `undo` afterwards goes back to before `sign the book`. The game can't be saved until the turn is over, so don't make a whole game out of `ask`: use commands, which can be.
+
+## Games without rooms
+
+`ministdlib.cai` is a smaller library, with no rooms, things or actions. It has the language itself, `when typing`, numbers, `undo`, `restart`, `quit`, `save`, `restore` and `again`.
+
+```cas
+use ministdlib.cai
+
+total is 0
+when typing "add [n: number]" {
+  total += n
+  say "[total] so far."
+}
+replace def complaint about (report) = "Try: add 5"
+```
+```play
+>add 5
+5 so far.
+>add twenty one
+26 so far.
+>undo
+Undone.
+>add 1
+6 so far.
+>look
+Try: add 5
+```
+
+These are there to be replaced, with `replace def`:
+
+* `introduction`: what is done and said as play begins, after the title
+* `end of turn`: what happens after each command
+* `status line`: the line that is always in view
+* `complaint about (report)`: what to say to a line that makes no sense
+
+`game over is true` ends the game, though the player can still undo. For things and classes, add `use objects.cai`. `games/guess.cas` is a whole game made this way.
+
 ## Changing the library
 
 `replace def` puts yours in place of the library's, for everything that uses it. `Open Standard Library` in Intfic shows them all.

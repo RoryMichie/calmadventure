@@ -1111,17 +1111,88 @@ fn a_story_can_be_listed() {
     }
 }
 
+/// What is written to it can still be read afterwards.
+#[derive(Clone, Default)]
+struct Written(std::rc::Rc<std::cell::RefCell<Vec<u8>>>);
+
+impl std::io::Write for Written {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.borrow_mut().extend(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 /// Play over the JSON protocol, giving every message sent back.
 fn glk(source: &str, messages: &[serde_json::Value]) -> Vec<serde_json::Value> {
     let source = format!("{ROOM}{source}");
     let input: String = messages.iter().map(|m| format!("{m}\n")).collect();
     let output = with_stack(move || {
         let (world, _) = compile(&source).unwrap_or_else(|e| panic!("{e}"));
-        let mut output = Vec::new();
-        calmadventure::glk::play(world, 1, input.as_bytes(), &mut output).unwrap();
-        output
+        let output = Written::default();
+        calmadventure::glk::play(world, 1, std::io::Cursor::new(input), output.clone()).unwrap();
+        output.0.take()
     });
     serde_json::Deserializer::from_slice(&output).into_iter().map(|m| m.unwrap()).collect()
+}
+
+/// Play a story with a line for each thing it wants, whether that is a
+/// command or `@input`. Gives all that is shown, with what is typed.
+fn play_reading(source: &str, lines: &[&str]) -> String {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    let source = source.to_string();
+    let lines: Vec<String> = lines.iter().rev().map(|l| l.to_string()).collect();
+    with_stack(move || {
+        let mut vm = Vm::default();
+        vm.compile_text(&source, "test.cas").unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let (lines, shown) = (Rc::new(RefCell::new(lines)), Rc::new(RefCell::new(String::new())));
+        let next = {
+            let (lines, shown) = (lines.clone(), shown.clone());
+            move |said: &str| {
+                let line = lines.borrow_mut().pop();
+                *shown.borrow_mut() += &format!("{said}>{}\n", line.as_deref().unwrap_or("(none)"));
+                line
+            }
+        };
+        let (mut game, opening) = Game::start_reading(from_file(vm.world), 1, "unused.sav".into(), Some(Box::new(next.clone())));
+        let mut said = opening;
+        while !game.over {
+            let Some(line) = next(&said) else { break };
+            said = game.turn(&line);
+        }
+        shown.take()
+    })
+}
+
+#[test]
+fn a_turn_can_ask_for_a_line() {
+    let source = "use ministdlib.cai\nwho is a text\nreplace def introduction {\n  who is ask \"What's your name?\"\n  say \"Hello, [who].\"\n}\nwhen typing \"rename\" {\n  say \"New name: \" without a new line\n  who is @input()\n  say \"[who], then.\"\n}\nwhen typing \"who\", say who";
+    let shown = play_reading(source, &["  Viv ", "who", "rename", "Rory", "who", "undo", "undo", "who", "restart", "Ann", "who", "rename"]);
+    assert_eq!(shown, "What's your name?\n>  Viv \nHello, Viv.\n>who\nViv\n>rename\nNew name: >Rory\nRory, then.\n>who\nRory\n>undo\nUndone.\n>undo\nUndone.\n>who\nViv\n>restart\nWhat's your name?\n>Ann\nHello, Ann.\n>who\nAnn\n>rename\nNew name: >(none)\n");
+
+    // Only play has someone to ask, and only when it is that moment's turn
+    assert!(error("say @input()").contains("nobody to type a line"));
+    let said = play("when typing \"wave [x: digits]\", say \"You wave.\"\nreplace def status line = @input()\nwhen typing \"ask\", say @input()", 1, &["wave 1", "ask"]);
+    assert!(said[1].contains("nobody to type a line"), "{}", said[1]);
+}
+
+#[test]
+fn another_program_can_be_asked_for_a_line() {
+    use serde_json::json;
+    let line = |text: &str| json!({"type": "line", "gen": 1, "window": 2, "value": text});
+    let source = "when typing \"sign\" {\n  let name be ask \"Who?\"\n  say \"Name: \" without a new line\n  say \"[name] [@input()].\"\n}";
+    let said = glk(source, &[json!({"type": "init", "gen": 0}), line("sign"), line("Vox"), json!({"type": "arrange"}), line("Day"), line("quit")]);
+    let style = |style: &str, text: &str| json!({"content": [{"style": style, "text": text}]});
+    let typed = |text: &str| json!({"append": true, "content": [{"style": "input", "text": text}]});
+    assert_eq!(said.len(), 5);
+    assert_eq!(said[1]["content"][1]["text"], json!([typed("sign"), style("normal", "Who?"), style("normal", ">")]));
+    assert_eq!(said[1]["input"][0]["gen"], 2);
+    assert_eq!(said[2]["content"][1]["text"], json!([typed("Vox"), style("normal", "Name: ")]));
+    assert_eq!(said[3]["content"][1]["text"], json!([typed("Day"), style("normal", "Vox Day."), {}, style("normal", ">")]));
+    assert!(said[4].get("input").is_none());
 }
 
 #[test]
@@ -1154,13 +1225,14 @@ fn another_program_can_play_it() {
 }
 
 #[test]
-fn a_game_can_do_without_the_library() {
+fn a_game_can_use_the_small_library() {
     let (answers, status) = with_stack(|| {
         let mut vm = Vm::default();
         let source = concat!(include_str!("../games/guess.cas"), "\nthe dice are fixed\n");
         vm.compile_text(source, "guess.cas").unwrap_or_else(|e| panic!("{}", e.join("\n")));
         assert!(vm.world.fixed_dice);
-        let (mut game, opening) = Game::start(vm.world, 1, "unused.sav".into());
+        assert!(vm.world.objects.is_empty());
+        let (mut game, opening) = Game::start(from_file(vm.world), 1, "unused.sav".into());
         assert!(opening.starts_with("Guess the Number\nby CalmComputers\n"), "{opening}");
         let mut answers = vec![game.turn("look"), game.turn("0"), game.turn("101"), game.turn("undo")];
         let status = game.status();

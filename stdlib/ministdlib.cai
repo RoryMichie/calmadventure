@@ -1,0 +1,6 @@
+// A smaller standard library, for games with no rooms: commands, undo and
+// the like. For things and classes, add: use objects.cai
+
+use kernel.cai    // text, numbers, lists, variables, if and the like
+use commands.cai  // commands, turns, undo, quit
+use numbers.cai   // numbers as a player types them

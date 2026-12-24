@@ -1,40 +1,29 @@
-// Kernel.cai alone: numbers, lists, say and if, but no rooms, no things and
-// no commands. What the player types is matched by the patterns in root, so
-// the game is what those say.
+// A game with no rooms and no things, so it only needs the small library:
+// commands, turns, undo and the like. The routines it replaces are in
+// commands.cai.
 
-use kernel.cai
+use ministdlib.cai
 
 story title is "Guess the Number"
 story author is "CalmComputers"
 
 secret is 0
-guesses is 0
 
-match in root: #play-start {
-  say story title
-  say "by [story author]"
+replace def introduction {
   secret is a random number from 1 to 100
   say "I'm thinking of a number from 1 to 100. What is it?"
 }
 
-match in root: #command-start (guess: digits) #command-end {
-  @begin-turn()
-  guesses += 1
-  let n be @parse-number(guess)
-  if n < secret {
+when typing "[guess: number]" {
+  if guess < secret {
     say "Higher."
-  } else if n > secret {
+  } else if guess > secret {
     say "Lower."
   } else {
-    say "That's it! Guesses: [guesses]."
-    @quit()
+    say "That's it! Guesses: [turns]."
+    game over is true
   }
 }
 
-match in root: #command-start undo #command-end = @undo()
-match in root: #command-start quit #command-end = @quit()
-
-// Anything else the player types
-match in root: #misunderstood (report: symbol) = say "That isn't a number."
-
-match in root: #status = say "Guesses: [guesses]" without a new line
+replace def complaint about (report) = "That isn't a number."
+replace def status line = "Guesses: [turns]"

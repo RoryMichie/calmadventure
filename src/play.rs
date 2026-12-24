@@ -3,7 +3,7 @@
 //! a matter of which `World` is current.
 
 use crate::file::{read_world, write_save};
-use crate::vm::{Outcome, Request, Signal, Vm};
+use crate::vm::{Outcome, Reader, Request, Signal, Vm};
 use crate::world::World;
 use std::path::{Path, PathBuf};
 
@@ -33,7 +33,13 @@ pub enum Ask {
 impl Game {
     /// Begin a compiled story. Gives the game and its opening text.
     pub fn start(story: World, seed: u64, save_path: PathBuf) -> (Game, String) {
-        let vm = Vm::new(story.clone());
+        Game::start_reading(story, seed, save_path, None)
+    }
+
+    /// The same, with a way for `@input` to get a line during a turn.
+    pub fn start_reading(story: World, seed: u64, save_path: PathBuf, reader: Option<Reader>) -> (Game, String) {
+        let mut vm = Vm::new(story.clone());
+        vm.reader = reader;
         let seed = if story.fixed_dice { 1 } else { seed };
         let mut game = Game { story, vm, past: Vec::new(), seed, save_path, over: false, asks: false, asking: None };
         let result = game.vm.start(seed);
@@ -83,7 +89,9 @@ impl Game {
                 // A new game, so a new seed, but one that follows from the
                 // old so a transcript replays
                 self.seed = self.seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                let reader = self.vm.reader.take();
                 self.vm = Vm::new(self.story.clone());
+                self.vm.reader = reader;
                 self.past.clear();
                 let result = self.vm.start(self.seed);
                 self.finish(result)

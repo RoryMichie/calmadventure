@@ -7,8 +7,10 @@
 use crate::play::{Ask, Game};
 use crate::world::World;
 use serde_json::{json, Value};
-use std::io::{BufRead, Write};
+use std::cell::RefCell;
+use std::io::{BufRead, Result, Write};
 use std::path::Path;
+use std::rc::Rc;
 
 const STATUS: u32 = 1;
 const STORY: u32 = 2;
@@ -17,19 +19,37 @@ fn paragraph(style: &str, text: &str) -> Value {
     if text.is_empty() { json!({}) } else { json!({ "content": [{ "style": style, "text": text }] }) }
 }
 
-struct Session {
-    game: Game,
-    gen: i64,
+/// What is wanted of the player once they have been shown something.
+#[derive(Clone, Copy, PartialEq)]
+enum Want {
+    Command,
+    /// A line in the middle of a turn, for `@input`.
+    Answer,
+    File(Ask),
+    Nothing,
 }
 
-impl Session {
-    /// Everything there is to show, and what is wanted next. What the
-    /// player typed goes on the end of the prompt it answers.
-    fn update(&mut self, typed: Option<&str>, said: &str) -> Value {
+/// The other program. The game has this as well, since `@input` talks to it
+/// without the turn being over.
+struct Link {
+    messages: Box<dyn Iterator<Item = serde_json::Result<Value>>>,
+    output: Box<dyn Write>,
+    gen: i64,
+    /// What was typed, until it has been shown after its prompt.
+    typed: Option<String>,
+    /// The status line as it last was. It can't be worked out during a turn.
+    status: String,
+    /// What went wrong, after which there are no more messages.
+    failed: Option<std::io::Error>,
+}
+
+impl Link {
+    /// Send everything there is to show, and what is wanted next.
+    fn show(&mut self, said: &str, want: Want) {
         self.gen += 1;
         let gen = self.gen;
         let mut text = Vec::new();
-        if let Some(typed) = typed {
+        if let Some(typed) = self.typed.take() {
             text.push(json!({ "append": true, "content": [{ "style": "input", "text": typed }] }));
         }
         text.extend(said.lines().map(|line| paragraph("normal", line)));
@@ -40,61 +60,113 @@ impl Session {
                 { "id": STORY, "type": "buffer", "rock": 0, "left": 0, "top": 1, "width": 80, "height": 24 },
             ]);
         }
-        if let Some(ask) = self.game.asking {
+        if let Want::File(ask) = want {
             let mode = if ask == Ask::Save { "write" } else { "read" };
             update["specialinput"] = json!({ "type": "fileref_prompt", "filemode": mode, "filetype": "save" });
-        } else if !self.game.over {
+        }
+        if want == Want::Command {
             text.push(json!({}));
+        }
+        // A question can be its own prompt: "Name: " without a new line
+        if want == Want::Command || want == Want::Answer && (said.is_empty() || said.ends_with('\n')) {
             text.push(paragraph("normal", ">"));
+        }
+        if matches!(want, Want::Command | Want::Answer) {
             update["input"] = json!([{ "id": STORY, "gen": gen, "type": "line", "maxlen": 1000 }]);
         }
-        let mut status = paragraph("normal", self.game.status().lines().next().unwrap_or(""));
+        let mut status = paragraph("normal", &self.status);
         status["line"] = json!(0);
         update["content"] = json!([{ "id": STATUS, "lines": [status] }, { "id": STORY, "text": text }]);
-        update
+        if let Err(error) = writeln!(self.output, "{update}").and_then(|_| self.output.flush()) {
+            self.failed = Some(error);
+        }
     }
 
-    /// The answer to one message, if it is one that has an answer.
-    fn answer(&mut self, message: &Value) -> Option<Value> {
-        let value = message["value"].as_str();
-        match (message["type"].as_str()?, self.game.asking) {
-            ("line", None) => {
-                let line = value.unwrap_or("");
-                let said = self.game.turn(line);
-                Some(self.update(Some(line), &said))
+    fn next(&mut self) -> Option<Value> {
+        if self.failed.is_some() {
+            return None;
+        }
+        match self.messages.next()? {
+            Ok(message) => Some(message),
+            Err(error) => {
+                self.failed = Some(error.into());
+                None
             }
-            ("specialresponse", Some(_)) => {
-                let said = self.game.answer(value.map(Path::new));
-                Some(self.update(None, &said))
+        }
+    }
+
+    /// The next line typed, whatever else comes before it.
+    fn line(&mut self) -> Option<String> {
+        loop {
+            let message = self.next()?;
+            if message["type"] == "line" {
+                let line = message["value"].as_str().unwrap_or("").to_string();
+                self.typed = Some(line.clone());
+                return Some(line);
             }
-            _ => None,
         }
     }
 }
 
+/// Show what a turn came to.
+fn show(link: &RefCell<Link>, game: &mut Game, said: &str) {
+    let status = game.status().lines().next().unwrap_or("").to_string();
+    let want = match game.asking {
+        Some(ask) => Want::File(ask),
+        None if game.over => Want::Nothing,
+        None => Want::Command,
+    };
+    let mut link = link.borrow_mut();
+    link.status = status;
+    link.show(said, want);
+}
+
 /// Play a story until it ends or there is nothing more to read.
-pub fn play(story: World, seed: u64, input: impl BufRead, mut output: impl Write) -> std::io::Result<()> {
-    let mut story = Some(story);
-    let mut session: Option<Session> = None;
-    for message in serde_json::Deserializer::from_reader(input).into_iter::<Value>() {
-        let message = message?;
-        let answer = match &mut session {
-            Some(session) => session.answer(&message),
-            None if message["type"] == "init" => story.take().map(|story| {
-                let (mut game, opening) = Game::start(story, seed, "".into());
-                game.asks = true;
-                let begun = session.insert(Session { game, gen: 0 });
-                begun.update(None, &opening)
-            }),
-            None => None,
-        };
-        if let Some(answer) = answer {
-            writeln!(output, "{answer}")?;
-            output.flush()?;
-        }
-        if session.as_ref().is_some_and(|s| s.game.over) {
-            break;
+pub fn play(story: World, seed: u64, input: impl BufRead + 'static, output: impl Write + 'static) -> Result<()> {
+    let link = Rc::new(RefCell::new(Link {
+        messages: Box::new(serde_json::Deserializer::from_reader(input).into_iter()),
+        output: Box::new(output),
+        gen: 0,
+        typed: None,
+        status: String::new(),
+        failed: None,
+    }));
+    run(&link, story, seed);
+    let failed = link.borrow_mut().failed.take();
+    failed.map_or(Ok(()), Err)
+}
+
+fn run(link: &Rc<RefCell<Link>>, story: World, seed: u64) {
+    // The game borrows the link during a turn, so nothing here can hold it
+    let next = || link.borrow_mut().next();
+    loop {
+        match next() {
+            None => return,
+            Some(message) if message["type"] == "init" => break,
+            Some(_) => {}
         }
     }
-    Ok(())
+    let shared = link.clone();
+    let reader = Box::new(move |said: &str| {
+        let mut link = shared.borrow_mut();
+        link.show(said, Want::Answer);
+        link.line()
+    });
+    let (mut game, opening) = Game::start_reading(story, seed, "".into(), Some(reader));
+    game.asks = true;
+    show(link, &mut game, &opening);
+    while !game.over {
+        let Some(message) = next() else { return };
+        let value = message["value"].as_str();
+        let said = match (message["type"].as_str(), game.asking) {
+            (Some("line"), None) => {
+                let line = value.unwrap_or("");
+                link.borrow_mut().typed = Some(line.into());
+                game.turn(line)
+            }
+            (Some("specialresponse"), Some(_)) => game.answer(value.map(Path::new)),
+            _ => continue,
+        };
+        show(link, &mut game, &said);
+    }
 }

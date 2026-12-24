@@ -31,22 +31,31 @@ fn load(path: &Path, release: bool) -> Result<(World, String), String> {
 fn play(path: &Path, seed: u64) -> Result<(), String> {
     let (world, said) = load(path, false)?;
     print!("{said}");
-    let (mut game, opening) = Game::start(world, seed, path.with_extension("sav"));
+    let reader = Box::new(|said: &str| {
+        // A question can be its own prompt: "Name: " without a new line
+        let prompt = if said.is_empty() || said.ends_with('\n') { ">" } else { "" };
+        read_line(&format!("{said}{prompt}"))
+    });
+    let (mut game, opening) = Game::start_reading(world, seed, path.with_extension("sav"), Some(reader));
     print!("{opening}");
-    let stdin = std::io::stdin();
-    let echo = !stdin.is_terminal();
-    let mut lines = stdin.lock().lines();
     while !game.over {
-        print!("\n>");
-        std::io::stdout().flush().ok();
-        let Some(Ok(line)) = lines.next() else { break };
-        if echo {
-            println!("{line}");
-        }
+        let Some(line) = read_line("\n>") else { break };
         print!("{}", game.turn(&line));
     }
     println!();
     Ok(())
+}
+
+/// A line that is typed, or piped in, in which case it is shown too.
+fn read_line(prompt: &str) -> Option<String> {
+    print!("{prompt}");
+    std::io::stdout().flush().ok();
+    let stdin = std::io::stdin();
+    let line = stdin.lock().lines().next()?.ok()?;
+    if !stdin.is_terminal() {
+        println!("{line}");
+    }
+    Some(line)
 }
 
 fn build(story: &Path, out: &Path, release: bool) -> Result<(), String> {

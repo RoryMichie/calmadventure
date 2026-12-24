@@ -4,7 +4,8 @@ use kernel.cai        // text, numbers, lists, variables, if and the like
 use objects.cai       // things, properties and classes
 use world.cai         // rooms, what is in them, and names in text
 use descriptions.cai  // someone, a lit lamp
+use commands.cai      // commands, turns, undo and quit
 use actions.cai       // actions, events and rules
-use parser.cai        // commands
+use parser.cai        // commands about things: held, visible, it, all
 use numbers.cai       // numbers as a player types them
 use verbs.cai         // the usual actions

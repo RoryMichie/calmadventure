@@ -1,0 +1,84 @@
+// What any game played by typing needs: commands, turns, undo and the like,
+// and something to say about a line that makes no sense. It needs only
+// kernel.cai and knows nothing of things or rooms. A story using it through
+// ministdlib.cai changes what is here with "replace def":
+//
+//   introduction                 what is done and said as play begins
+//   end of turn                  what happens after each command
+//   status line                  what is always in view
+//   complaint about (report)     what to say to a line that can't be read
+//
+// Nothing here leads to the phrase group, so nothing typed can be code.
+
+story title is a text
+story author is a text
+game over is a bool
+turns is a number
+last command is a variable // a stream
+
+match when typing "(pattern: raw except ")" (body: tail using pattern) = @match("command", pattern, body)
+
+// Beginning
+
+match in root: #play-start = begin play
+def begin play {
+  @begin-watching()
+  say the title
+  introduction
+}
+def say the title {
+  if story title is not "", say story title
+  if story author is not "", say "by [story author]"
+}
+def introduction = nothing
+
+// The line that is always in view, where there is one: runs of spaces lay it
+// out
+match in root: #status = say status line without a new line
+def status line = story title
+
+// A command takes a turn. Actions.cai and parser.cai add to this.
+
+match in root: #command-start (line: closure command) #command-end = obey @closure(line)
+def obey (line) = take a turn to @closure(line)
+def take a turn to (doing) {
+  if game over {
+    say "The story is over. You can restart, undo or quit."
+  } else {
+    @begin-turn()
+    last command is @current-tokens()
+    turns += 1
+    doing
+    unless game over, end of turn
+  }
+}
+def end of turn = nothing
+
+// These don't take a turn, and work when the story is over
+
+match in root: #command-start (line: closure always) #command-end = line
+match in always: undo = @undo()
+match in always: restart = @restart()
+match in always: quit/q = @quit()
+match in always: save = @save()
+match in always: restore = @restore()
+match in always: again/g = repeat last command
+def repeat (what) = if what is nothing, say "There is nothing to repeat." else @execute(what)
+
+// A question answered there and then: let name be ask "What's your name?"
+def ask (question) {
+  say question
+  @input()
+}
+
+// A line that couldn't be read
+
+match in root: #misunderstood (report: symbol) = misunderstand report
+def misunderstand (report) = say complaint about report
+def complaint about (report) = "I don't understand that."
+def complaint about (report) when reason of report is "empty" = "I beg your pardon?"
+
+def reason of (report) = @nth(report, 1)
+def failed scope of (report) = @nth(report, 2)
+def choices of (report) = @nth(report, 4)
+def line of (report) = @nth(report, 8)
