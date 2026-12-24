@@ -1,15 +1,25 @@
-//! The examples in docs/start.md and docs/guide.md, which have to work and
-//! say what those say. A `cas` block is a story, and `cas more` adds to the
-//! one before. A `says` or `play` block after it is what compiling or
-//! playing it gives.
+//! The examples in docs/start.md, docs/guide.md and docs/cavm.md, which have
+//! to work and say what those say. A `cas` block is a story, and `cas more`
+//! adds to the one before. The block after it is what comes of it:
+//!
+//!   says   what compiling it prints
+//!   fails  why it doesn't compile, or why running it does not work
+//!   play   what is typed and said when it is played
+//!   code   the bytecode of what it defines, once packed, as `ca list` has it
+//!   bytes  the same as numbers: a place, some hex, and what it is
 
+use calmadventure::list;
+use calmadventure::pack::pack;
 use calmadventure::play::Game;
 use calmadventure::vm::Vm;
 use calmadventure::with_stack;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-const START: &str = "use stdlib.cai\nThe den is a room\nplay begins here\n";
+/// What a story begins with, if it doesn't say what it uses.
+const GUIDE: &str = "use stdlib.cai\nThe den is a room\nplay begins here\n";
+const SPEC: &str = "use kernel.cai\nuse objects.cai\nitem is a class\n";
+const FILE: &str = "example.cas";
 
 /// Each fenced block that says what it is, with its line in the file.
 fn blocks(text: &str) -> Vec<(usize, String, String)> {
@@ -27,14 +37,9 @@ fn blocks(text: &str) -> Vec<(usize, String, String)> {
     blocks
 }
 
-/// What an example gives, in the form the file shows it.
-fn run(source: &str, play: Option<&str>) -> Result<String, String> {
-    let mut vm = Vm::default();
-    let start = if source.starts_with("use ") { "" } else { START };
-    vm.compile_text(&format!("{start}{source}"), "guide.cas").map_err(|e| e.join("\n"))?;
-    let Some(play) = play else { return Ok(vm.take_output()) };
+fn play(vm: Vm, wanted: &str) -> String {
     // A line can be a command, or wanted by `@input` in the middle of one
-    let lines: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(play.lines().rev().filter_map(|line| line.strip_prefix('>')).map(String::from).collect()));
+    let lines: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(wanted.lines().rev().filter_map(|line| line.strip_prefix('>')).map(String::from).collect()));
     let shown = Rc::new(RefCell::new(String::new()));
     let next = {
         let (lines, shown) = (lines.clone(), shown.clone());
@@ -49,39 +54,120 @@ fn run(source: &str, play: Option<&str>) -> Result<String, String> {
     while let Some(line) = next(&said) {
         said = game.turn(&line);
     }
-    Ok(shown.take() + &said)
+    shown.take() + &said
 }
 
-fn check(text: &str, least: usize) {
-    let blocks = blocks(&text.replace("\r\n", "\n"));
-    assert!(blocks.len() >= least);
-    let wrong = with_stack(move || {
-        let mut wrong = String::new();
-        let mut story = String::new();
-        for pair in blocks.chunks(2) {
-            let [(line, first, source), (_, second, wanted)] = pair else { panic!("an example has no result") };
-            assert!(first.starts_with("cas") && (second == "says" || second == "play"), "line {line}: {first} then {second}");
-            if first == "cas" {
-                story.clear();
+/// The bytecode of what the example defines. How the library's definitions
+/// are numbered is left out, since adding to it changes that.
+fn code(vm: Vm) -> String {
+    let all = list::story(&pack(vm.world, false), 0);
+    let defs = all.split("\nDefinitions\n").nth(1).unwrap().split("\nClosures\n").next().unwrap();
+    let mut out = String::new();
+    let mut ours = false;
+    for line in defs.lines() {
+        if !line.starts_with(' ') {
+            let head = line.split_once(": ").and_then(|(_, rest)| rest.split_once(&format!(" ({FILE}:")));
+            ours = head.is_some();
+            if let Some((head, _)) = head {
+                out += &format!("{head}\n");
             }
-            story += source;
-            match run(&story, (second == "play").then_some(wanted)) {
-                Ok(got) if got == *wanted => {}
-                Ok(got) => wrong += &format!("line {line} gave:\n{got}\n"),
-                Err(error) => wrong += &format!("line {line}: {error}\n"),
+        } else if ours {
+            match line.split_once("call ") {
+                Some((before, call)) => out += &format!("{before}call {}\n", call.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start_matches(": ")),
+                None => out += &format!("{line}\n"),
             }
         }
-        wrong
-    });
+    }
+    out
+}
+
+/// The bytes there really are, if those shown aren't them.
+fn bytes(vm: Vm, wanted: &str) -> String {
+    let shown: Vec<u8> = wanted
+        .lines()
+        .filter_map(|line| line.trim_start().split_once("  "))
+        .flat_map(|(_, rest)| rest.split("  ").next().unwrap().split(' '))
+        .map(|byte| u8::from_str_radix(byte, 16).unwrap())
+        .collect();
+    let world = pack(vm.world, false);
+    let def = world.defs.iter().find(|d| &*d.file == FILE && d.head.contains("#play-start")).unwrap();
+    let code = def.code.borrow();
+    let real = &code.as_ref().unwrap().bytes;
+    if real[..] == shown[..] { wanted.into() } else { format!("{real:02x?}\n") }
+}
+
+/// What an example gives, in the form the file shows it.
+fn run(start: &str, source: &str, kind: &str, wanted: &str) -> Result<String, String> {
+    let mut vm = Vm::default();
+    let start = if source.starts_with("use ") { "" } else { start };
+    let result = vm.compile_text(&format!("{start}{source}"), FILE).map_err(|e| e.join("\n"));
+    if let ("fails", Err(error)) = (kind, &result) {
+        // Without where that was
+        let why = error.lines().next().unwrap();
+        return Ok(why.strip_prefix(&format!("{FILE}:")).and_then(|w| w.split_once(": ")).map_or(why, |(_, why)| why).to_string() + "\n");
+    }
+    result?;
+    Ok(match kind {
+        "play" => play(vm, wanted),
+        "code" => code(vm),
+        "bytes" => bytes(vm, wanted),
+        "says" => vm.take_output(),
+        "fails" => return Err("nothing went wrong".into()),
+        _ => return Err(format!("there is no kind of result called {kind}")),
+    })
+}
+
+fn check(text: &str, start: &'static str, least: usize) {
+    let blocks = blocks(&text.replace("\r\n", "\n"));
+    let mut story = String::new();
+    let mut examples = Vec::new();
+    let mut blocks = blocks.into_iter().peekable();
+    while let Some((line, first, source)) = blocks.next() {
+        assert!(first.starts_with("cas"), "line {line}: {first} without a story");
+        if first == "cas" {
+            story.clear();
+        }
+        story += &source;
+        assert!(blocks.peek().is_some_and(|(_, kind, _)| !kind.starts_with("cas")), "line {line}: an example has no result");
+        while let Some((line, kind, wanted)) = blocks.next_if(|(_, kind, _)| !kind.starts_with("cas")) {
+            examples.push((line, story.clone(), kind, wanted));
+        }
+    }
+    assert!(examples.len() >= least, "only {} examples", examples.len());
+    // They don't depend on each other, so several can be done at once
+    let share = examples.len().div_ceil(4);
+    let parts: Vec<_> = examples.chunks(share).map(|part| part.to_vec()).collect();
+    let work = |part: Vec<(usize, String, String, String)>| {
+        std::thread::spawn(move || {
+            with_stack(move || {
+                let mut wrong = String::new();
+                for (line, story, kind, wanted) in part {
+                    match run(start, &story, &kind, &wanted) {
+                        Ok(got) if got == wanted => {}
+                        Ok(got) => wrong += &format!("line {line} gave:\n{got}\n"),
+                        Err(error) => wrong += &format!("line {line}: {error}\n"),
+                    }
+                }
+                wrong
+            })
+        })
+    };
+    let running: Vec<_> = parts.into_iter().map(work).collect();
+    let wrong: String = running.into_iter().map(|part| part.join().unwrap()).collect();
     assert!(wrong.is_empty(), "\n{wrong}");
 }
 
 #[test]
 fn the_first_game_is_true() {
-    check(include_str!("../docs/start.md"), 10);
+    check(include_str!("../docs/start.md"), GUIDE, 5);
 }
 
 #[test]
 fn the_guide_is_true() {
-    check(include_str!("../docs/guide.md"), 40);
+    check(include_str!("../docs/guide.md"), GUIDE, 20);
+}
+
+#[test]
+fn the_spec_is_true() {
+    check(include_str!("../docs/cavm.md"), SPEC, 90);
 }

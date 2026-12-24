@@ -336,15 +336,36 @@ Lazy host calls have a byte length before each operand, so that operands can be 
 
 ### 6.4 Example
 
-`guesses += 1`, where `guesses` is variable 3:
-
+```cas
+guesses is 0
+match in root: #play-start = guesses += 1
 ```
+```bytes
  0  42 02        poke, argc 2
  2  3e 01 02       address-of, argc 1, operand length 2
- 5  06 03            variable 3
+ 5  06 00            variable 0
  7  2a 02          add, argc 2
- 9  06 03            variable 3
+ 9  06 00            variable 0
 11  03 02            number 1
+```
+
+### 6.5 Reading the examples
+
+All the examples from here on are tested. A story is followed by one of these:
+
+* what it prints when it is compiled, since top-level statements are executed then
+* the error it stops with
+* what happens when it is played, with each typed line after a `>`
+* the bytecode of its definitions after packing, as `ca list` prints it, but without the definitions' numbers
+
+Those on bytecode have their code in `#play-start`, which the machine executes first. The packer discards anything it can't reach from there.
+
+Unless a story says which files it uses, it begins with these lines:
+
+```
+use kernel.cai
+use objects.cai
+item is a class
 ```
 
 ## 7. Execution
@@ -542,7 +563,7 @@ If a story can compile source at run time, nothing is removed as unreachable. Th
 
 ## 11. Core opcodes
 
-Each entry gives the opcode, its name, its immediates, and its operands in brackets. `mode` is the mode the instruction is executed in. Names are as `ca list` prints them.
+Each entry gives the opcode, its name, its immediates, and its operands in brackets. `mode` is the mode the instruction is executed in. Names are as `ca list` prints them. In the examples (6.5), the number on each line is the instruction's offset in its chunk, and operands are indented. A name after `@` is a host call.
 
 ### nothing, false, true
 
@@ -554,6 +575,31 @@ Each entry gives the opcode, its name, its immediates, and its operands in brack
 
 Return the constant.
 
+```cas
+x is a variable
+match in root: #play-start {
+  @poke(@address-of(x), nothing)
+  @poke(@address-of(x), false)
+  @poke(@address-of(x), true)
+}
+```
+```code
+#play-start
+    0  block of 3
+    2    @poke
+    4      @address-of
+    7        variable 0: x
+    9      nothing
+   10    @poke
+   12      @address-of
+   15        variable 0: x
+   17      false
+   18    @poke
+   20      @address-of
+   23        variable 0: x
+   25      true
+```
+
 ### number
 
 ```
@@ -561,6 +607,15 @@ Return the constant.
 ```
 
 Returns the constant n.
+
+```cas
+match in root: #play-start = say 3
+```
+```code
+#play-start
+    0  @print-line
+    2    number 3
+```
 
 ### value
 
@@ -570,6 +625,15 @@ Returns the constant n.
 
 Returns a constant from the chunk's value table.
 
+```cas
+match in root: #play-start = say "Hello."
+```
+```code
+#play-start
+    0  @print-line
+    2    value template ["Hello."]
+```
+
 ### thing
 
 ```
@@ -577,6 +641,16 @@ Returns a constant from the chunk's value table.
 ```
 
 Returns a reference to an object.
+
+```cas
+The lamp is an item
+match in root: #play-start = say the lamp
+```
+```code
+#play-start
+    0  @print-line
+    2    thing 1: lamp
+```
 
 ### variable
 
@@ -586,6 +660,19 @@ Returns a reference to an object.
 
 Loads a global variable and forces it: `force(variables[id], mode)`.
 
+```cas
+gold is 5
+match in root: #play-start = @print-line(gold + 1)
+```
+```code
+#play-start
+    0  @print-line
+    2    @add
+    4      later
+    5        variable 0: gold
+    7      number 1
+```
+
 ### hole
 
 ```
@@ -593,6 +680,25 @@ Loads a global variable and forces it: `force(variables[id], mode)`.
 ```
 
 Loads a parameter or a `let` variable and forces it: `force(lookup(name), mode)`. Faults if the name is unbound.
+
+```cas
+def twice (code) {
+  code
+  code
+}
+match in root: #play-start = twice {say "Hi."}
+```
+```code
+twice (code)
+    0  block of 2
+    2    hole code
+    4    hole code
+#play-start
+    0  call twice (code)
+    4    closure, 4 bytes
+    6      @print-line
+    8        value template ["Hi."]
+```
 
 ### held
 
@@ -604,6 +710,24 @@ Loads a parameter without forcing it, so a closure is returned as a closure. If 
 
 The 7 is a `hole` opcode. That closure's code is the `hole` instruction embedded here.
 
+```cas
+plan is a variable
+def later (code) = @poke(@address-of(plan), code)
+match in root: #play-start = later {say "Now."}
+```
+```code
+later (code)
+    0  @poke
+    2    @address-of
+    5      variable 0: plan
+    7    held code
+#play-start
+    0  call later (code)
+    4    closure, 4 bytes
+    6      @print-line
+    8        value template ["Now."]
+```
+
 ### passed
 
 ```
@@ -612,13 +736,50 @@ The 7 is a `hole` opcode. That closure's code is the `hole` instruction embedded
 
 As `held`, except that an unbound name isn't a fault: it returns a closure over the current environment that looks the name up when called. Used to pass a parameter on as an argument.
 
+```cas
+match in root: #play-start {
+  let n be 2
+  say "[n] left"
+}
+```
+```code
+#play-start
+    0  block of 2
+    2    let n
+    4      number 2
+    6    @print-line
+    8      @template
+   10        list of 2
+   12          passed n
+   15          value " left"
+```
+
 ### place
 
 ```
 10  place  name -> (pointer)
 ```
 
-Returns a pointer to a `let` variable's cell. Faults if the name is an ordinary parameter, since those are immutable.
+Returns a pointer to a `let` variable's cell. Faults if the name is an ordinary parameter, since those are immutable. Compiled for a parameter of kind `variable`:
+
+```cas
+match clear (name: variable) = @poke(@variable-address(name), 0)
+match in root: #play-start {
+  let n be 2
+  clear n
+}
+```
+```code
+#play-start
+    0  block of 2
+    2    let n
+    4      number 2
+    6    @poke
+    8      @variable-address
+   10        later
+   11          place n
+   13      number 0
+```
 
 ### closure
 
@@ -628,6 +789,23 @@ Returns a pointer to a `let` variable's cell. Faults if the name is an ordinary 
 
 Creates a closure over the current environment. The body isn't executed. `length` is its size in bytes.
 
+```cas
+x is 0
+match in root: #play-start = @watch({x > 5}, {say "Over five."})
+```
+```code
+#play-start
+    0  @watch
+    2    closure, 7 bytes
+    4      @less
+    6        number 5
+    8        later
+    9          variable 0: x
+   11    closure, 4 bytes
+   13      @print-line
+   15        value template ["Over five."]
+```
+
 ### block
 
 ```
@@ -636,13 +814,28 @@ Creates a closure over the current environment. The body isn't executed. `length
 
 Executes statements in order. All but the last are asserted. The last is executed in `mode`, and its value is returned. In retract mode, faults unless count is 1.
 
+```cas
+match in root: #play-start {
+  say 1
+  say 2
+}
+```
+```code
+#play-start
+    0  block of 2
+    2    @print-line
+    4      number 1
+    6    @print-line
+    8      number 2
+```
+
 ### block (with let)
 
 ```
 13  block  count:varint [statement*] -> (any)
 ```
 
-The same, where at least one statement is a `let`. Each `let` extends the environment of the statements after it. `ca list` prints this as `block` too.
+The same, where at least one statement is a `let`. Each `let` extends the environment of the statements after it. `ca list` prints this as `block` too, as in the next example.
 
 ### let
 
@@ -652,13 +845,46 @@ The same, where at least one statement is a `let`. Each `let` extends the enviro
 
 Evaluates the operand, stores the value in a new cell, and binds the name to it for the rest of the block. When the block exits, the cell is freed, unless a closure or template that has escaped still refers to it. Valid only directly inside opcode 13.
 
+```cas
+match in root: #play-start {
+  let n be 4
+  n += 1
+}
+```
+```code
+#play-start
+    0  block of 2
+    2    let n
+    4      number 4
+    6    @poke
+    8      @address-of
+   11        hole n
+   13      @add
+   15        hole n
+   17        number 1
+```
+
 ### list
 
 ```
 15  list  count:varint [item*] -> (list)
 ```
 
-Evaluates the operands in order and returns them as a list.
+Evaluates the operands in order and returns them as a list. Compiled for the repeated part of a pattern, such as the parts of a text. A list written in square brackets uses the host call.
+
+```cas
+gold is 5
+match in root: #play-start = say "[gold] coins"
+```
+```code
+#play-start
+    0  @print-line
+    2    @template
+    4      list of 2
+    6        closure, 2 bytes
+    8          variable 0: gold
+   10        value " coins"
+```
 
 ### using
 
@@ -668,13 +894,69 @@ Evaluates the operands in order and returns them as a list.
 
 Executes the body with the given names bound to the values last stored for them by `bind-name`. This is how a name introduced in a condition, as in `someone (called thief)`, is visible in the code that follows it.
 
+```cas
+match at comparison: it is called (name: naming) = @bind-name(name)
+match in root: #play-start = @with-it(4, {if it is called n, say n})
+```
+```code
+#play-start
+    0  @with-it
+    2    number 4
+    4    closure, 18 bytes
+    6      @if
+    9        again
+   10          @bind-name
+   12            value "n"
+   15        once
+   16          using n
+   19            @print-line
+   21              later
+   22                hole n
+```
+
 ### deferred
 
 ```
 17  deferred  count:varint name* [body] -> (any)
 ```
 
-Executes the body. If the result is a closure, returns a copy of it that will bind the names as `using` does, at the time it is called.
+Executes the body. If the result is a closure, returns a copy of it that will bind the names as `using` does, at the time it is called. The packer turns this into `using` where it can see the closure, so it only remains where the closure is chosen during play. The operand itself is evaluated before the names are bound, so only a closure in it can use them.
+
+```cas
+which is 1
+match at comparison: it is called (name: naming) = @bind-name(name)
+match if (test: question) print (what: phrase using test) = @if(test, @print-line(what))
+@with-it(4, {if it is called n print @nth(@list({n + 1}, {"Something."}), which)})
+match in root: #play-start = @with-it(4, {if it is called n print @nth(@list({n + 1}, {"Something."}), which)})
+```
+```says
+5
+```
+```code
+if (test: question) print (what: phrase using test)
+    0  @if
+    3    hole test
+    6    @print-line
+    8      hole what
+#play-start
+    0  @with-it
+    2    number 4
+    4    closure, 30 bytes
+    6      call if (test: question) print (what: phrase using test)
+   10        @bind-name
+   12          value "n"
+   14        deferred, using n
+   17          @nth
+   19            @list
+   21              closure, 7 bytes
+   23                @add
+   25                  later
+   26                    hole n
+   28                  number 1
+   30              closure, 2 bytes
+   32                value template ["Something."]
+   34            variable 0: which
+```
 
 ### call
 
@@ -683,6 +965,35 @@ Executes the body. If the result is a closure, returns a copy of it that will bi
 ```
 
 Evaluates the arguments in order, then calls definition `def` with them as its parameters, in `mode`. See 7.5. An argument the callee takes as code is compiled as `closure` or `passed`, and so arrives unevaluated.
+
+```cas
+def countdown from (n) {
+  say n
+  if n > 0, countdown from (n - 1)
+}
+match in root: #play-start = countdown from 3
+```
+```code
+countdown from (n)
+    0  block of 2
+    2    @print-line
+    4      later
+    5        hole n
+    7    @if
+   10      @less
+   12        number 0
+   14        later
+   15          hole n
+   18      once
+   19        call countdown from (n)
+   23          @subtract
+   25            later
+   26              hole n
+   28            number 1
+#play-start
+    0  call countdown from (n)
+    4    number 3
+```
 
 ### undecided
 
@@ -698,7 +1009,20 @@ Always faults. A placeholder for ambiguous source, which never occurs in a valid
 20  again  [x] -> (any)
 ```
 
-Evaluates x and forces the result: `force(evaluate(x), mode)`. Generated by the inliner, where a parameter bound to an expression that may return a closure has been replaced by that expression.
+Evaluates x and forces the result: `force(evaluate(x), mode)`. Generated by the inliner, where a parameter bound to an expression that may return a closure has been replaced by that expression. Here `if` is the library's pattern, and its parameter `test` has been replaced by a variable, which could hold a closure:
+
+```cas
+ready is false
+match in root: #play-start = if ready, say "Go."
+```
+```code
+#play-start
+    0  @if
+    3    again
+    4      variable 0: ready
+    7    @print-line
+    9      value template ["Go."]
+```
 
 ### once
 
@@ -708,6 +1032,30 @@ Evaluates x and forces the result: `force(evaluate(x), mode)`. Generated by the 
 
 Executes x in `mode`. An enclosing lazy host call won't force the result (7.4). Generated by the inliner.
 
+```cas
+def shout (x) {
+  say x
+  say x
+}
+match in root: #play-start = if true, shout "Go."
+```
+```code
+shout (x)
+    0  block of 2
+    2    @print-line
+    4      later
+    5        hole x
+    7    @print-line
+    9      later
+   10        hole x
+#play-start
+    0  @if
+    3    true
+    5    once
+    6      call shout (x)
+   10        value template ["Go."]
+```
+
 ### later
 
 ```
@@ -715,6 +1063,17 @@ Executes x in `mode`. An enclosing lazy host call won't force the result (7.4). 
 ```
 
 `again` with the forcing delayed. As an operand of a `call`, `list` or strict host call, x is evaluated in its turn, but the result is forced only after every operand has been evaluated. This preserves the order that evaluation had before inlining. Anywhere else it is identical to `again`.
+
+```cas
+gold is 5
+match in root: #play-start = say gold
+```
+```code
+#play-start
+    0  @print-line
+    2    later
+    3      variable 0: gold
+```
 
 ## 12. Host calls
 
@@ -738,7 +1097,7 @@ Operand conventions:
 * `code`, `test` and `body` are closures, called by the instruction.
 * Any other mismatch of type, or a missing operand, faults.
 
-In the examples, `{ ... }` is a closure and `[a, b]` is a list.
+In source, `{ ... }` is a closure and `[a, b]` is a list. The items of a list in brackets are evaluated, so a list with closures in it is written `@list({ ... }, { ... })`. Section 6.5 describes the examples.
 
 ### 12.1 Constants, text and construction
 
@@ -752,6 +1111,13 @@ In the examples, `{ ... }` is a closure and `[a, b]` is a list.
 
 Source forms only. The assembler emits opcodes 0, 2 and 1 for them.
 
+```cas
+say [@type(@nothing()), @true(), @false()]
+```
+```says
+nothing, true, and false
+```
+
 ### parse-number
 
 ```
@@ -759,6 +1125,19 @@ Source forms only. The assembler emits opcodes 0, 2 and 1 for them.
 ```
 
 Parses a decimal integer, ignoring surrounding whitespace. Faults if it isn't one, or doesn't fit in 64 bits.
+
+```cas
+say @parse-number(" 42 ") + 1
+```
+```says
+43
+```
+```cas
+say @parse-number("many")
+```
+```fails
+"many" is not a number I can hold
+```
 
 ### template
 
@@ -768,6 +1147,17 @@ Parses a decimal integer, ignoring surrounding whitespace. Faults if it isn't on
 
 Constructs a template. Parts are usually texts and closures. Nothing is rendered yet: `"You have [gold] coins."` compiles to a template of a text, a closure and a text.
 
+```cas
+gold is 5
+report is a variable
+report is @template(@list("You have ", {gold}, " coins."))
+gold is 6
+say report
+```
+```says
+You have 6 coins.
+```
+
 ### char-from-code
 
 ```
@@ -775,6 +1165,13 @@ Constructs a template. Parts are usually texts and closures. Nothing is rendered
 ```
 
 Returns the Unicode character with that code point. Faults if there is none.
+
+```cas
+say @char-from-code(233)
+```
+```says
+é
+```
 
 ### render
 
@@ -784,6 +1181,17 @@ Returns the Unicode character with that code point. Faults if there is none.
 
 Converts a value to text. See 4.4.
 
+```cas
+gold is 5
+report is a variable
+report is @render("You have [gold] coins.")
+gold is 6
+say report
+```
+```says
+You have 5 coins.
+```
+
 ### concat-text
 
 ```
@@ -791,6 +1199,13 @@ Converts a value to text. See 4.4.
 ```
 
 Renders each operand and concatenates the results.
+
+```cas
+say @concat-text("a", 1, [2, 3])
+```
+```says
+a12 and 3
+```
 
 ### list
 
@@ -800,6 +1215,13 @@ Renders each operand and concatenates the results.
 
 Returns a list of the operands.
 
+```cas
+say @count(@list(5, @list(6, 7)))
+```
+```says
+2
+```
+
 ### current-tokens
 
 ```
@@ -807,6 +1229,15 @@ Returns a list of the operands.
 ```
 
 Returns the stream now being executed. The library stores it in order to repeat a command.
+
+```cas
+use ministdlib.cai
+when typing "echo", say @current-tokens()
+```
+```play
+>echo
+#command-startecho#command-end
+```
 
 ### 12.2 Arithmetic and comparison
 
@@ -820,13 +1251,39 @@ Returns the stream now being executed. The library stores it in order to repeat 
 
 Signed 64-bit arithmetic. Fault on overflow.
 
+```cas
+say [@add(2, 3), @subtract(2, 3), @multiply(2, 3)]
+```
+```says
+5, -1, and 6
+```
+```cas
+say @multiply(9223372036854775807, 2)
+```
+```fails
+that number is too big
+```
+
 ### divide
 
 ```
 45  divide  a:number b:number -> (number)
 ```
 
-Signed integer division, truncating towards zero: -7 / 2 = -3. Faults if b is zero.
+Signed integer division, truncating towards zero. Faults if b is zero.
+
+```cas
+say @divide(-7, 2)
+```
+```says
+-3
+```
+```cas
+say @divide(1, 0)
+```
+```fails
+you can't divide by zero
+```
 
 ### remainder
 
@@ -834,7 +1291,14 @@ Signed integer division, truncating towards zero: -7 / 2 = -3. Faults if b is ze
 46  remainder  a:number b:number -> (number)
 ```
 
-Remainder of that division, with the sign of a: -7 % 2 = -1. Faults if b is zero.
+Remainder of that division, with the sign of a. Faults if b is zero.
+
+```cas
+say [@remainder(7, 2), @remainder(-7, 2)]
+```
+```says
+1 and -1
+```
 
 ### less
 
@@ -844,6 +1308,13 @@ Remainder of that division, with the sign of a: -7 % 2 = -1. Faults if b is zero
 
 Returns a < b. The other orderings are made from this and `not`.
 
+```cas
+say [@less(1, 2), @less(2, 2)]
+```
+```says
+true and false
+```
+
 ### equal
 
 ```
@@ -851,6 +1322,18 @@ Returns a < b. The other orderings are made from this and `not`.
 ```
 
 Tests equality. See 4.3.
+
+```cas
+gold is 6
+say @equal([1, 2], [1, 2])
+say @equal("[gold]", "6")
+say @equal(gold, "6")
+```
+```says
+true
+true
+false
+```
 
 ### not
 
@@ -862,6 +1345,19 @@ Tests equality. See 4.3.
 * assert: retracts x.
 * retract: asserts x.
 
+```cas
+lit is an adjective
+The lamp is an item
+The lamp is lit
+say @not(the lamp is lit)
+@not(the lamp is lit)
+say @not(the lamp is lit)
+```
+```says
+false
+true
+```
+
 ### type
 
 ```
@@ -869,6 +1365,13 @@ Tests equality. See 4.3.
 ```
 
 Returns the name of the value's type, as listed in 4.1.
+
+```cas
+say [@type(5), @type([5]), @type("5"), @type(item)]
+```
+```says
+number, list, template, and thing
+```
 
 ### 12.3 Control flow
 
@@ -880,6 +1383,13 @@ Returns the name of the value's type, as listed in 4.1.
 
 Evaluates `test`, then executes `then` or `else` in the current mode and returns its value. Returns nothing if the test is false and there is no `else`.
 
+```cas
+say @if(1 < 2, "Yes.", @panic("This isn't executed."))
+```
+```says
+Yes.
+```
+
 ### while
 
 ```
@@ -887,6 +1397,15 @@ Evaluates `test`, then executes `then` or `else` in the current mode and returns
 ```
 
 Repeats: evaluates `test`, stops if it is false, asserts `body`.
+
+```cas
+n is 1
+@while(n < 100, n += n)
+say n
+```
+```says
+128
+```
 
 ### run
 
@@ -896,6 +1415,17 @@ Repeats: evaluates `test`, stops if it is false, asserts `body`.
 
 Executes x in the current mode, forcing the result.
 
+```cas
+x is 4
+@run(x is 5)
+say @run(x is 5)
+say @run({x + 1})
+```
+```says
+true
+6
+```
+
 ### catch-stop
 
 ```
@@ -903,6 +1433,19 @@ Executes x in the current mode, forcing the result.
 ```
 
 Asserts `body`. Returns true if it completes, or false if it was ended by `stop`. Faults and requests aren't caught.
+
+```cas
+finished is @catch-stop({
+  say "One."
+  @stop()
+  say "Two."
+})
+say finished
+```
+```says
+One.
+false
+```
 
 ### stop
 
@@ -912,6 +1455,19 @@ Asserts `body`. Returns true if it completes, or false if it was ended by `stop`
 
 Unwinds to the innermost `catch-stop`. If there is none, ends the turn.
 
+```cas
+use ministdlib.cai
+when typing "wait" {
+  say "You wait."
+  @stop()
+  say "This isn't executed."
+}
+```
+```play
+>wait
+You wait.
+```
+
 ### panic
 
 ```
@@ -919,6 +1475,13 @@ Unwinds to the innermost `catch-stop`. If there is none, ends the turn.
 ```
 
 Raises a fault with this message.
+
+```cas
+@panic("the clock has no hands")
+```
+```fails
+the clock has no hands
+```
 
 ### and
 
@@ -930,6 +1493,18 @@ Raises a fault with this message.
 * assert: asserts a, then b.
 * retract: faults, since it isn't determined which should become false.
 
+```cas
+x is 0
+y is 0
+say @and(x is 1, @panic("This isn't executed."))
+@and(x is 1, y is 2)
+say [x, y]
+```
+```says
+false
+1 and 2
+```
+
 ### or
 
 ```
@@ -937,6 +1512,13 @@ Raises a fault with this message.
 ```
 
 Short-circuit disjunction. Returns true if a is true, otherwise the value of b. Faults when asserted or retracted, since it isn't determined which is meant.
+
+```cas
+say @or(1 < 2, @panic("This isn't executed."))
+```
+```says
+true
+```
 
 ### fact
 
@@ -950,13 +1532,21 @@ Defines what an expression does in each mode.
 * assert: asserts `make`.
 * retract: asserts `unmake`.
 
-Faults if the operand for the mode is missing. For example, `x is locked`, for a property `locked`, is in effect:
+Faults if the operand for the mode is missing.
 
+```cas
+closed is a property
+The door is an item
+def (x) is shut = @fact(x's closed, x's closed is true, x's closed is false)
+
+the door is shut
+say @run(the door is shut)
+the door is not shut
+say @run(the door is shut)
 ```
-fact(
-  peek(property-address(x, locked)),
-  poke(property-address(x, locked), true),
-  poke(property-address(x, locked), false))
+```says
+true
+false
 ```
 
 ### deed
@@ -967,13 +1557,39 @@ fact(
 
 Executes identically to `fact`. It marks an action, which has an effect each time it is asserted, where a `fact` establishes a state. The compiler tells them apart.
 
+```cas
+rung is false
+def ringing = @deed(rung, @and(@print-line("Ding!"), rung is true))
+
+ringing
+if ringing, say "It has rung."
+```
+```says
+Ding!
+It has rung.
+```
+
 ### tell
 
 ```
 61  tell  x -> (any)  [lazy]
 ```
 
-Asserts x, whatever the current mode.
+Asserts x, whatever the current mode. What is in a text is evaluated, so these differ:
+
+```cas
+x is 0
+say "[x is 5]"
+say x
+say "[@tell(x is 5)]Done."
+say x
+```
+```says
+False
+0
+Done.
+5
+```
 
 ### 12.4 Pointers
 
@@ -990,7 +1606,25 @@ Returns a pointer to the storage that x denotes, without reading it. x must be a
 * a parameter bound to a closure or pointer: resolved through it
 * a call to a definition whose body is an lvalue
 
-Faults for anything else. `address-of(peek(property-address(lamp, weight)))` is a pointer to the lamp's weight.
+Faults for anything else.
+
+```cas
+weight is a property
+The box is an item
+the box's weight is 5
+def load = the box's weight
+@poke(@address-of(load), 6)
+say the box's weight
+```
+```says
+6
+```
+```cas
+say @address-of(5)
+```
+```fails
+this can be asked, but not changed
+```
 
 ### variable-address
 
@@ -1000,6 +1634,16 @@ Faults for anything else. `address-of(peek(property-address(lamp, weight)))` is 
 
 Converts a variable ID to a pointer to that variable. For productions with a parameter of kind `variable`, whose value is the ID and not the contents. Also accepts a pointer to a cell, and returns it unchanged.
 
+```cas
+match reset (name: variable) = @poke(@variable-address(name), 0)
+score is 7
+reset score
+say score
+```
+```says
+0
+```
+
 ### property-address
 
 ```
@@ -1007,6 +1651,16 @@ Converts a variable ID to a pointer to that variable. For productions with a par
 ```
 
 Returns a pointer to a property of an object. `key` can also be a thing (5.3). `object` can be nothing if the property has an inverse; reading that gives nothing or an empty list.
+
+```cas
+weight is a property
+The box is an item
+@poke(@property-address(the box, weight), 5)
+say the box's weight
+```
+```says
+5
+```
 
 ### peek
 
@@ -1016,6 +1670,16 @@ Returns a pointer to a property of an object. `key` can also be a thing (5.3). `
 
 Loads the value at the pointer. For a property, performs property lookup (5.1), including inheritance. Closures are forced in the current mode.
 
+```cas
+weight is a property
+item's weight is 1
+The box is an item
+say @peek(@property-address(the box, weight))
+```
+```says
+1
+```
+
 ### poke
 
 ```
@@ -1023,6 +1687,17 @@ Loads the value at the pointer. For a property, performs property lookup (5.1), 
 ```
 
 Stores the value at the pointer. A closure, or a parameter bound to one, is stored as a closure and not called. Triggers watches.
+
+```cas
+x is 3
+double is a variable
+@poke(@address-of(double), {x * 2})
+x is 5
+say double
+```
+```says
+10
+```
 
 ### 12.5 Lists
 
@@ -1037,6 +1712,16 @@ Indices start at 1. Except for the first four, these return new values and don't
 
 Add the value to the end or the front of the list at the pointer. O(1), plus a copy if the list is shared, for example with an undo snapshot.
 
+```cas
+queue is [1, 2]
+@append(@address-of(queue), 3)
+@prepend(@address-of(queue), 0)
+say queue
+```
+```says
+0, 1, 2, and 3
+```
+
 ### pop-first
 
 ```
@@ -1044,6 +1729,16 @@ Add the value to the end or the front of the list at the pointer. O(1), plus a c
 ```
 
 Removes the first item of the list at the pointer, and returns it, forced. O(1), as above. Faults if the list is empty.
+
+```cas
+queue is [1, 2, 3]
+say @pop-first(@address-of(queue))
+say queue
+```
+```says
+1
+2 and 3
+```
 
 ### remove
 
@@ -1053,6 +1748,15 @@ Removes the first item of the list at the pointer, and returns it, forced. O(1),
 
 Removes the first item equal to the value from the list at the pointer. Does nothing if there is none. O(n).
 
+```cas
+queue is [1, 2, 1]
+@remove(@address-of(queue), 1)
+say queue
+```
+```says
+2 and 1
+```
+
 ### flatten
 
 ```
@@ -1060,6 +1764,13 @@ Removes the first item equal to the value from the list at the pointer. Does not
 ```
 
 Concatenates a list of lists. One level only. Items that are nothing are skipped, and any other non-list faults.
+
+```cas
+say @flatten([[1, 2], nothing, [3]])
+```
+```says
+1, 2, and 3
+```
 
 ### map
 
@@ -1069,7 +1780,12 @@ Concatenates a list of lists. One level only. Items that are nothing are skipped
 
 Calls `body` for each item, in the current mode, and returns a list of the results. The item is bound to the parameter `name`, or to `it` if no name is given. `for each` compiles to this.
 
-`map([1, 2, 3], { it * 2 })` returns `[2, 4, 6]`.
+```cas
+say @map([1, 2, 3], {@it() * 2})
+```
+```says
+2, 4, and 6
+```
 
 ### filter
 
@@ -1079,6 +1795,13 @@ Calls `body` for each item, in the current mode, and returns a list of the resul
 
 Returns the items for which `test` is true. The item is bound as in `map`.
 
+```cas
+say @filter([1, 5, 9], {@it() > 3})
+```
+```says
+5 and 9
+```
+
 ### concat-lists
 
 ```
@@ -1086,6 +1809,13 @@ Returns the items for which `test` is true. The item is bound as in `map`.
 ```
 
 Concatenates its operands.
+
+```cas
+say @concat-lists([1, 2], [3], [])
+```
+```says
+1, 2, and 3
+```
 
 ### count
 
@@ -1095,6 +1825,13 @@ Concatenates its operands.
 
 Returns the length.
 
+```cas
+say @count([5, 6, 7])
+```
+```says
+3
+```
+
 ### nth
 
 ```
@@ -1102,6 +1839,15 @@ Returns the length.
 ```
 
 Returns the item at an index, or nothing if it is out of range.
+
+```cas
+say @nth([5, 6, 7], 1)
+say @type(@nth([5, 6, 7], 4))
+```
+```says
+5
+nothing
+```
 
 ### contains
 
@@ -1111,6 +1857,13 @@ Returns the item at an index, or nothing if it is out of range.
 
 Tests whether any item equals the value. O(n).
 
+```cas
+say [@contains([5, 6], 6), @contains([5, 6], 7)]
+```
+```says
+true and false
+```
+
 ### slice-from
 
 ```
@@ -1118,6 +1871,13 @@ Tests whether any item equals the value. O(n).
 ```
 
 Returns the items from an index to the end. An index below 1 is taken as 1.
+
+```cas
+say @slice-from([5, 6, 7], 2)
+```
+```says
+6 and 7
+```
 
 ### range
 
@@ -1127,6 +1887,15 @@ Returns the items from an index to the end. An index below 1 is taken as 1.
 
 Returns the integers from low to high, inclusive. Empty if high < low. Faults above 1,000,000 items.
 
+```cas
+say @range(3, 5)
+say @count(@range(5, 3))
+```
+```says
+3, 4, and 5
+0
+```
+
 ### without
 
 ```
@@ -1134,6 +1903,13 @@ Returns the integers from low to high, inclusive. Empty if high < low. Faults ab
 ```
 
 Returns a copy without the first item equal to the value.
+
+```cas
+say @without([1, 2, 1], 1)
+```
+```says
+2 and 1
+```
 
 ### shuffle
 
@@ -1143,6 +1919,13 @@ Returns a copy without the first item equal to the value.
 
 Returns a random permutation (Fisher-Yates). It writes only the random number generator's state.
 
+```cas
+say @sort(@shuffle([1, 2, 3]))
+```
+```says
+1, 2, and 3
+```
+
 ### sort
 
 ```
@@ -1151,7 +1934,14 @@ Returns a random permutation (Fisher-Yates). It writes only the random number ge
 
 Stable ascending sort. If `keys` is given, it must be the same length, and item i is sorted by key i. Keys must be all numbers or all texts. Texts are compared without regard to case.
 
-`sort(["pear", "fig"], [2, 1])` returns `["fig", "pear"]`.
+```cas
+say @sort(["pear", "Fig", "apple"])
+say @sort(["pear", "Fig", "apple"], [2, 1, 3])
+```
+```says
+apple, Fig, and pear
+Fig, pear, and apple
+```
 
 ### reverse
 
@@ -1160,6 +1950,13 @@ Stable ascending sort. If `keys` is given, it must be the same length, and item 
 ```
 
 Returns the items in reverse order.
+
+```cas
+say @reverse([1, 2, 3])
+```
+```says
+3, 2, and 1
+```
 
 ### 12.6 English
 
@@ -1171,7 +1968,14 @@ Exact behaviour is defined by `english.rs`.
 84  indefinite  noun:text -> (text)
 ```
 
-Prefixes `a` or `an`: "apple" gives "an apple".
+Prefixes `a` or `an`.
+
+```cas
+say [@indefinite("apple"), @indefinite("pear")]
+```
+```says
+an apple and a pear
+```
 
 ### english-list
 
@@ -1179,7 +1983,16 @@ Prefixes `a` or `an`: "apple" gives "an apple".
 85  english-list  items:list conjunction:text? -> (text)
 ```
 
-Renders the items as "a, b, and c". The conjunction is "and" by default.
+Renders the items as a list in a sentence. The conjunction is "and" by default.
+
+```cas
+say @english-list([1, 2])
+say @english-list([1, 2, 3], "or")
+```
+```says
+1 and 2
+1, 2, or 3
+```
 
 ### possessive
 
@@ -1187,7 +2000,14 @@ Renders the items as "a, b, and c". The conjunction is "and" by default.
 86  possessive  name:text plural:bool -> (text)
 ```
 
-Appends `'s`, or `'` if `plural` is true and the name ends in s: "guard" gives "guard's", and plural "guards" gives "guards'".
+Appends `'s`, or `'` if `plural` is true and the name ends in s.
+
+```cas
+say [@possessive("guard", false), @possessive("guards", true)]
+```
+```says
+guard's and guards'
+```
 
 ### singular-verb, plural-verb
 
@@ -1196,7 +2016,14 @@ Appends `'s`, or `'` if `plural` is true and the name ends in s: "guard" gives "
 88  plural-verb  verb:text -> (text)
 ```
 
-Convert between third person singular and plural: "take" to "takes", and "takes" to "take".
+Convert between third person singular and plural.
+
+```cas
+say [@singular-verb("take"), @plural-verb("takes")]
+```
+```says
+takes and take
+```
 
 ### mention
 
@@ -1214,6 +2041,17 @@ Moves the object to the end of `mentioned`, from which pronouns are resolved. Do
 
 Returns the recently mentioned objects, latest first.
 
+```cas
+The lamp is an item
+The coin is an item
+@mention(the lamp)
+@mention(the coin)
+say @mentioned()
+```
+```says
+coin and lamp
+```
+
 ### only-asking
 
 ```
@@ -1221,6 +2059,15 @@ Returns the recently mentioned objects, latest first.
 ```
 
 Returns true if writes are forbidden at present (8.4). Library code uses it to skip updating internal state, such as which `[one of]` text comes next.
+
+```cas
+use ministdlib.cai
+when typing "look", say @only-asking()
+```
+```play
+>look
+false
+```
 
 ### 12.7 Declarations and objects
 
@@ -1232,6 +2079,26 @@ Returns true if writes are forbidden at present (8.4). Library code uses it to s
 
 Creates a global variable. Does nothing if it already exists. Faults if the name belongs to an object or property.
 
+```cas
+@declare-variable("gold", 5)
+say gold
+```
+```says
+5
+```
+
+A story would usually make a pattern for the declaration pass, and one for the same line as a statement:
+
+```cas
+match in declaration: we have (n: digits) (name: fresh) = @declare-variable(name, @parse-number(n))
+match we have (n: digits) (name: variable) = nothing
+we have 5 coins
+say coins
+```
+```says
+5
+```
+
 ### declare-property
 
 ```
@@ -1239,6 +2106,15 @@ Creates a global variable. Does nothing if it already exists. Faults if the name
 ```
 
 Creates a property, or finds the existing one, and returns it. Faults if the name belongs to something else.
+
+```cas
+@declare-property("colour")
+item's colour is "grey"
+say item's colour
+```
+```says
+grey
+```
 
 ### declare-object
 
@@ -1248,6 +2124,18 @@ Creates a property, or finds the existing one, and returns it. Faults if the nam
 
 Creates an object, or finds the existing one, and returns it. A leading article is removed. If there was none, the object is marked `proper`. Returns nothing if the name belongs to a variable, and faults if it belongs to a property.
 
+```cas
+say @declare-object("a red pen")
+say @proper(red pen)
+@declare-object("Bob")
+say @proper(Bob)
+```
+```says
+red pen
+false
+true
+```
+
 ### declare-if-set
 
 ```
@@ -1255,6 +2143,16 @@ Creates an object, or finds the existing one, and returns it. A leading article 
 ```
 
 Compiler use only. Proposes a global variable. It is created at the end of the declaration pass if the name is still unused and the statement parses as an assignment to it. Implements `gold is 5` at the top level.
+
+```cas
+match in declaration: (name: fresh) holds (value: rest) = @declare-if-set(name)
+match at comparison: (where: closure) holds (value) = @fact(@equal(where, value), @poke(@address-of(where), value))
+gold holds 5
+say gold
+```
+```says
+5
+```
 
 ### declare-verb
 
@@ -1264,6 +2162,13 @@ Compiler use only. Proposes a global variable. It is created at the end of the d
 
 `declare-object`, and also registers the object in `verbs` under that name, so that the parser recognises it as an action or event.
 
+```cas
+say @declare-verb("singing")
+```
+```says
+singing
+```
+
 ### declare-inverse
 
 ```
@@ -1271,6 +2176,18 @@ Compiler use only. Proposes a global variable. It is created at the end of the d
 ```
 
 Makes `list` the inverse of `one` (5.2). Faults if any object already has either property, or if either already has a different inverse.
+
+```cas
+holder and held are properties
+@declare-inverse(held, holder)
+The box is an item
+The coin is an item
+the coin's holder is the box
+say the box's held
+```
+```says
+coin
+```
 
 ### instantiate
 
@@ -1280,6 +2197,16 @@ Makes `list` the inverse of `one` (5.2). Faults if any object already has either
 
 Creates an object whose class is `class`, with the same name, and returns it.
 
+```cas
+made is @instantiate(item)
+say made
+say @run(made is item)
+```
+```says
+item
+false
+```
+
 ### set-class
 
 ```
@@ -1287,6 +2214,17 @@ Creates an object whose class is `class`, with the same name, and returns it.
 ```
 
 Sets the object's class, and returns the object. Faults if this would create a cycle.
+
+```cas
+weapon is a class
+weapon's description is "Sharp."
+The sword is an item
+@set-class(the sword, weapon)
+say the sword's description
+```
+```says
+Sharp.
+```
 
 ### is-instance
 
@@ -1296,6 +2234,15 @@ Sets the object's class, and returns the object. Faults if this would create a c
 
 Returns true if `object` is `class`, or inherits from it directly or indirectly. False if either operand isn't a thing.
 
+```cas
+weapon is a subclass of item
+The sword is a weapon
+say [@is-instance(the sword, item), @is-instance(item, the sword)]
+```
+```says
+true and false
+```
+
 ### instances
 
 ```
@@ -1303,6 +2250,15 @@ Returns true if `object` is `class`, or inherits from it directly or indirectly.
 ```
 
 Returns every object that inherits from `class`, directly or indirectly, except `class` itself. Subclasses are included, since they are objects.
+
+```cas
+weapon is a subclass of item
+The sword is a weapon
+say @instances(item)
+```
+```says
+weapon and sword
+```
 
 ### it, set-it
 
@@ -1313,6 +2269,18 @@ Returns every object that inherits from `class`, directly or indirectly, except 
 
 Read and write the `it` register (5.4). `set-it` returns its operand.
 
+```cas
+The lamp is an item
+The coin is an item
+say @it()
+@set-it(the lamp)
+say @it()
+```
+```says
+coin
+lamp
+```
+
 ### name
 
 ```
@@ -1320,6 +2288,14 @@ Read and write the `it` register (5.4). `set-it` returns its operand.
 ```
 
 Returns the object's display name, without an article.
+
+```cas
+The red pen is an item
+say @name(the red pen)
+```
+```says
+red pen
+```
 
 ### proper
 
@@ -1329,6 +2305,15 @@ Returns the object's display name, without an article.
 
 Returns whether the object has a proper name.
 
+```cas
+The sword is an item
+Excalibur is an item
+say [@proper(the sword), @proper(Excalibur)]
+```
+```says
+false and true
+```
+
 ### rename
 
 ```
@@ -1336,6 +2321,17 @@ Returns whether the object has a proper name.
 ```
 
 Sets the display name, and the `proper` flag if given. The identifier used in source is unaffected.
+
+```cas
+The sword is an item
+@rename(the sword, "Excalibur", true)
+say the sword
+say @proper(the sword)
+```
+```says
+Excalibur
+true
+```
 
 ### alias
 
@@ -1345,6 +2341,18 @@ Sets the display name, and the `proper` flag if given. The identifier used in so
 
 Adds a name by which the player can refer to the object.
 
+```cas
+use stdlib.cai
+The den is a room
+play begins here
+The coin is an item in the den
+@alias(the coin, "money")
+```
+```play
+>take money
+Taken.
+```
+
 ### random
 
 ```
@@ -1352,6 +2360,14 @@ Adds a name by which the player can refer to the object.
 ```
 
 Returns a uniformly distributed integer from low to high, inclusive. Faults if high < low.
+
+```cas
+roll is @random(1, 6)
+say @and(roll >= 1, roll <= 6)
+```
+```says
+true
+```
 
 ### 12.8 Parsing
 
@@ -1361,7 +2377,16 @@ Returns a uniformly distributed integer from low to high, inclusive. Faults if h
 109  match  nonterminal:text pattern:text body  [writes]
 ```
 
-Adds a production at run time, at precedence level `statement`. Parameters in the pattern are in square brackets. `match("command", "hug [x: visible]", { ... })` adds a command.
+Adds a production at run time, at precedence level `statement`. Parameters in the pattern are in square brackets. `when typing` compiles to this.
+
+```cas
+use ministdlib.cai
+@match("command", "jump", {say "You jump."})
+```
+```play
+>jump
+You jump.
+```
 
 ### use
 
@@ -1370,6 +2395,15 @@ Adds a production at run time, at precedence level `statement`. Parameters in th
 ```
 
 Compiles and runs a source file. Does nothing if identical source has been loaded before.
+
+```cas
+@use("numbers.cai")
+match spell (n: number) = say n
+spell twenty one
+```
+```says
+21
+```
 
 ### tokenize
 
@@ -1385,7 +2419,17 @@ Converts text to a stream, translating `#name` to a metacharacter as in source c
 112  execute  stream -> (any)
 ```
 
-Parses the stream with `root` as the start symbol, and asserts the result.
+Parses the stream with `root` as the start symbol, and asserts the result. In a quoted text, `\#` stands for an ordinary `#`, which `tokenize` then translates:
+
+```cas
+use ministdlib.cai
+when typing "jump", say "You jump."
+when typing "hop", @execute(@tokenize("\#command-start jump \#command-end"))
+```
+```play
+>hop
+You jump.
+```
 
 ### retry
 
@@ -1393,7 +2437,22 @@ Parses the stream with `root` as the start symbol, and asserts the result.
 113  retry  report:list answer -> (any)
 ```
 
-Takes a parse failure report (8.5), replaces tokens 5 to 6 of its stream with one token representing `answer`, and executes the result. After "Which do you mean?", this reruns the command with the chosen object.
+Takes a parse failure report (8.5), replaces tokens 5 to 6 of its stream with one token representing `answer`, and executes the result. After "Which do you mean?", this reruns the command with the chosen object. This story chooses the first without asking:
+
+```cas
+use stdlib.cai
+The den is a room
+play begins here
+The red coin is an item in the den
+The blue coin is an item in the den
+replace def misunderstand (report) = @retry(report, first of choices of report)
+```
+```play
+>take coin
+Taken.
+>i
+You are carrying a red coin.
+```
 
 ### split-command
 
@@ -1402,6 +2461,28 @@ Takes a parse failure report (8.5), replaces tokens 5 to 6 of its stream with on
 ```
 
 Splits a parsed command that has several objects in one parameter, as `take lamp and coin` does. Returns a list of pairs `[object, closure]`, where the closure performs the command on that object alone. Returns nothing if there was only one object. For `all`, objects used elsewhere in the command are left out.
+
+```cas
+use stdlib.cai
+The den is a room
+play begins here
+The coin is an item in the den
+The lamp is an item in the den
+when typing "point at [x: each visible]", say "You point."
+replace def obey (line) {
+  for each pair in @split-command(line) {
+    say first of pair
+    @run(last of pair)
+  }
+}
+```
+```play
+>point at coin and lamp
+coin
+You point.
+lamp
+You point.
+```
 
 ### 12.9 Conditions and rules
 
@@ -1413,7 +2494,12 @@ Splits a parsed command that has several objects in one parameter, as `take lamp
 
 Calls `code` with `it` set to the value, in the current mode, then restores `it`.
 
-`with-it(4, { it + 1 })` returns 5.
+```cas
+say @with-it(4, {@it() + 1})
+```
+```says
+5
+```
 
 ### bind-name
 
@@ -1423,6 +2509,16 @@ Calls `code` with `it` set to the value, in the current mode, then restores `it`
 
 Stores the current value of `it` under a name, for the `using` opcode to bind. Always returns true, so it can be placed in a condition without affecting the result. `someone (called thief)` compiles to a test that `it` is a person, joined by `and` to `bind-name("thief")`.
 
+```cas
+match at comparison: it is called (name: naming) = @bind-name(name)
+def check (x) = @with-it(x, {if @it() > 3 and it is called n, say "[n] is more than 3."})
+check 2
+check 4
+```
+```says
+4 is more than 3.
+```
+
 ### find
 
 ```
@@ -1431,7 +2527,12 @@ Stores the current value of `it` under a name, for the `using` opcode to bind. A
 
 Returns the first item for which `test` is true, with `it` set to the item. Returns nothing if there is none.
 
-`find([1, 5, 9], { it > 3 })` returns 5.
+```cas
+say @find([1, 5, 9], {@it() > 3})
+```
+```says
+5
+```
 
 ### find-triggers
 
@@ -1444,10 +2545,24 @@ Static analysis: finds which values of a variable could make a condition true, w
 * `value` is what the variable must equal, or nothing if it isn't constrained.
 * `tag` is the operand of a `trigger-tag` in that alternative, or nothing.
 
+```cas
+x is 0
+y is 0
+def show (test) {
+  for each pair in @find-triggers(test, @address-of(x)) {
+    say "value: [first of pair], tag: [last of pair]"
+  }
+}
+show {x is 1 or x is 2}
+show {x is 3 and @trigger-tag("late")}
+show {y > 5}
+show {x is 1 and x is 2}
 ```
-{ x is 1 or x is 2 }                       [[1, nothing], [2, nothing]]
-{ x is 1 and trigger-tag("late") }         [[1, "late"]]
-{ y > 5 }                                  [[nothing, nothing]]
+```says
+value: 1, tag: 
+value: 2, tag: 
+value: 3, tag: late
+value: , tag: 
 ```
 
 An empty list means the condition can never be true. The library uses this to index each rule by the actions that could trigger it, so that only those rules are tested.
@@ -1460,6 +2575,15 @@ An empty list means the condition can never be true. The library uses this to in
 
 The same analysis inside a condition's `search-history` calls, for those that search the whole history of completed actions. Returns the values the variable is compared with there.
 
+```cas
+act is ""
+def tested = @search-history("done", 0, @list(@address-of(act)), {act is "take"})
+say @find-past-triggers({tested}, @address-of(act))
+```
+```says
+take
+```
+
 ### trigger-tag
 
 ```
@@ -1467,6 +2591,15 @@ The same analysis inside a condition's `search-history` calls, for those that se
 ```
 
 Returns true. Its only purpose is to be found by `find-triggers`.
+
+```cas
+x is 0
+found is @find-triggers({x is 3 and @trigger-tag("late")}, @address-of(x))
+say last of first of found
+```
+```says
+late
+```
 
 ### run-rules
 
@@ -1483,17 +2616,26 @@ Runs a rulebook. Each rule is a list `[test, body, instead]`: two closures and a
 
 Returns whether a rule with `instead` applied. No test is evaluated after a body has run.
 
-For example, with x = 1 and y = 1, and two rules:
-
+```cas
+x is 1
+y is 1
+def rules (instead) = @list(@list({x > 0}, {say "general"}, false), @list({x > 0 and y > 0}, {say "specific"}, instead))
+@run-rules(rules false, false)
+say "And the other way round:"
+@run-rules(rules false, true)
+say "And with instead:"
+say @run-rules(rules true, false)
 ```
-A = [{ x > 0 },             { say "general" },  false]
-B = [{ x > 0 and y > 0 },   { say "specific" }, false]
-
-run-rules([A, B], false)    says "specific", then "general"
-run-rules([A, B], true)     says "general", then "specific"
+```says
+specific
+general
+And the other way round:
+general
+specific
+And with instead:
+specific
+true
 ```
-
-If B had `instead` set, only "specific" would be said, and the result would be true.
 
 ### watch
 
@@ -1503,7 +2645,16 @@ If B had `instead` set, only "specific" would be said, and the result would be t
 
 Registers a watch (7.7): `body` is asserted each time `test` changes from false to true.
 
-After `watch({ x > 5 }, { say "Over." })`, setting x to 6, 7, 1 and 8 says "Over." twice, at 6 and at 8.
+```cas
+x is 0
+@watch({x > 5}, {say "[x] is over 5."})
+@begin-watching()
+for each n in [6, 7, 1, 8], x is n
+```
+```says
+6 is over 5.
+8 is over 5.
+```
 
 ### watch-each
 
@@ -1513,6 +2664,20 @@ After `watch({ x > 5 }, { say "Over." })`, setting x to 6, 7, 1 and 8 says "Over
 
 Registers a watch that is evaluated separately for every object, with `it` set to the object in both `test` and `body`.
 
+```cas
+lit is an adjective
+The lamp is an item
+The torch is an item
+@watch-each({@it() is lit}, {say "[@it()] lights up."})
+@begin-watching()
+The torch is lit
+The lamp is lit
+```
+```says
+Torch lights up.
+Lamp lights up.
+```
+
 ### begin-watching
 
 ```
@@ -1520,6 +2685,18 @@ Registers a watch that is evaluated separately for every object, with `it` set t
 ```
 
 Activates watches and memories. Until this is executed, writes don't trigger them. The library calls it once the story has been initialised.
+
+```cas
+x is 0
+@watch({x > 5}, {say "[x] is over 5."})
+x is 6
+x is 0
+@begin-watching()
+x is 7
+```
+```says
+7 is over 5.
+```
 
 ### 12.10 History
 
@@ -1531,13 +2708,24 @@ Activates watches and memories. Until this is executed, writes don't trigger the
 
 Returns the turn counter.
 
+```cas
+use ministdlib.cai
+when typing "time", say @turn()
+```
+```play
+>time
+1
+>time
+2
+```
+
 ### record-action
 
 ```
 126  record-action  succeeded:bool action:list  [writes]
 ```
 
-Adds an entry to the action history, or updates the entry with an equal list. Stores the current turn as the last attempt and, if `succeeded` is true, as the last success. The library's lists are `[action, actor, object, second object]`.
+Adds an entry to the action history, or updates the entry with an equal list. Stores the current turn as the last attempt and, if `succeeded` is true, as the last success. The library's lists are `[action, actor, object, second object]`. The next example uses `[action, object]`.
 
 ### search-history
 
@@ -1553,6 +2741,23 @@ Tests whether any past action satisfies a condition. `variables` is a list of po
 
 Returns true at the first success. If `which` is "tried", the last attempt is used in place of the last success. An action equal to the variables' current values is tested first, then the rest from the latest.
 
+```cas
+act is ""
+what is ""
+def past (which) (test) = @search-history(which, 0, @list(@address-of(act), @address-of(what)), test)
+
+@record-action(true, ["take", "coin"])
+@record-action(false, ["take", "moon"])
+say past "done" {act is "take" and what is "coin"}
+say past "done" {act is "take" and what is "moon"}
+say past "tried" {act is "take" and what is "moon"}
+```
+```says
+true
+false
+true
+```
+
 ### just-happened
 
 ```
@@ -1560,6 +2765,21 @@ Returns true at the first success. If `which` is "tried", the last attempt is us
 ```
 
 Evaluates `test`. Returns true if it is true and a `search-history` inside it was satisfied by the current action, the one the variables hold now. Distinguishes "the player has just taken the crown" from "took it at some time".
+
+```cas
+act is ""
+def taken = @search-history("done", 0, @list(@address-of(act)), {act is "take"})
+
+@record-action(true, ["take"])
+act is "drop"
+say [@run(taken), @just-happened({taken})]
+act is "take"
+say [@run(taken), @just-happened({taken})]
+```
+```says
+true and false
+true and true
+```
 
 ### was-true-since
 
@@ -1569,6 +2789,21 @@ Evaluates `test`. Returns true if it is true and a `search-history` inside it wa
 
 Returns true if a memory's condition (7.7) is true of the object now, or was at any time since that turn. `memory` is an index assigned by the compiler. Implements `the lamp was lit`.
 
+```cas
+lit is an adjective
+The lamp is an item
+match at comparison: (x) was once (fact: closure kept past phrase) = @was-true-since(x, fact, 0)
+@begin-watching()
+say @run(the lamp was once lit)
+The lamp is lit
+The lamp is not lit
+say @run(the lamp was once lit)
+```
+```says
+false
+true
+```
+
 ### past-of
 
 ```
@@ -1576,6 +2811,27 @@ Returns true if a memory's condition (7.7) is true of the object now, or was at 
 ```
 
 Registers an irregular past participle for an action, so that `has shewn` parses as `showing`.
+
+```cas
+use stdlib.cai
+The den is a room
+play begins here
+singing is an action of person
+def call (action) done (word) = @past-of(action, word)
+call singing done "sung"
+
+when typing "sing", player.sing
+when singing, say "La."
+when typing "bow", if the player has sung, say "They clap." else say "Silence."
+```
+```play
+>bow
+Silence.
+>sing
+La.
+>bow
+They clap.
+```
 
 ### 12.11 Output and host requests
 
@@ -1586,6 +2842,13 @@ Registers an irregular past participle for an action, so that `has shewn` parses
 ```
 
 Renders the value to the output, followed by a newline.
+
+```cas
+@print-line([1, 2])
+```
+```says
+1 and 2
+```
 
 ### print
 
@@ -1603,6 +2866,18 @@ Renders the value to the output.
 
 Outputs a newline, unless the output is empty or already ends with one.
 
+```cas
+@print("One, ")
+@print("two.")
+@end-line()
+@end-line()
+@print-line("Three.")
+```
+```says
+One, two.
+Three.
+```
+
 ### begin-turn
 
 ```
@@ -1611,6 +2886,16 @@ Outputs a newline, unless the output is empty or already ends with one.
 
 Increments the turn counter, and marks the current line as a turn for undo. Permitted during parsing.
 
+```cas
+say @turn()
+@begin-turn()
+say @turn()
+```
+```says
+0
+1
+```
+
 ### fix-random-seed
 
 ```
@@ -1618,6 +2903,16 @@ Increments the turn counter, and marks the current line as a turn for undo. Perm
 ```
 
 Sets `fixed_dice`, so that play always starts with seed 1. For testing.
+
+```cas
+use ministdlib.cai
+@fix-random-seed()
+when typing "roll", say @random(1, 6)
+```
+```play
+>roll
+4
+```
 
 ### undo, restart, quit, save, restore
 
@@ -1631,6 +2926,34 @@ Sets `fixed_dice`, so that play always starts with seed 1. For testing.
 
 End the turn, and request that operation from the host (section 9). Code after them isn't executed.
 
+```cas
+use ministdlib.cai
+score is 0
+when typing "add" {
+  score += 1
+  say score
+}
+when typing "take that back", @undo()
+when typing "start over", @restart()
+when typing "leave", @quit()
+when typing "remember this", @save()
+when typing "go back", @restore()
+```
+```play
+>add
+1
+>add
+2
+>take that back
+Undone.
+>add
+2
+>start over
+>add
+1
+>leave
+```
+
 ### input
 
 ```
@@ -1638,3 +2961,17 @@ End the turn, and request that operation from the host (section 9). Code after t
 ```
 
 Passes any pending output to the host, blocks until the host supplies a line, and returns it with surrounding whitespace removed. The line isn't parsed. Execution then continues within the same turn, so undo returns to before the whole turn. If there is no more input, requests `quit`. Faults if the host doesn't support it, as during compilation.
+
+```cas
+use ministdlib.cai
+when typing "sign" {
+  say "What name?"
+  say "Signed, [@input()]."
+}
+```
+```play
+>sign
+What name?
+>Viv
+Signed, Viv.
+```

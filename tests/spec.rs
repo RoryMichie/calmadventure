@@ -59,6 +59,34 @@ fn every_core_opcode_is_in_the_spec() {
     assert_eq!(listed, real);
 }
 
+/// The examples themselves are checked by tests/guide.rs.
+#[test]
+fn every_opcode_has_an_example() {
+    let spec = SPEC.replace("\r\n", "\n");
+    let mut without = Vec::new();
+    for section in ["\n## 11. ", "\n## 12. "] {
+        let from = spec.find(section).unwrap() + 1;
+        let to = spec[from..].find("\n## ").map_or(spec.len(), |end| from + end);
+        let section = &spec[from..to];
+        // Every other part is inside a fence, and begins with its kind. Some
+        // entries share an example, so any in the section will do
+        let fenced: Vec<_> = section.split("```").skip(1).step_by(2).collect();
+        let of = |kind: &str| fenced.iter().filter(|f| f.starts_with(kind)).copied().collect::<String>();
+        let (source, code) = (of("cas"), of("code"));
+        for line in section.lines() {
+            let Some((number, rest)) = line.split_once("  ") else { continue };
+            let Ok(number) = number.parse::<u8>() else { continue };
+            let name = rest.split_whitespace().next().unwrap();
+            let shown = if number >= HOST { source.contains(&format!("@{name}(")) } else { code.split_whitespace().any(|w| w.trim_end_matches(',') == name) };
+            if !shown {
+                without.push(name.to_string());
+            }
+        }
+    }
+    // Nothing that compiles has this one in it
+    assert_eq!(without, ["undecided"]);
+}
+
 #[test]
 fn the_format_is_the_one_described() {
     let file = write_world(&World::default()).unwrap();
