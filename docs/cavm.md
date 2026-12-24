@@ -39,6 +39,8 @@ The main loop:
 | object | thing |
 | class | class; an object used as another's prototype |
 | parameter | hole |
+| call | deploy; a call is a deployment |
+| result | answer |
 | production, nonterminal | pattern, group |
 | evaluate, assert, retract | ask, tell, tell not to be so |
 | environment | none; what lexical scope refers to |

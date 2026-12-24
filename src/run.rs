@@ -429,7 +429,7 @@ impl Vm {
                         let code = code.clone();
                         self.place_of(&code.chunk, code.at as usize, &code.env)
                     }
-                    _ => fault(format!("\"{name}\" is only what was given here, so it can't be changed")),
+                    _ => fault(format!("\"{name}\" is a hole filled with a value, so it can't be changed")),
                 }
             }
             CALL => {

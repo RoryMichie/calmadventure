@@ -8,7 +8,7 @@ use calmadventure::with_stack;
 use calmadventure::world::World;
 use serde_json::{json, Value};
 use std::cell::RefCell;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 const STORY: &str = r#"use stdlib.cai
@@ -102,9 +102,9 @@ fn debugging(work: impl FnOnce(&mut Debugging) + Send + 'static) {
 #[test]
 fn everything_is_in_the_tree() {
     debugging(|game| {
-        assert_eq!(game.texts("root"), ["variables", "entity", "event", "pattern pile"]);
-        assert_eq!(game.line(&["variables", "gold"]), "gold, number, 2");
-        assert_eq!(game.line(&["variables", "names"]), "names, list, Ann, 20, 3");
+        assert_eq!(game.texts("root"), ["variable pile", "entity", "event", "pattern pile"]);
+        assert_eq!(game.line(&["variable pile","gold"]), "gold, number, 2");
+        assert_eq!(game.line(&["variable pile","names"]), "names, list, Ann, 20, 3");
         assert_eq!(game.line(&below(&BOB, "health")), "health, number, 10");
         assert_eq!(game.line(&below(&BOB, "pronouns")), "pronouns, template, they, from person");
         assert_eq!(game.line(&below(&LAMP, "description")), "description, template, It has [gold] coins' worth of oil.");
@@ -114,9 +114,9 @@ fn everything_is_in_the_tree() {
         let round = ["entity", "room", "den", "contents", "lamp", "location", "contents", "lamp", "location", "up"];
         assert_eq!(game.line(&round), "up, thing, attic");
         // and so is a pattern
-        let pile = ["pattern pile", "phrase", "(x) + (y)", "x, phrase", "(x) * (y)", "y, phrase", "if (test: question) (body: tail using test),"];
-        assert!(game.line(&pile).ends_with(" line 219"));
-        let things = game.at(&["pattern pile", "command", "examine", "item, visible"]);
+        let pile = ["pattern pile", "phrase", "(x) + (y)", "x, hole, phrase", "(x) * (y)", "y, hole, phrase", "if (test: question) (body: tail using test),"];
+        assert!(game.line(&pile).ends_with(", match, kernel.cai line 219"));
+        let things = game.at(&["pattern pile", "command", "examine", "item, hole, visible"]);
         assert_eq!(game.texts(&things), ["player", "lamp", "box", "Bob"]);
     });
 }
@@ -124,7 +124,7 @@ fn everything_is_in_the_tree() {
 #[test]
 fn things_can_be_changed() {
     debugging(|game| {
-        let gold = ["variables", "gold"];
+        let gold = ["variable pile","gold"];
         assert_eq!(game.set(&gold, "automatic", "5"), ("gold, number, 5".into(), Some(String::new())));
         // Nothing happens if it is as it was
         assert_eq!(game.set(&gold, "automatic", "5").1, None);
@@ -152,7 +152,7 @@ fn things_can_be_changed() {
         assert_eq!(game.set(&[&BOB[..], &["not set", "liking"]].concat(), "automatic", "Ann, player").0, "liking, list, Ann, player");
 
         // An untouched item of a list stays what it was
-        let names = ["variables", "names"];
+        let names = ["variable pile","names"];
         let key = game.at(&names);
         assert_eq!(game.ask(json!({ "edit": key }))["text"], "Ann\n20\n3");
         assert_eq!(game.set(&names, "automatic", "Ann\n20\n4\ntrue").0, "names, list, Ann, 20, 4, true");
@@ -175,18 +175,32 @@ fn the_last_turn_can_be_gone_over() {
         assert_eq!(game.texts("turn"), ["working out what it means", "doing it"]);
         let said = game.0.turn("ask");
         let number = said.trim().strip_prefix("Hello, Viv. ").unwrap().to_string();
-        fn all(game: &mut Debugging, key: &str, found: &mut Vec<String>) {
+        // A deployment is among the opcodes as well, so the same key can be
+        // met by many ways
+        fn all(game: &mut Debugging, key: &str, found: &mut HashMap<String, String>) {
             for node in game.open(key) {
-                found.push(node["text"].as_str().unwrap().into());
-                all(game, node["key"].as_str().unwrap(), found);
+                let key = node["key"].as_str().unwrap();
+                if found.insert(key.into(), node["text"].as_str().unwrap().into()).is_none() {
+                    all(game, key, found);
+                }
             }
         }
-        let mut found = Vec::new();
+        let mut found = HashMap::new();
         all(game, "turn", &mut found);
         // The same answer was given again, and the dice fell the same way
-        assert!(found.contains(&"@input, gives \"Viv\"".to_string()), "{found:#?}");
-        assert!(found.iter().any(|text| text.starts_with("a random number from 1 to 1000000, gives ") && text.contains(&number)), "{found:#?}");
-        assert!(found.iter().any(|text| text.starts_with("say ")));
+        let has = |what: &dyn Fn(&str) -> bool| assert!(found.values().any(|text| what(text)), "{found:#?}");
+        has(&|text| text == "@input, answer \"Viv\"");
+        has(&|text| text.starts_with("a random number from 1 to 1000000, answer ") && text.contains(&number));
+        has(&|text| text.starts_with("say "));
+        // Its command is a deployment, with holes, and with what it deployed
+        let turn = game.open("turn")[1]["key"].as_str().unwrap().to_string();
+        let command = game.open(&turn)[0].clone();
+        assert_eq!(command["text"], "ask, answer true, commands.cai line 43");
+        let command = command["key"].as_str().unwrap();
+        assert_eq!(game.texts(command), ["holes", "deployed"]);
+        let inside: Vec<String> = game.open(command).iter().map(|node| node["key"].as_str().unwrap().into()).collect();
+        assert_eq!(game.texts(&inside[0]), ["line: ask"]);
+        assert_eq!(game.texts(&inside[1]), ["obey ask, answer true, parser.cai line 9"]);
         // and that made no difference to the game
         assert!(game.0.turn("ask").contains("Viv"));
 
@@ -204,14 +218,14 @@ fn a_line_can_be_tried() {
             nodes.iter().map(|node| (node["text"].as_str().unwrap().into(), game.texts(node["key"].as_str().unwrap()))).collect()
         };
         let take = read(game, "take the lantern");
-        assert_eq!(take[0], ("Read as take lamp".into(), vec!["pattern, take/get (item: each ground)".into(), "item, lamp".into()]));
+        assert_eq!(take[0], ("Read as take lamp".into(), vec!["pattern, take/get (item: each ground)".into(), "item: lamp".into()]));
         let put = read(game, "put lamp");
         assert_eq!(put[0].0, "Nothing reads this");
         assert!(put[1].1.contains(&"put down (item: each held): stopped at \"lamp\", and wanted down".into()), "{put:?}");
         assert!(put[1].1.iter().any(|text| text.starts_with("put (item: each held) on/onto (box: reachable): stopped at \"lamp\", and wanted something in held")), "{put:?}");
         // None of it happened
         assert_eq!(game.line(&below(&LAMP, "location")), "location, thing, den");
-        assert_eq!(game.line(&["variables", "turns"]), "turns, number, 0");
+        assert_eq!(game.line(&["variable pile","turns"]), "turns, number, 0");
     });
 }
 
@@ -256,8 +270,8 @@ fn nowhere_in_the_tree_is_a_trap() {
                     }
                     assert!(met.len() > 300, "only {}", met.len());
                     // One from another game, or from nowhere
-                    for key in [r#"{"Thing":9999}"#, r#"{"Held":[9999,1]}"#, r#"{"Pattern":99999}"#, r#"{"Hole":[1,99]}"#, r#"{"Event":999999}"#, r#"{"Given":999999}"#,
-                        r#"{"Group":"wibble"}"#, r#"{"Item":[{"Variable":0},4]}"#, r#"{"Variable":999}"#, r#"{"Line":77}"#, r#"{"Class":999}"#, r#"{"Uses":99999}"#, r#"{"Held":[1,99999]}"#] {
+                    for key in [r#"{"Thing":9999}"#, r#"{"Held":[9999,1]}"#, r#"{"Pattern":99999}"#, r#"{"Hole":[1,99]}"#, r#"{"Event":999999}"#, r#"{"Holes":999999}"#, r#"{"Filled":[1,99]}"#, r#"{"Deployed":999999}"#, r#"{"Opcodes":999999}"#,
+                        r#"{"Group":"wibble"}"#, r#"{"Item":[{"Variable":0},4]}"#, r#"{"Variable":999}"#, r#"{"Line":77}"#, r#"{"Class":999}"#, r#"{"Deploys":99999}"#, r#"{"Held":[1,99999]}"#] {
                         game.open(key);
                         game.ask(json!({ "edit": key }));
                         game.ask(json!({ "set": key, "as": "number", "value": "1" }));
@@ -288,7 +302,7 @@ impl std::io::Write for Written {
 fn it_can_be_done_from_another_program() {
     with_stack(|| {
         let mut game = Debugging::new(STORY, whole);
-        let gold = game.at(&["variables", "gold"]);
+        let gold = game.at(&["variable pile","gold"]);
         let line = |text: &str| json!({ "type": "line", "gen": 1, "window": 2, "value": text });
         let messages = [
             json!({ "type": "init", "gen": 0 }),

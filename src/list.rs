@@ -57,7 +57,7 @@ pub fn story(world: &World, length: usize) -> String {
     let thing = |id: u32| value(&Value::Object(id));
     let mut out = String::new();
     let used = world.defs.iter().filter(|d| !d.is_gone()).count();
-    let _ = writeln!(out, "{length} bytes, {} things, {} variables, {used} definitions.", world.objects.len(), world.variables.len());
+    let _ = writeln!(out, "{length} bytes, {} things, {} variables, {used} patterns.", world.objects.len(), world.variables.len());
     sizes(world, &mut out);
 
     out.push_str("\nThings\n");

@@ -135,7 +135,7 @@ You hear a faint purr.
 The cat is watching you.
 ```
 
-`def` makes a routine. What is in round brackets is what it is given. A routine can have several versions, each for `when` something is so.
+`def` makes a routine. A name in round brackets is a hole, to be filled with a value. A routine can have several versions, each for `when` something is so.
 
 `x is noisy` now works anywhere that `is hungry` does: `x is not noisy`, `a noisy item`, `when the cat becomes noisy`.
 

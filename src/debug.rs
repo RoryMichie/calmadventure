@@ -59,11 +59,17 @@ enum Key {
     Pattern(usize),
     Hole(usize, usize),
     Provided(usize),
-    Uses(usize),
+    /// The patterns that one deploys.
+    Deploys(usize),
     /// The last turn, and what was run in it.
     Turn,
     Event(usize),
-    Given(usize),
+    /// For the deployment of a pattern: what filled its holes, and one of
+    /// them, the patterns it deployed itself, and all it did.
+    Holes(usize),
+    Filled(usize, usize),
+    Deployed(usize),
+    Opcodes(usize),
     /// Something `read` found, by its place in `Debugger::lines`.
     Line(usize),
 }
@@ -230,7 +236,7 @@ impl Game {
                 let holes = def.elems.iter().filter(|e| matches!(e, Elem::Hole { .. })).count();
                 let mut keys: Vec<Key> = (0..holes).map(|hole| Key::Hole(*index, hole)).collect();
                 keys.extend(def.guard.map(|_| Key::Provided(*index)));
-                keys.extend((!self.uses(*index).is_empty()).then_some(Key::Uses(*index)));
+                keys.extend((!self.deploys(*index).is_empty()).then_some(Key::Deploys(*index)));
                 keys
             }
             Key::Hole(index, hole) => match kind(world, *index, *hole) {
@@ -240,10 +246,13 @@ impl Game {
                 }
                 _ => Vec::new(),
             },
-            Key::Uses(index) => self.uses(*index).into_iter().map(Key::Pattern).collect(),
+            Key::Deploys(index) => self.deploys(*index).into_iter().map(Key::Pattern).collect(),
             Key::Turn => self.events().shown(self.events().run(0, usize::MAX)),
             Key::Event(index) => self.events().inside(*index),
-            Key::Given(index) => self.events().given(*index),
+            Key::Holes(index) => (0..self.events().deployment(*index).map_or(0, |(_, values)| values.len())).map(|hole| Key::Filled(*index, hole)).collect(),
+            Key::Filled(index, hole) => self.events().filled(*index, *hole),
+            Key::Deployed(index) => self.events().deployed(*index),
+            Key::Opcodes(index) => self.events().opcodes(*index),
             Key::Line(index) => self.debugger.lines.get(*index).map_or(Vec::new(), |line| line.inside.clone()),
         }
     }
@@ -261,8 +270,8 @@ impl Game {
         self.vm.world.groups.get(name).into_iter().flatten().map(|index| Key::Pattern(*index)).collect()
     }
 
-    /// The patterns that a definition's body is written with.
-    fn uses(&mut self, index: usize) -> Vec<usize> {
+    /// The patterns that one's body deploys.
+    fn deploys(&mut self, index: usize) -> Vec<usize> {
         let mut used = Vec::new();
         let Some(def) = self.vm.world.defs.get(index).cloned() else { return used };
         match &def.body {
@@ -327,7 +336,7 @@ impl Game {
         };
         let text = match key {
             Key::Root => "Everything".into(),
-            Key::Variables => "variables".into(),
+            Key::Variables => "variable pile".into(),
             Key::Variable(id) => held(describer.variable(*id).unwrap_or("unnamed")),
             Key::Thing(id) => describer.thing(*id),
             Key::Held(id, property) => {
@@ -350,20 +359,34 @@ impl Game {
             Key::Pile => "pattern pile".into(),
             Key::Group(name) if world.scopes.contains_key(name.as_str()) => format!("{name}, scope"),
             Key::Group(name) => name.clone(),
-            Key::Pattern(index) => describer.pattern(*index) + &describer.whence(*index),
+            // What made it goes after it, so that it is found by its own
+            // first letter
+            Key::Pattern(index) => {
+                let made = world.defs.get(*index).map_or("", |def| if def.routine { ", def" } else { ", match" });
+                describer.pattern(*index) + made + &describer.whence(*index)
+            }
             Key::Hole(index, hole) => {
                 let name = holes(world, *index).nth(*hole).map_or("", |(name, _)| name);
-                format!("{name}, {}", kind(world, *index, *hole).map_or(String::new(), |kind| describer.kind(kind)))
+                format!("{name}, hole, {}", kind(world, *index, *hole).map_or(String::new(), |kind| describer.kind(kind)))
             }
             Key::Provided(index) => {
                 let guard = world.defs.get(*index).and_then(|def| def.guard);
                 let node = guard.and_then(|guard| self.vm.compiled(guard).ok());
                 format!("provided, {}", node.map_or(String::new(), |node| Describer::new(&self.vm.world).node(&node, &None, 0)))
             }
-            Key::Uses(_) => "uses".into(),
+            Key::Deploys(_) => "deploys".into(),
             Key::Turn => "last turn".into(),
             Key::Event(index) => self.events().label(*index, &describer),
-            Key::Given(_) => "what it was given".into(),
+            Key::Holes(_) => "holes".into(),
+            Key::Filled(index, hole) => match self.events().deployment(*index) {
+                Some((def, values)) => {
+                    let name = world.defs.get(def).and_then(|def| def.params.get(*hole)).map_or("", |name| name);
+                    format!("{name}: {}", values.get(*hole).map_or("gone".into(), |value| shortly(&describer, value)))
+                }
+                None => "gone".into(),
+            },
+            Key::Deployed(_) => "deployed".into(),
+            Key::Opcodes(_) => "opcodes".into(),
             Key::Line(index) => self.debugger.lines.get(*index).map_or(String::new(), |line| line.text.clone()),
         };
         cut(&text, LONGEST)
@@ -700,6 +723,14 @@ fn typed(describer: &Describer, value: &Value) -> String {
     }
 }
 
+/// A value within a line of the log.
+fn shortly(describer: &Describer, value: &Value) -> String {
+    match value {
+        Value::Text(text) => format!("\"{}\"", cut(text, 60)),
+        value => cut(&describer.value(value), 60),
+    }
+}
+
 // Patterns
 
 fn holes(world: &World, index: usize) -> impl Iterator<Item = (&str, &Kind)> {
@@ -787,7 +818,7 @@ impl Events<'_> {
         self.within(index).pop().filter(|last| matches!(self.0[*last].did, Did::Call(..)))
     }
 
-    /// What was run to work out what something was given, and then the rest.
+    /// What was run to fill the holes of something, and then the rest.
     fn parted(&self, index: usize) -> (Vec<usize>, Vec<usize>) {
         let mut within = self.within(index);
         if self.op(index) == Some(CALL) {
@@ -805,27 +836,91 @@ impl Events<'_> {
         (within, rest)
     }
 
-    fn given(&self, index: usize) -> Vec<Key> {
-        self.shown(self.parted(index).0)
+    /// The pattern that was deployed, if that is what this was, and what
+    /// was in its holes.
+    fn deployment(&self, index: usize) -> Option<(usize, &[Value])> {
+        match &self.0.get(self.called(index).unwrap_or(index))?.did {
+            Did::Call(def, values) => Some((*def, values)),
+            _ => None,
+        }
+    }
+
+    /// The deployments in some of what was run, with no opcodes between,
+    /// and without those inside them.
+    fn deployments(&self, events: Vec<usize>, found: &mut Vec<Key>) {
+        for index in events {
+            if self.op(index) == Some(CALL) || self.deployment(index).is_some() {
+                // One that only made a closure, as braces do, has done
+                // nothing yet. What it holds is here if it is run
+                let is_closure = matches!(self.0[index].came, Some(Ok(Value::Code(_))));
+                if !is_closure || !self.deployed(index).is_empty() {
+                    found.push(Key::Event(index));
+                }
+            } else {
+                self.deployments(self.within(index), found);
+            }
+        }
+    }
+
+    fn deployed(&self, index: usize) -> Vec<Key> {
+        let mut found = Vec::new();
+        self.deployments(self.parted(index).1, &mut found);
+        found
+    }
+
+    fn opcodes(&self, index: usize) -> Vec<Key> {
+        self.shown(self.parted(index).1)
+    }
+
+    /// Whether what this came to is all there is to say about it.
+    fn is_plain(&self, index: usize) -> bool {
+        match self.op(index) {
+            Some(HOLE) => self.within(index).is_empty(),
+            Some(op) => op <= THING || matches!(op, HELD | PASSED | PLACE | PACKET),
+            None => false,
+        }
+    }
+
+    /// What was run to work out what goes in a hole.
+    fn filled(&self, index: usize, hole: usize) -> Vec<Key> {
+        let holes = self.parted(index).0;
+        // There is nothing to go by if the log was cut short
+        let count = self.deployment(index).map_or(0, |(_, values)| values.len());
+        let Some(from) = holes.get(hole).copied().filter(|from| holes.len() == count && !self.is_plain(*from)) else { return Vec::new() };
+        let mut found = Vec::new();
+        self.deployments(vec![from], &mut found);
+        if found.is_empty() { self.shown(vec![from]) } else { found }
     }
 
     fn inside(&self, index: usize) -> Vec<Key> {
-        if index >= self.0.len() {
-            return Vec::new();
+        let Some(event) = self.0.get(index) else { return Vec::new() };
+        let deployment = self.deployment(index);
+        let is_stage = matches!(event.did, Did::Stage(_));
+        if deployment.is_none() && !is_stage {
+            let (mut run, rest) = self.parted(index);
+            run.retain(|i| !self.is_plain(*i));
+            return self.shown(run).into_iter().chain(self.shown(rest)).collect();
         }
-        let (given, rest) = self.parted(index);
-        // What is just written there is in the line already
-        let is_plain = |i: &usize| self.op(*i).is_some_and(|op| op <= THING || matches!(op, HELD | PASSED | PLACE | PACKET)) || self.op(*i) == Some(HOLE) && self.within(*i).is_empty();
-        let worth_it = !given.iter().all(is_plain);
-        worth_it.then_some(Key::Given(index)).into_iter().chain(self.shown(rest)).collect()
+        let (deployed, opcodes) = (self.deployed(index), self.opcodes(index));
+        let mut keys = Vec::new();
+        if deployment.is_some_and(|(_, values)| !values.is_empty()) {
+            keys.push(Key::Holes(index));
+        }
+        let is_same = deployed == opcodes;
+        if is_stage {
+            keys.extend(deployed);
+        } else if !deployed.is_empty() {
+            keys.push(Key::Deployed(index));
+        }
+        if !is_same {
+            keys.push(Key::Opcodes(index));
+        }
+        keys
     }
 
     fn label(&self, index: usize, describer: &Describer) -> String {
         let Some(event) = self.0.get(index) else { return "gone".into() };
-        let short = |value: &Value| match value {
-            Value::Text(text) => format!("\"{}\"", cut(text, 60)),
-            value => cut(&describer.value(value), 60),
-        };
+        let short = |value: &Value| shortly(describer, value);
         let mut place = String::new();
         let mut answers = true;
         let call = |def: usize, values: &[Value], place: &mut String| {
@@ -872,8 +967,8 @@ impl Events<'_> {
         let came = match &event.came {
             Some(Ok(Value::Nothing)) => String::new(),
             // It is usually what the line has said already
-            Some(Ok(Value::Code(_))) if answers => ", gives a closure".into(),
-            Some(Ok(value)) if answers => format!(", gives {}", short(value)),
+            Some(Ok(Value::Code(_))) if answers => ", answer a closure".into(),
+            Some(Ok(value)) if answers => format!(", answer {}", short(value)),
             Some(Err(Signal::Fault(why))) => format!(", goes wrong: {}", why.lines().next().unwrap_or("")),
             Some(Err(Signal::Stop)) => ", stops".into(),
             Some(Err(Signal::Host(request))) => format!(", asks to {}", match request {
@@ -1009,7 +1104,7 @@ impl Debugger {
             text += &describer.whence(*def);
             inside.push(self.line(format!("pattern, {}", describer.pattern(*def)), Vec::new()));
             for (name, Arg::Run(arg) | Arg::Unrun(arg)) in args {
-                inside.push(self.tree(world, &format!("{name}, "), arg));
+                inside.push(self.tree(world, &format!("{name}: "), arg));
             }
         }
         self.line(text, inside)

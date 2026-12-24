@@ -2,6 +2,30 @@
 
 What CalmAdventure is and how it behaves. `start.md` and `guide.md` are for learning it. The syntax built into the VM is `match`, `def`, names, and `@host(calls)`; the rest of the language is made from those in `stdlib/`.
 
+## What things are called
+
+These words mean one thing each, in the docs, in messages and in the debug tools.
+
+What there is:
+
+* **Thing**: anything with a name and properties, such as a lamp.
+* **Class**: a kind of thing. It is a thing too, so it can have properties, and what is in the class has them unless it has its own.
+* **Property**: a value with a name, kept on a thing or a class.
+* **Variable**: a value with a name that is on nothing. They are all global, and all in the **variable pile**.
+* **Local**: a name that lasts as long as the block it is in, made by `let` or by a hole that was filled. It is never called a variable.
+
+How things are said:
+
+* **Pattern**: a shape of words that means something. They are all in the **pattern pile**. A **match** is a pattern for words as they are read, and a **routine**, which is what `def` makes, is one for values as the game runs.
+* **Hole**: a gap in a pattern, to be filled.
+* **Group**: some patterns that can fill the same hole. A **scope** is the same for things. `phrase` is the group of ordinary code.
+
+What happens:
+
+* **Deploy**: to put a pattern to work, with its holes filled. You make a `say`, and then you deploy it. Each time is a **deployment**.
+* **Answer**: what a deployment comes to.
+* **Opcode**: a step of the machine's own, below any pattern.
+
 ## Streams
 
 A stream is a list of integers. Characters are zero and up. Metacharacters are negative, so nothing a player types can be one.
@@ -46,7 +70,7 @@ replace def shout (words) = say words
 
 A `match` says how words are read. It works on source or on what a player typed, before anything runs, and can take code, new names and words that mean nothing elsewhere. A `def` makes a routine. It works on values while the game runs, and its heading says how to call it, so nobody writes a `match` for one.
 
-In both, the body is one phrase after ` = `, or a block. A `match` in a group can leave it out, as `match in preposition: to/with` does, where all that matters is that the words are there. Its value is then nothing. In `root` and `command` it can't be left out, nor in a `match` that names no group.
+In both, the body is one piece of code after ` = `, or a block. A `match` in a group can leave it out, as `match in preposition: to/with` does, where all that matters is that the words are there. Its value is then nothing. In `root` and `command` it can't be left out, nor in a `match` that names no group.
 
 One with the same head as another is an error unless it says `replace`, and then everything already using the old one follows the new.
 
@@ -60,9 +84,9 @@ A `def` with `when` is a version of the routine, whatever its holes are called. 
 
 A hole in a `match` is `(name: kind)`. The kinds:
 
-* nothing: a phrase, run before the body is.
-* `closure`: a phrase, handed over as a closure and not run first. `closure <group>` is the same for any group.
-* `question`: a phrase that takes in as much as it can, `and` included.
+* nothing: code, run before the body is.
+* `closure`: code, handed over as a closure and not run first. `closure <group>` is the same for any group.
+* `question`: code that takes in as much as it can, `and` included.
 * a group's name: anything matching that group. `many <group>` is a list of them.
 * a scope's name: one of the things in that scope.
 * `quality`: what follows `(x) is` in any fact, so that `(x) is heavy` gives `a heavy item`.
@@ -328,7 +352,7 @@ The status line is what the root pattern `#status` says. A story changes it with
 
 Between turns, the other program can also send `{"type": "debug", "id": 1, ...}`, and gets a `debug` with the same id back. RemGlk has nothing like it. `debug.rs` lists what can be asked:
 
-* `open` gives what is inside a node of a tree: the variables, things and patterns, or the last turn. Nodes are made as they are opened, so the tree can go round for ever: a lamp is in a desk that has a lamp in it.
+* `open` gives what is inside a node of a tree: the variable pile, things and the pattern pile, or the last turn. In a turn, each deployment has its holes, what it deployed itself, and its opcodes if it had any of its own. Nodes are made as they are opened, so the tree can go round for ever: a lamp is in a desk that has a lamp in it.
 * `edit` and `set` change a value. They go through the same setters as the story does, so that both ends of a relation agree and rules about `becomes` run. A change is a turn as far as `undo` is concerned. One that goes wrong never happened.
 * `read` says how a line would be read, what else fits it and why that lost, and what nearly fits.
 

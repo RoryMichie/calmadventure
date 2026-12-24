@@ -218,8 +218,16 @@ impl<'a> Describer<'a> {
 
     /// The same, given what is in its holes in order.
     pub fn called(&self, def: usize, given: &[String]) -> String {
-        let params = self.world.defs.get(def).map(|def| def.params.clone()).unwrap_or_default();
-        self.call(def, &|hole| given.get(params.iter().position(|name| name == hole)?).cloned())
+        let Some(known) = self.world.defs.get(def) else { return self.call(def, &|_| None) };
+        // A new name is given as text, but nobody writes it with quotes
+        let is_name = |hole: &Name| known.elems.iter().any(|elem| matches!(elem, Elem::Hole { name, kind: Kind::Local | Kind::Fresh } if name == hole));
+        let fill = |hole: &Name| {
+            let text = given.get(known.params.iter().position(|name| name == hole)?)?;
+            Some(if is_name(hole) { text.trim_matches('"').into() } else { text.clone() })
+        };
+        // A command is easier to read without the marks at each end of it
+        let words: Vec<Elem> = known.elems.iter().filter(|elem| !matches!(elem, Elem::Meta(_))).cloned().collect();
+        if words.iter().all(|elem| *elem == Elem::Space) { self.call(def, &fill) } else { self.elems(&words, &fill).trim().into() }
     }
 
     fn elems(&self, elems: &[Elem], fill: &dyn Fn(&Name) -> Option<String>) -> String {

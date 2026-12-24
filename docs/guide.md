@@ -61,7 +61,7 @@ Rich.
 
 ## Routines
 
-`def` makes a routine. The words are yours, and what is in brackets is what it is given.
+`def` makes a routine. The words are yours, and each name in brackets is a hole, to be filled with a value. Writing `shout "hello"` deploys it, with `words` filled by `"hello"`. What it comes to is its answer.
 
 ```cas
 def shout (words) = say "[words]!"
@@ -1291,9 +1291,9 @@ A library of your own is compiled again with every game, which takes about a ten
 
 Most stories never need this part.
 
-A `def` is given values, and works on them as the game runs. A `match` is given words, and says how they are read. Use one for what a routine can't do:
+Both `def` and `match` make a pattern: a shape of words, with holes in it. The holes of a `def` are filled with values, and it works on them as the game runs. The holes of a `match` are filled with words, and it says how they are read. Use one for what a routine can't do:
 
-* change what it is given
+* change what fills a hole
 * take code, and run it when it likes, or several times
 * make a new name
 * take words that mean nothing elsewhere

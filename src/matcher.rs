@@ -821,7 +821,7 @@ impl Matcher {
                         }
                     }
                 } else if found.is_empty() && &**group == "phrase" {
-                    self.note(pos, || "a phrase".into(), None);
+                    self.note(pos, || "some code".into(), None);
                 }
                 let arg = |node: &Rc<Node>| match (*unrun, named.is_empty()) {
                     (true, true) => Arg::Unrun(node.clone()),

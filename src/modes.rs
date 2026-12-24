@@ -164,7 +164,7 @@ impl Checker {
                 inside.need(name, usage);
                 Ok(())
             }
-            Node::Local(name) if usage == Use::Place => wrong(format!("\"{name}\" is only what was given here, so it can't be changed")),
+            Node::Local(name) if usage == Use::Place => wrong(format!("\"{name}\" is a hole filled with a value, so it can't be changed")),
             Node::Local(_) => Ok(()),
             // Kept for later, but some holes say what for
             Node::Packet(name) => {
