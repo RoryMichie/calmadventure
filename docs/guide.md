@@ -679,7 +679,9 @@ You bow, and you have to hold on to your hat.
 The guard bows, and they have to hold on to their hat.
 ```
 
-After a name, write the verb as it is with *she*, and after a pronoun, as it is with *they*. It has to be in the present. `report` says something only if the player did it or can see who did.
+After a name, write the verb as it is with *she*, and after a pronoun, as it is with *they*. It has to be in the present. Only the first verb in the brackets changes, so give a second one its own: `[The actor bows] and [they smile]`.
+
+`report` says something only if the player did it or can see who did.
 
 ### Text that varies
 

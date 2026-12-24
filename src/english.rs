@@ -107,6 +107,7 @@ const VERB_PAIRS: &[(&str, &str)] = &[
     ("aren't", "isn't"), ("weren't", "wasn't"), ("haven't", "hasn't"), ("don't", "doesn't"),
     ("die", "dies"), ("lie", "lies"), ("tie", "ties"), ("untie", "unties"), ("vie", "vies"),
     ("ache", "aches"), ("focus", "focuses"), ("quiz", "quizzes"),
+    ("tiptoe", "tiptoes"), ("toe", "toes"), ("hoe", "hoes"), ("shoe", "shoes"), ("canoe", "canoes"),
 ];
 
 /// Verbs that are the same for anyone.
@@ -115,9 +116,19 @@ const SAME_FOR_ALL: &[&str] = &[
     "wouldn't", "shouldn't", "mustn't", "hadn't", "didn't",
 ];
 
+/// Adverbs that don't end in ly, or are too short to be known by it.
+const ADVERBS: &[&str] = &[
+    "always", "never", "often", "also", "still", "just", "now", "then", "almost", "soon", "only", "even", "already", "sometimes",
+];
+
+/// Verbs that end as adverbs do.
+const LY_VERBS: &[&str] = &[
+    "reply", "apply", "reapply", "misapply", "supply", "resupply", "multiply", "comply", "imply", "rally", "tally", "dally", "bully", "sully",
+];
+
 /// Words that can come between who does something and the verb.
 fn is_adverb(word: &str) -> bool {
-    ["always", "never", "often", "also", "still", "just", "now", "then", "almost", "soon"].contains(&word) || (word.len() > 4 && word.ends_with("ly"))
+    ADVERBS.contains(&word) || (word.len() > 4 && word.ends_with("ly") && !LY_VERBS.contains(&word))
 }
 
 /// What comes before the verb, the verb, and what comes after it.
@@ -249,6 +260,8 @@ mod tests {
             ("take", "takes"), ("are", "is"), ("have", "has"), ("go", "goes"), ("carry", "carries"), ("play", "plays"), ("pass", "passes"),
             ("watch", "watches"), ("close", "closes"), ("fix", "fixes"), ("buzz", "buzzes"), ("lie", "lies"), ("don't", "doesn't"), ("see", "sees"),
             ("pick up", "picks up"), ("slowly turn", "slowly turns"), ("always look", "always looks"), ("fly", "flies"), ("focus", "focuses"),
+            ("reply at once", "replies at once"), ("slowly multiply in size", "slowly multiplies in size"), ("only smile", "only smiles"),
+            ("sometimes nod", "sometimes nods"), ("tiptoe out", "tiptoes out"), ("echo", "echoes"), ("veto", "vetoes"),
         ] {
             assert_eq!(singular_verb(they), she);
             assert_eq!(plural_verb(she), they);
