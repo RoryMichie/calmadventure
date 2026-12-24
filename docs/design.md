@@ -183,6 +183,10 @@ let d be a new dog named "Rex" with age 3
 
 At the top level, `chips is 100` declares a variable if nothing else in the file has that name, wherever in it that is. What follows `is` has to be a value, so `the lmap is lit` is an error and not a new variable. Inside a block, a rule or a routine, an unknown name is always an error. `gold is a number` declares one too, starting at 0; the types say only what a variable starts as. A property given to a class is inherited by everything of that class.
 
+`suit is a property of cards`, or `wild is an adjective of animals`, says which class one belongs to. Giving it to anything else is an error, when the story is compiled if it is done there, and otherwise in play. Asking for it is never an error, and nor is saying that it isn't so: `the mat's suit` is nothing, and `the mat is not wild` changes nothing. It can be said more than once, for several classes. In the library, `open`, `openable`, `locked`, `lockable`, `fixed`, `scenery`, `edible` and `matching key` belong to items.
+
+A class can be called by its plural wherever its name could be, unless something else has that name: a variable, thing, routine or hole does. It is worked out from the name, and `the plural of octopus is octopodes` adds another.
+
 ```
 owner is a property
 belongings is the inverse of owner

@@ -21,9 +21,25 @@ match in new-properties: (name: fresh), (rest: new-properties) = @declare-proper
 match in new-properties: (name: fresh) and (rest: new-properties) = @declare-property(name)
 match (names: properties) are properties = nothing
 match (names: properties) are adjectives = nothing
-match in properties: (name: property)
-match in properties: (name: property), (rest: properties)
-match in properties: (name: property) and (rest: properties)
+match in properties: (name: property) = @list(name)
+match in properties: (name: property), (rest: properties) = @concat-lists(@list(name), rest)
+match in properties: (name: property) and (rest: properties) = @concat-lists(@list(name), rest)
+
+// One that belongs to a class can only be given to things of that class.
+// Asking for it of anything else gives nothing, as it does for any property
+// that hasn't been set. It can be said again, to give it to another class.
+match in declaration: (name: fresh) is an adjective of (class: rest) = @declare-property(name)
+match in declaration: (name: fresh) is a property of (class: rest) = @declare-property(name)
+match in declaration: (names: new-properties) are properties of (class: rest)
+match in declaration: (names: new-properties) are adjectives of (class: rest)
+match (name: property) is an adjective of (class) = @declare-owner(name, class)
+match (name: property) is a property of (class) = @declare-owner(name, class)
+match (names: properties) are properties of (class) {
+  for each one in names, @declare-owner(one, class)
+}
+match (names: properties) are adjectives of (class) {
+  for each one in names, @declare-owner(one, class)
+}
 
 // A property that holds a thing can have an inverse, which is the list of
 // all the things that hold this one in it. Changing the first changes the
@@ -38,7 +54,14 @@ match at postfix: (owner)'s (name: property) = @peek(@property-address(owner, na
 match its (name: property) = @peek(@property-address(@it(), name))
 match at comparison: (x) is (adjective: property) = @fact(@peek(@property-address(x, adjective)), @poke(@property-address(x, adjective), true), @poke(@property-address(x, adjective), false))
 
-// Classes. A class is a thing that others inherit properties from.
+// Classes. A class is a thing that others inherit properties from. Its
+// plural means the same as its name does, unless something else is called
+// that: properties of cards, all instances of cards.
+
+match in declaration: (name: fresh) is a class = @declare-plural(@declare-object(name))
+match in declaration: (name: fresh) is a subclass of (parent: rest) = @declare-plural(@declare-object(name))
+match in declaration: the plural of (name: fresh) is (plural: line) = @declare-plural(@declare-object(name), plural)
+match the plural of (class) is (plural: line) = nothing
 
 abstract is a property
 match at comparison: (x) is a class = @fact(x is abstract, {

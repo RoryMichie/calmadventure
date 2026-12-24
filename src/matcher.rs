@@ -1068,17 +1068,19 @@ impl Matcher {
                 let node = if self.locals[locals].iter().any(|l| **l == **words) {
                     Node::Local(words.as_str().into())
                 } else {
-                    match vm.world.names.get(words) {
-                        Some(Entity::Object(id)) => Node::Object(*id),
-                        Some(Entity::Variable(id)) => Node::Variable(*id),
-                        Some(Entity::Property(id)) => Node::Literal(Value::Property(*id)),
+                    match vm.world.named(words) {
+                        Some(Entity::Object(id)) => Node::Object(id),
+                        Some(Entity::Variable(id)) => Node::Variable(id),
+                        Some(Entity::Property(id)) => Node::Literal(Value::Property(id)),
                         None => continue,
                     }
                 };
                 // A property is seldom named on its own, so a pattern with
                 // its name in is preferred: "x is location of y" isn't the
-                // way called location from y
-                let alone = matches!(node, Node::Literal(_)) as u32;
+                // way called location from y. A class's plural gives way too,
+                // as to a routine called cards
+                let is_plural = matches!(node, Node::Object(_)) && !vm.world.names.contains_key(words);
+                let alone = (is_plural || matches!(node, Node::Literal(_))) as u32;
                 let score = Score { literal: words.len() as u32 - alone, patterns: 1, ..Score::default() };
                 add(found, pos, Reading { end, level: PRIMARY, score, node: Rc::new(node), verb: pos });
             }

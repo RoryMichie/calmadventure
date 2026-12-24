@@ -68,6 +68,8 @@ host_calls! {
     Input "input",
     // Inside text
     Characters "characters", Join "join", Uppercase "uppercase", Lowercase "lowercase",
+    // Classes
+    DeclareOwner "declare-owner", DeclarePlural "declare-plural",
 }
 
 use HostCall::*;
@@ -89,7 +91,8 @@ impl HostCall {
             self,
             DeclareVariable | DeclareIfSet | DeclareProperty | DeclareObject | DeclareVerb | DeclareInverse | Instantiate | SetClass | Poke | Append
                 | Prepend | PopFirst | Remove | SetIt | Rename | Alias | Random | Shuffle | Match | Use | Watch | WatchEach
-                | BeginWatching | RecordAction | PastOf | FixRandomSeed | Undo | Restart | Quit | Save | Restore | Input
+                | BeginWatching | RecordAction | PastOf | FixRandomSeed | Undo | Restart | Quit | Save | Restore | Input | DeclareOwner
+                | DeclarePlural
         )
     }
 
@@ -111,7 +114,7 @@ impl HostCall {
 
     /// Whether it only does something, so there is nothing to ask.
     pub fn only_does(self) -> bool {
-        matches!(self, PrintLine | Print | EndLine | DeclareInverse | Alias | Rename | RecordAction | Match | Watch | WatchEach)
+        matches!(self, PrintLine | Print | EndLine | DeclareInverse | DeclareOwner | Alias | Rename | RecordAction | Match | Watch | WatchEach)
     }
 
     /// Whether it can be run in this way.
@@ -541,6 +544,32 @@ impl Vm {
                 self.declare_inverse(list, one)?;
                 Ok(Value::Nothing)
             }
+            DeclareOwner => {
+                let property = args.next()?;
+                let (Value::Property(property), Value::Object(class)) = (property, args.next()?) else {
+                    return fault("a property can only belong to a class, and what comes after \"of\" here isn't one. If something else in the story has the same name as the class's plural, use its singular");
+                };
+                let owners = Rc::make_mut(&mut self.world.owners).entry(property).or_default();
+                if !owners.contains(&class) {
+                    owners.push(class);
+                }
+                Ok(Value::Nothing)
+            }
+            // The usual one, if it isn't told another
+            DeclarePlural => {
+                let class = args.object()?;
+                match args.values.next() {
+                    Some(plural) => {
+                        let plural = plain_name(&self.render(&plural)?);
+                        Rc::make_mut(&mut self.world.plurals).insert(plural, class);
+                    }
+                    None => {
+                        let plural = plain_name(&crate::english::plural(&self.world.objects[class as usize].name));
+                        Rc::make_mut(&mut self.world.plurals).entry(plural).or_insert(class);
+                    }
+                }
+                Ok(Value::Object(class))
+            }
             It => Ok(self.world.it.clone().unwrap_or(Value::Nothing)),
             SetIt => {
                 let object = args.object()?;
@@ -836,6 +865,15 @@ impl Vm {
                 self.changed(Read::Variable(id))
             }
             Place::Property(object, key) => {
+                // Saying that something isn't so is true of anything
+                if object != NOBODY && !matches!(value, Value::Nothing | Value::Bool(false)) {
+                    if let Some(why) = self.world.misfit(object, key) {
+                        match &mut self.unfit {
+                            Some(unfit) => unfit.push((String::new(), 0, object, key)),
+                            None => return fault(why),
+                        }
+                    }
+                }
                 if let Some(side) = self.world.side(key) {
                     return self.set_inverse(object, key, side, value);
                 }

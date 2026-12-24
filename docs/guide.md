@@ -240,6 +240,42 @@ Rex and Tom
 Tom
 ```
 
+### Properties of a class
+
+Say which class a property or adjective belongs to, and giving it to anything else is a mistake:
+
+```cas
+card is a subclass of item
+suit and rank are properties of cards
+marked is an adjective of cards
+The ace is a card
+The mat is an item
+
+the ace's suit is "spades"
+the mat's suit is "hearts"
+```
+```fails
+"suit" belongs to cards, and the mat isn't one
+```
+
+You can still ask about it for anything, and it is `nothing` or false for what isn't a card. That way `all instances of items where it is marked` works, though not every item is a card.
+
+Leave out the `of` for one that anything can have. For one that two classes have, say it for each of them.
+
+Classes can be called by their plurals, as here. The usual ones are worked out, such as people and boxes, and you can add your own:
+
+```cas
+octopus is a subclass of item
+the plural of octopus is octopodes
+Inky is an octopus
+say all instances of octopodes
+```
+```says
+Inky
+```
+
+If something else in your story has the same name as a plural, such as a variable called `cards`, the name means that instead.
+
 ### Making things in play
 
 ```cas

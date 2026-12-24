@@ -80,6 +80,10 @@ pub struct Vm {
     /// The statements of each file, with their lines, until it is known
     /// that they only tell what can be told.
     pub(crate) statements: Vec<(String, usize, Rc<Node>)>,
+    /// Things given a property that belongs to a class they aren't of, with
+    /// the line that did it. Kept only while compiling, since what class a
+    /// thing is can be further down.
+    pub(crate) unfit: Option<Vec<(String, usize, u32, u32)>>,
     /// Names from the line just read by `@declare-if-set`.
     pub(crate) perhaps: Vec<String>,
     pub dir: PathBuf,
@@ -128,6 +132,7 @@ impl Vm {
             reader: None,
             errors: Vec::new(),
             statements: Vec::new(),
+            unfit: None,
             perhaps: Vec::new(),
             dir: PathBuf::new(),
             turned: false,

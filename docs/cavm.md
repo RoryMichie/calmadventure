@@ -50,8 +50,8 @@ The main loop:
 | | |
 | --- | --- |
 | Core opcodes | 23 (0 to 22) |
-| Host calls | 114 (32 to 145) |
-| Unassigned | 23 to 31, 146 to 255 |
+| Host calls | 116 (32 to 147) |
+| Unassigned | 23 to 31, 148 to 255 |
 | Mean instruction length | 2.2 bytes, immediates included |
 | Deepest expression in the sample stories | 15 |
 
@@ -237,6 +237,8 @@ struct World {
   cells: {u64: value}
   properties: [text]              // property names
   inverses: [(property, property)]
+  owners: {property: [thing]}     // classes a property is restricted to
+  plurals: {text: thing}          // second names for classes, used if `names` has none
   it: value?                      // the implicit subject, see 5.4
   mentioned: [thing]              // for resolving pronouns, latest last, at most 64
   random: u64                     // random number generator state
@@ -269,7 +271,7 @@ Reading property `p` of object `o`:
 2. If the value is a closure, call it with `it` = `o` and return the result.
 3. If the value is a template with no `it` object, return it with `it` = `o`.
 
-Writing always sets the property on `o` itself.
+Writing always sets the property on `o` itself. If `owners` has an entry for `p`, writing a value other than nothing or false faults unless `o` is an instance of one of the classes in it, or is one of them.
 
 ### 5.2 Inverse properties
 
@@ -537,7 +539,7 @@ Cloning copies only references. Objects and tables are copied when first written
 
 Story files (`.cax`) and saves are the same:
 
-1. The bytes `CalmAdventure 16`, then a newline. The number is the format. Readers must reject any other.
+1. The bytes `CalmAdventure 17`, then a newline. The number is the format. Readers must reject any other.
 2. A Brotli stream.
 
 The decompressed data is a [postcard](https://postcard.jamesmunns.com/wire-format) tuple:
@@ -3028,4 +3030,48 @@ say @lowercase("HELLO")
 ```says
 STRASSE 2
 hello
+```
+
+### 12.13 Classes
+
+### declare-owner
+
+```
+146  declare-owner  property class:thing  [writes]
+```
+
+Restricts a property to instances of a class. Called again for the same property, it adds another class. Setting the property on any other object to a value other than nothing or false then faults. In compilation that is reported once everything has been read, with the line that set it, so the class can be declared later. Reading it isn't restricted.
+
+```cas
+card is a class
+suit is a property
+@declare-owner(suit, card)
+The ace is a card
+The mat is an item
+the ace's suit is "spades"
+say @type(the mat's suit)
+the mat's suit is "hearts"
+```
+```fails
+"suit" belongs to cards, and the mat isn't one
+```
+
+### declare-plural
+
+```
+147  declare-plural  class:thing plural:text? -> (thing)  [writes]
+```
+
+Gives a class a second name, which is looked up in source only when nothing else has that name. Without a plural, the usual English one is worked out. Returns the class. `card is a class` compiles to a call of this and `declare-object`.
+
+```cas
+goblin is a class
+@declare-plural(goblin, "warband")
+Grik is a goblin
+compile {
+  say @instances(goblins)
+}
+```
+```says
+Grik
 ```

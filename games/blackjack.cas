@@ -12,7 +12,7 @@ description "One table, one dealer, and no clocks. You can bet, hit and stand."
 // Cards are things, and are always in one of these
 
 card is a subclass of entity
-suit, rank and worth are properties
+suit, rank and worth are properties of cards
 The deck is an entity
 The hand is an entity
 The house is an entity

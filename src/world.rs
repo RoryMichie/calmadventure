@@ -418,6 +418,12 @@ pub struct World {
     /// Properties that are each other's inverse, as location and contents
     /// are: one that holds a thing, and the list of all that hold this one.
     pub inverses: Rc<Vec<(u32, u32)>>,
+    /// The classes a property is only for. One that isn't here is for
+    /// anything.
+    pub owners: Rc<BTreeMap<u32, Vec<u32>>>,
+    /// Classes by their plurals. Anything in `names` hides one, so that a
+    /// story can still have a variable called cards.
+    pub plurals: Rc<BTreeMap<String, u32>>,
     /// What `it` is: a thing, or an item of the list being gone through.
     pub it: Option<Value>,
     /// The things named in what has been said or done, the latest last.
@@ -502,6 +508,28 @@ impl World {
             at = self.objects[id as usize].parent;
         }
         false
+    }
+
+    /// Why a thing can't be given a property, if it can't.
+    pub fn misfit(&self, object: u32, property: u32) -> Option<String> {
+        let owners = self.owners.get(&property)?;
+        if owners.iter().any(|class| self.is_a(object, *class)) {
+            return None;
+        }
+        let classes: Vec<String> = owners.iter().map(|class| crate::english::plural(&self.objects[*class as usize].name)).collect();
+        let thing = &self.objects[object as usize];
+        let the = if thing.proper { "" } else { "the " };
+        Some(format!(
+            "\"{}\" belongs to {}, and {the}{} isn't one",
+            self.properties[property as usize],
+            crate::english::list(&classes, "and"),
+            thing.name
+        ))
+    }
+
+    /// What a name in source stands for.
+    pub fn named(&self, name: &str) -> Option<Entity> {
+        self.names.get(name).copied().or_else(|| self.plurals.get(name).map(|class| Entity::Object(*class)))
     }
 
     pub fn side(&self, property: u32) -> Option<Side> {

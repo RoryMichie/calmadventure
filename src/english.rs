@@ -186,6 +186,42 @@ pub fn plural_verb(words: &str) -> String {
     format!("{before}{changed}{after}")
 }
 
+/// Nouns whose plurals the rules below get wrong. Those ending in man have a
+/// rule.
+const PLURALS: &[(&str, &str)] = &[
+    ("person", "people"), ("woman", "women"), ("child", "children"), ("mouse", "mice"), ("louse", "lice"), ("goose", "geese"),
+    ("tooth", "teeth"), ("foot", "feet"), ("ox", "oxen"), ("die", "dice"),("sheep", "sheep"), ("deer", "deer"),
+    ("fish", "fish"), ("series", "series"), ("species", "species"), ("aircraft", "aircraft"), ("spacecraft", "spacecraft"),
+    ("knife", "knives"), ("wife", "wives"), ("life", "lives"), ("wolf", "wolves"), ("shelf", "shelves"), ("elf", "elves"),
+    ("half", "halves"), ("calf", "calves"), ("loaf", "loaves"), ("leaf", "leaves"), ("thief", "thieves"), ("scarf", "scarves"),
+    ("potato", "potatoes"), ("tomato", "tomatoes"), ("hero", "heroes"), ("echo", "echoes"), ("torpedo", "torpedoes"),
+    ("quiz", "quizzes"), ("cactus", "cacti"), ("staff", "staves"), ("crisis", "crises"), ("oasis", "oases"), ("axis", "axes"),
+];
+
+/// Words ending in man that aren't a kind of man.
+const NOT_MEN: &[&str] = &["human", "shaman", "talisman", "german", "roman", "caiman", "ottoman"];
+
+/// The plural of a noun, which is the last word of what it is given: door
+/// key, door keys.
+pub fn plural(noun: &str) -> String {
+    let from = noun.rfind([' ', '-']).map_or(0, |at| at + 1);
+    let (before, last) = noun.split_at(from);
+    let lower = last.to_lowercase();
+    if let Some((_, form)) = PLURALS.iter().find(|(one, _)| *one == lower) {
+        return format!("{before}{form}");
+    }
+    if let Some(stem) = lower.strip_suffix("man").filter(|_| !NOT_MEN.contains(&lower.as_str())) {
+        return format!("{before}{stem}men");
+    }
+    let vowel = |c: Option<char>| c.is_some_and(|c| "aeiou".contains(c));
+    let before_end = lower.chars().rev().nth(1);
+    if lower.ends_with('y') && !vowel(before_end) {
+        return format!("{before}{}ies", &last[..last.len() - 1]);
+    }
+    let hisses = ["s", "x", "z", "ch", "sh"].iter().any(|end| lower.ends_with(end));
+    format!("{noun}{}", if hisses { "es" } else { "s" })
+}
+
 pub fn list(items: &[String], and: &str) -> String {
     match items {
         [] => "nothing".into(),
@@ -205,7 +241,7 @@ pub fn capital(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{follows_name, gerund, gerunds_of_participle, plural_verb, singular_verb};
+    use super::{follows_name, gerund, gerunds_of_participle, plural, plural_verb, singular_verb};
 
     #[test]
     fn verbs_agree() {
@@ -224,6 +260,17 @@ mod tests {
         assert_eq!((singular_verb("can't"), plural_verb("must")), ("can't".into(), "must".into()));
         for word in ["weight", "is-a thing?", "glass", "take", "2s"] {
             assert_eq!(follows_name(word), false, "{word}");
+        }
+    }
+
+    #[test]
+    fn plurals() {
+        for (one, many) in [
+            ("card", "cards"), ("box", "boxes"), ("fairy", "fairies"), ("key", "keys"), ("bus", "buses"), ("torch", "torches"),
+            ("person", "people"), ("fisherman", "fishermen"), ("man", "men"), ("human", "humans"), ("sheep", "sheep"), ("knife", "knives"),
+            ("door-key", "door-keys"), ("butter knife", "butter knives"), ("gen-actor", "gen-actors"), ("piano", "pianos"), ("chief", "chiefs"),
+        ] {
+            assert_eq!(plural(one), many);
         }
     }
 

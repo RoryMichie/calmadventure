@@ -69,8 +69,14 @@ impl Vm {
     }
 
     pub fn compile_text(&mut self, text: &str, name: &str) -> Result<(), Vec<String>> {
+        self.unfit = Some(Vec::new());
         self.run_source(BOOT, "boot.cai");
         self.run_source(text, name);
+        for (file, line, object, property) in self.unfit.take().unwrap_or_default() {
+            if let Some(why) = self.world.misfit(object, property) {
+                self.errors.push(format!("{file}:{line}: {why}"));
+            }
+        }
         self.world.story = self.world.seen.iter().fold(0xcbf2_9ce4_8422_2325, |hash: u64, file| (hash ^ file).wrapping_mul(0x0000_0100_0000_01b3));
         // Bodies are matched as they are wanted, so match the rest now to
         // find their mistakes
@@ -214,6 +220,9 @@ impl Vm {
                     Ok(_) => self.statements.push((file.into(), line_of(start), node)),
                 },
             }
+            for unfit in self.unfit.iter_mut().flatten().filter(|unfit| unfit.1 == 0) {
+                (unfit.0, unfit.1) = (file.into(), line_of(start));
+            }
         }
     }
 
@@ -232,7 +241,10 @@ impl Vm {
         for (name, pos) in perhaps {
             // `gold + 1 is 5` is only a question, and `glod + 1` no name
             let plain = name.split(' ').all(|word| word.starts_with(char::is_alphanumeric));
-            if plain && !self.world.names.contains_key(&name) && self.read_whole(input, pos).is_none() {
+            // `cards is 5` could be read with a class called card, but
+            // means nothing that way
+            let is_new = |vm: &mut Vm| vm.world.plurals.contains_key(&name) || vm.read_whole(input, pos).is_none();
+            if plain && !self.world.names.contains_key(&name) && is_new(self) {
                 self.world.variables.push(Value::Nothing);
                 left.push((name, pos, self.world.variables.len() as u32 - 1));
             }

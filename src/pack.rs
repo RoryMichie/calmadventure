@@ -113,6 +113,7 @@ fn packed(world: &World, release: bool, inline: bool) -> Option<World> {
         world.seen = Rc::default();
         if release && !names {
             world.names = Rc::default();
+            world.plurals = Rc::default();
         }
     }
     if release {

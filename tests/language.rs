@@ -1348,6 +1348,35 @@ fn text_can_be_taken_apart() {
     assert!(error("say 5 joined by \"x\"").contains("list"));
 }
 
+const CARDS: &str = "card is a subclass of entity\nsuit, rank and worth are properties of cards\nThe mat is an item\n";
+
+#[test]
+fn a_property_can_belong_to_a_class() {
+    let message = error(&format!("{CARDS}the mat's suit is 4\nThe hall is a room\nthe hall is locked"));
+    assert!(message.contains("test.cas:5: \"suit\" belongs to cards, and the mat isn't one"), "{message}");
+    assert!(message.contains("test.cas:7: \"locked\" belongs to items, and the hall isn't one"), "{message}");
+    // Subclasses have it, asking is always allowed, and so is saying not
+    let source = "joker is a subclass of card\nJim is a joker\nJim's worth is 3\nthe mat's suit is nothing\nthe hall is a room\nthe hall is not locked\nsay \"[Jim's worth][mat's worth]\"\nsay all instances of entity where its worth is 3\nsay (a new card with worth 9)'s worth";
+    assert_eq!(says(&format!("{CARDS}{source}")), "3\nJim\n9\n");
+    // It can belong to two, and what comes first doesn't matter
+    let source = "Pip is a coin\nPip's worth is 2\nThe ace is wild\nThe ace is a card\ncoin is a subclass of item\nworth is a property of coin\nwild is an adjective of card\nsay Pip's worth";
+    assert_eq!(says(&format!("{CARDS}{source}")), "2\n");
+    // Found in play, where it is only known then
+    let source = format!("{CARDS}def price (x) = x's worth is 5\nwhen typing \"go\", price mat");
+    assert!(play(&source, 1, &["go"])[0].contains("\"worth\" belongs to cards, and the mat isn't one"));
+}
+
+#[test]
+fn a_class_can_be_named_by_its_plural() {
+    let source = "The ace is a card\nperson-in-charge is a class\nthe plural of person-in-charge is people in charge\nAda is a person-in-charge\nsay \"[all instances of cards], [all instances of people in charge]\"\nif ace is a card and Ada is not in cards, say \"yes\"";
+    assert_eq!(says(&format!("{CARDS}{source}")), "Ace, Ada\nyes\n");
+    // Anything really called that comes first
+    let source = "box is a subclass of item\nglass is a subclass of item\nThe glasses is an item\nboxes is 3\ndef cards = 8\ndef cards in (x) = 7\nsay \"[glasses] [boxes] [cards] [cards in mat]\"\ndef twice (items) = items * 2\nsay twice 2";
+    let singular = CARDS.replace("of cards", "of card");
+    assert_eq!(says(&format!("{singular}{source}")), "Glasses 3 8 7\n4\n");
+    assert!(error(&format!("{CARDS}{source}")).contains("use its singular"));
+}
+
 #[test]
 fn the_sample_games_can_be_won() {
     for (story, script) in [
