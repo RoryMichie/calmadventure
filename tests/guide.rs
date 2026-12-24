@@ -1,4 +1,4 @@
-//! The examples in docs/start.md, docs/guide.md and docs/cavm.md, which have
+//! The examples in docs/start.md, guide.md, cavm.md and book, which have
 //! to work and say what those say. A `cas` block is a story, and `cas more`
 //! adds to the one before. The block after it is what comes of it:
 //!
@@ -165,6 +165,20 @@ fn the_first_game_is_true() {
 #[test]
 fn the_guide_is_true() {
     check(include_str!("../docs/guide.md"), GUIDE, 20);
+}
+
+/// Its examples are whole stories, with every `use` they need.
+#[test]
+fn the_book_is_true() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/book");
+    let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
+    for name in read("contents.txt").lines() {
+        let text = read(name);
+        println!("{name}");
+        if text.contains("```cas") {
+            check(&text, "", 1);
+        }
+    }
 }
 
 #[test]

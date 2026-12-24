@@ -1,0 +1,4 @@
+CalmAdventure: How to Use
+Updated Dec 25, 2026
+-CalmComputers development team
+This project is helmed by Claude 5.6 Opus, Rory A. Michie, and GPT-6.3 Astra. That's the entire credits section; what do you expect, we started work just before Christmas 2026. Authors are listed in the order in which they got their maniac hands on the code.

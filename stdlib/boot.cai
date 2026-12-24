@@ -84,9 +84,11 @@ def in whitespace: //(text: rest)
 // count them. Each pattern waits for its own ending while those inside it
 // find theirs, so this works however deep it goes.
 //
-// If an ending is missing, the pattern doesn't match at all. Step 4 then goes
-// past the opening mark as if it were a letter, and the statement ends with
-// its line. The mistake is found when that line is read for its meaning.
+// A quote with no ending takes the next mark in the file for one, if there is
+// one. If not, or if a block has no ending, the pattern doesn't match at all.
+// Step 4 then goes past the opening mark as if it were a letter, and the
+// statement ends with its line. Either way, the mistake is found when what is
+// left is read for its meaning.
 
 
 // What can be in a block: a comment, since a brace or a quotation mark in one

@@ -1,10 +1,4 @@
-CalmAdventure: How to Use
-Updated Dec 24, 2026
--CalmComputers development team
-This project is helmed by Claude 5.6 Opus, Rory A. Michie, and GPT-6.3 Astra. That's the entire credits section; what do you expect, we started work just before Christmas 2026. Authors are listed in the order in which they got their maniac hands on the code.
-
-Headings are preceded by two asterisks, and multiline code examples are enclosed by three grave accents. No further formatting is included.
-** 1. About the Book
+** About the Book
 I'm mainly writing for people who have some experience with Interactive Fiction. If you are new to the medium, or looking for a more thorough account of its history, I typically recommend this article:
 https://www.inform-fiction.org/manual/html/s46.html
 
