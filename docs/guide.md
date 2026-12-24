@@ -104,7 +104,7 @@ say factorial 5
 120
 ```
 
-A `def` goes at the top level of a file, and can come after the lines that use it.
+A `def` goes at the top level of a file, and can come after the lines that use it. Two can't have the same heading. To change one of the library's, see [Changing the library](#changing-the-library).
 
 ### Facts of your own
 
@@ -701,7 +701,7 @@ Undone.
 Try: add 5
 ```
 
-These are there to be replaced, with `replace def`:
+`replace def` puts your own routine in place of one in the library, as the next section explains. These are there to be replaced:
 
 * `introduction`: what is done and said as play begins, after the title
 * `end of turn`: what happens after each command
@@ -712,7 +712,18 @@ These are there to be replaced, with `replace def`:
 
 ## Changing the library
 
-`replace def` puts yours in place of the library's, for everything that uses it. `Open Standard Library` in Intfic shows them all.
+The library is made of routines too, and your game can have its own in place of any of them. The library shows the status line by calling a routine named `status line`, so changing what that says means changing the routine.
+
+`def` always makes a new routine. Using it for one that is already there is an error, so that you can't change part of the library by accident:
+
+```cas
+def status line = "Score: 0"
+```
+```fails
+"status line" is already defined at parser.cai:9; write "replace def" to take its place
+```
+
+`replace def` says that you mean to. The old routine is gone, and everything that called it calls yours, the library included. It is like overriding a method, except that there is no calling the old one. The heading has to be the same as the old one's.
 
 ```cas
 replace def status line = "Score: 0"
@@ -725,7 +736,9 @@ You can't see any such thing, unless you already have it.
 No such luck.
 ```
 
-That one has versions, and only the most general was replaced. For what an action does, write a rule: it can be about one thing.
+`complaint for` has versions, and only the most general was replaced. To replace one of the others, give its `when` as well. To add a version you don't need `replace`, since that is a new one.
+
+`Open Standard Library` in Intfic shows all of the library's routines. To change what an action does, write a rule instead: it can be about one thing.
 
 ## New grammar
 
