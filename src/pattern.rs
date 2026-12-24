@@ -8,6 +8,9 @@ pub fn char_of(sym: Sym) -> Option<char> {
 }
 
 pub fn lower(sym: Sym) -> Sym {
+    if (0..128).contains(&sym) {
+        return (sym as u8).to_ascii_lowercase() as Sym;
+    }
     match char_of(sym) {
         Some(c) => c.to_lowercase().next().unwrap_or(c) as Sym,
         None => sym,

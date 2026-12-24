@@ -537,6 +537,7 @@ impl Vm {
                 let breaks = (0..text.len()).filter(|p| text[*p] == '\n' as Sym).collect();
                 let mut matcher = Matcher::new(text.clone(), holes(&def.elems).copied().collect()).from_line(*line, Rc::new(breaks));
                 let start = matcher.skip_lines(self, 0);
+                matcher.within(start, text.len());
                 self.whole(&mut matcher, start, group, 1, &def.file, *line)?
             }
         };

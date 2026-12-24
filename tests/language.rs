@@ -1905,6 +1905,14 @@ fn a_class_can_be_named_by_its_plural() {
 }
 
 #[test]
+fn a_block_left_open_ends_with_its_statement() {
+    // What is in it was never declared, though a later line has a brace
+    // that would close it
+    let wrong = error("compile { compile {\nthe attic is a room\n}\nwhen preparing {\n}");
+    assert!(wrong.contains("from \"attic is a room\""), "{wrong}");
+}
+
+#[test]
 fn the_sample_games_can_be_won() {
     for (story, script) in [
         (include_str!("../games/bedroom.cas"), "prepare"),

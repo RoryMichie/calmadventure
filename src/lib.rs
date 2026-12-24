@@ -6,6 +6,7 @@ pub mod code;
 pub mod english;
 pub mod file;
 pub mod glk;
+mod heads;
 pub mod host;
 mod inline;
 pub mod list;

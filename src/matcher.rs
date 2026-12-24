@@ -11,12 +11,13 @@
 //! grown from the readings already found, levels deciding what may hold
 //! what. Matching reads the world and never changes it.
 
+use crate::heads::{letters, phrase, Head, QuickMap, QuickSet, END};
 use crate::host::HostCall;
 use crate::pattern::*;
 use crate::vm::{Signal, Vm, RELATING};
 use crate::world::*;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -104,12 +105,25 @@ pub struct Matcher {
     verb: usize,
     /// Where the statement of a block being matched begins.
     statement: Option<usize>,
-    memo: HashMap<Key, Rc<Vec<Reading>>>,
-    busy: HashSet<Key>,
+    /// What each group was found to be, by place.
+    #[allow(clippy::type_complexity)]
+    memo: QuickMap<usize, Vec<(Name, usize, Rc<Vec<Reading>>)>>,
+    /// Whether to try even what can't match, so that `far` has all that
+    /// could have come next. Only a mistake needs that.
+    thorough: bool,
+    /// Where what is being matched begins, and that in lower case, and which
+    /// letters it has.
+    from: usize,
+    lowered: Vec<Sym>,
+    letters: u64,
+    /// One past the last place each word asked about begins there, or 0.
+    last: QuickMap<Name, usize>,
+    nothing: Rc<Vec<Reading>>,
+    busy: QuickSet<Key>,
     /// What a group being matched has given so far, for when matching it
     /// comes back to itself, and which ones have.
-    seeds: HashMap<Key, Rc<Vec<Reading>>>,
-    asked_again: HashSet<Key>,
+    seeds: QuickMap<Key, Rc<Vec<Reading>>>,
+    asked_again: QuickSet<Key>,
     /// Where a new name starting at a place could end. Many patterns begin
     /// with one, and working it out goes through them all.
     fresh: HashMap<usize, Vec<usize>>,
@@ -153,6 +167,10 @@ fn either(start: usize, end: usize, a: &Rc<Node>, b: &Rc<Node>) -> Rc<Node> {
 impl Matcher {
     pub fn new(input: Rc<Vec<Sym>>, locals: Vec<Name>) -> Matcher {
         Matcher {
+            from: 0,
+            lowered: Vec::new(),
+            letters: u64::MAX,
+            last: Default::default(),
             input,
             far: Far::default(),
             fault: None,
@@ -161,10 +179,12 @@ impl Matcher {
             most: Level::MAX,
             verb: 0,
             statement: None,
-            memo: HashMap::new(),
-            busy: HashSet::new(),
-            seeds: HashMap::new(),
-            asked_again: HashSet::new(),
+            memo: Default::default(),
+            thorough: false,
+            nothing: Rc::default(),
+            busy: Default::default(),
+            seeds: Default::default(),
+            asked_again: Default::default(),
             fresh: HashMap::new(),
             split: RefCell::default(),
             locals: vec![Vec::new(), locals],
@@ -176,6 +196,52 @@ impl Matcher {
     pub fn from_line(mut self, line: usize, breaks: Rc<Vec<usize>>) -> Matcher {
         self.lines = (line, breaks);
         self
+    }
+
+    /// Say that only the statement at `start` is to be matched, so that
+    /// patterns with words it hasn't got can be passed over.
+    pub fn only(&mut self, vm: &mut Vm, start: usize) {
+        let end = self.statement_end(vm, start, None);
+        self.within(start, end);
+    }
+
+    /// The same for what is between two places.
+    pub fn within(&mut self, start: usize, end: usize) {
+        self.from = start;
+        self.lowered = self.input[start..end].iter().map(|c| lower(*c)).collect();
+        self.letters = letters(&self.lowered);
+        self.last.clear();
+    }
+
+    /// Whether some word a pattern needs is nowhere from here on.
+    fn lacks(&mut self, head: &Head, pos: usize) -> bool {
+        // A block that isn't closed can go on past the end of its statement,
+        // and what is there hasn't been looked at
+        if self.thorough || pos >= self.from + self.lowered.len() {
+            return false;
+        }
+        head.needs.iter().any(|need| {
+            if need.letters & !self.letters != 0 {
+                return true;
+            }
+            let last = *self.last.entry(need.word).or_insert_with(|| {
+                let place = self.lowered.windows(need.text.len()).rposition(|w| w == need.text);
+                place.map_or(0, |p| p + self.from + 1)
+            });
+            last <= pos
+        })
+    }
+
+    /// Another for the same stream, that will find all that could have come
+    /// where this one stopped.
+    pub fn thorough(&self) -> Matcher {
+        let mut other = Matcher::new(self.input.clone(), self.locals[1].clone());
+        (other.runs_now, other.lines, other.thorough) = (self.runs_now, self.lines.clone(), true);
+        other
+    }
+
+    pub fn is_thorough(&self) -> bool {
+        self.thorough
     }
 
     /// The line something is on, or 0 where that isn't known.
@@ -336,8 +402,11 @@ impl Matcher {
     // Groups
 
     pub fn group(&mut self, vm: &mut Vm, pos: usize, group: &Name, locals: usize) -> Rc<Vec<Reading>> {
+        if !self.thorough && !vm.heads(group).first.has(self.at(pos).map_or(END, lower)) {
+            return self.nothing.clone();
+        }
         let key = (pos, group.clone(), locals);
-        if let Some(done) = self.memo.get(&key) {
+        if let Some((.., done)) = self.memo.get(&pos).into_iter().flatten().find(|(g, l, _)| g == group && *l == locals) {
             return done.clone();
         }
         if self.fault.is_some() {
@@ -363,31 +432,32 @@ impl Matcher {
                 break;
             }
             // What was learnt here from the old answer is out of date
-            self.memo.retain(|(at, _, _), _| *at != pos);
+            self.memo.remove(&pos);
             self.seeds.insert(key.clone(), found.clone());
         }
         self.busy.remove(&key);
         self.seeds.remove(&key);
-        self.memo.insert(key, found.clone());
+        self.memo.entry(pos).or_default().push((*group, locals, found.clone()));
         found
     }
 
     fn patterns(&mut self, vm: &mut Vm, pos: usize, group: &Name, locals: usize) -> Vec<Reading> {
-        let indices = vm.world.groups.get(group).cloned().unwrap_or_default();
-        if indices.is_empty() && !vm.known_group(group) {
+        let heads = vm.heads(group);
+        if heads.plain.is_empty() && heads.growing.is_empty() && !vm.known_group(group) {
             self.fault = Some(Signal::Fault(format!("there is no kind of hole or scope called \"{group}\"")));
             return Vec::new();
         }
-        let own = |def: &Def| matches!(def.elems.first(), Some(Elem::Hole { kind: Kind::Group { group: g, many: false, its: false, becoming: false, past: false, whose: false, denied: false, .. }, .. }) if g == group);
         let most = if pos == 0 { self.most } else { Level::MAX };
-        let defs = indices.into_iter().map(|i| (i, vm.world.defs[i].clone())).filter(|(_, d)| d.level <= most);
-        let (growing, plain): (Vec<_>, Vec<_>) = defs.partition(|(_, d)| own(d));
+        let plain = if self.thorough { heads.plain.clone() } else { heads.starting(self.at(pos).unwrap_or(END)) };
 
         let mut found: Vec<Reading> = Vec::new();
-        for (index, def) in &plain {
-            self.sequence(vm, (*index, def), group, 0, pos, locals, &mut Vec::new(), Score::default(), &mut found, pos);
+        for head in plain.iter().filter(|h| h.def.level <= most) {
+            if self.lacks(head, pos) {
+                continue;
+            }
+            self.sequence(vm, (head.index, &head.def),group, 0, pos, locals, &mut Vec::new(), Score::default(), &mut found, pos);
         }
-        if &**group == "phrase" {
+        if group == phrase() {
             self.name(vm, pos, locals, &mut found);
             self.host_call(vm, pos, locals, &mut found);
         }
@@ -400,16 +470,26 @@ impl Matcher {
             add(at, pos, reading);
         }
         let mut done: Vec<Reading> = Vec::new();
-        while let Some((_, readings)) = ready.pop_first() {
+        while let Some((end, readings)) = ready.pop_first() {
+            let growing = if self.thorough || heads.growing.is_empty() {
+                heads.growing.clone()
+            } else {
+                let after = self.skip_blank(vm, end);
+                heads.following(self.at(end).unwrap_or(END), self.at(after).unwrap_or(END))
+            };
             for reading in readings {
-                for (index, def) in &growing {
+                for head in growing.iter().filter(|h| h.def.level <= most) {
+                    if self.lacks(head, end) {
+                        continue;
+                    }
+                    let def = &head.def;
                     let Some(Elem::Hole { name, kind: Kind::Group { unrun, binding, .. } }) = def.elems.first() else { continue };
                     if reading.level > def.level || reading.end == pos || (*binding != Binding::Any && !binding.fits(reading.level)) {
                         continue;
                     }
                     let arg = if *unrun { Arg::Unrun(reading.node.clone()) } else { Arg::Run(reading.node.clone()) };
                     let mut grown = Vec::new();
-                    self.sequence(vm, (*index, def), group, 1, reading.end, locals, &mut vec![(name.clone(), arg)], reading.score, &mut grown, pos);
+                    self.sequence(vm, (head.index, def), group, 1, reading.end, locals, &mut vec![(name.clone(), arg)], reading.score, &mut grown, pos);
                     for new in grown {
                         if new.end > reading.end {
                             add(ready.entry(new.end).or_default(), pos, new);
@@ -1064,7 +1144,9 @@ impl Matcher {
         let mut matcher = Matcher::new(Rc::new(line), Vec::new());
         matcher.locals = self.locals.clone();
         matcher.runs_now = self.runs_now;
+        matcher.thorough = self.thorough;
         matcher.most = COMPARISON;
+        matcher.within(0, matcher.input.len());
         let found = matcher.group(vm, 0, group, locals);
         let copy = matcher.input.clone();
         self.fault = self.fault.take().or(matcher.fault);

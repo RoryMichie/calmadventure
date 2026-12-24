@@ -117,9 +117,9 @@ One Windows desktop, December 2026.
 | `look` | 0.051 ms | 0.053 ms |
 | `take lamp0` | 0.053 ms | 0.243 ms |
 | `north` | 0.035 ms | 0.077 ms |
-| Input that fails to parse | 0.020 ms | 0.025 ms |
+| Input that fails to parse | 0.026 ms | 0.034 ms |
 | Undo snapshot | 0.001 ms | 0.002 ms |
-| Compile | 416 ms | 1,120 ms |
+| Compile | 104 ms | 307 ms |
 
 A path from corner to corner of a grid of 20 by 20 rooms, by all 12 directions, takes about 1.5 ms.
 
@@ -130,6 +130,12 @@ To reproduce:
 ```
 cargo run --release --example census -- games/house.cas
 cargo run --release --example bench -- 1 100
+```
+
+The compiler passes over patterns that couldn't match where it is (`heads.rs`). To check that a change like that alters nothing else, `differ` breaks stories in many small ways, and compares what two builds of `ca` say of them:
+
+```
+cargo run --release --example differ -- old/ca.exe new/ca.exe games/bedroom.cas games/house.cas
 ```
 
 ## 3. Comparison with other machines

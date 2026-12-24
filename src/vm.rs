@@ -110,6 +110,8 @@ pub struct Vm {
     /// Conditions as `logic` sees them, by where the packet is. Keeping
     /// the packet keeps its place from being used again.
     pub(crate) unfolded: HashMap<usize, (Rc<Code>, Rc<Term>)>,
+    /// The patterns of groups, sorted out for matching.
+    pub(crate) heads: crate::heads::QuickMap<Name, Rc<crate::heads::Heads>>,
     /// The versions of a routine, the closest first.
     pub(crate) ordered: HashMap<usize, Rc<Vec<usize>>>,
     /// The next cell's number. It never goes back, even by undo.
@@ -150,6 +152,7 @@ impl Vm {
             reads: None,
             watching: None,
             unfolded: HashMap::new(),
+            heads: Default::default(),
             ordered: HashMap::new(),
             next_cell: 0,
             escaped: Vec::new(),
@@ -162,6 +165,7 @@ impl Vm {
         self.watching = None;
         // Those were cells of the other world
         self.escaped.clear();
+        self.heads.clear();
         std::mem::replace(&mut self.world, world)
     }
 
@@ -266,17 +270,27 @@ impl Vm {
         let stream = stream.into();
         let mut matcher = Matcher::new(stream.clone(), Vec::new());
         matcher.runs_now = true;
+        matcher.within(0, stream.len());
         let found = matcher.group(self, 0, &"root".into(), 0);
         if let Some(signal) = matcher.fault.take() {
             return Err(signal);
         }
         let whole: Vec<Reading> = found.iter().filter(|r| r.end == stream.len()).cloned().collect();
+        let far = |vm: &mut Vm| {
+            let mut again = matcher.thorough();
+            again.group(vm, 0, &"root".into(), 0);
+            again.far
+        };
         let node = match best(0, &whole) {
-            None => return self.misunderstand(&stream, matcher.far, None),
+            None => {
+                let far = far(self);
+                return self.misunderstand(&stream, far, None);
+            }
             Some(reading) => reading.node,
         };
         if let Some(choice) = find_choice(&node) {
-            return self.misunderstand(&stream, matcher.far, Some(choice));
+            let far = far(self);
+            return self.misunderstand(&stream, far, Some(choice));
         }
         let outer = std::mem::replace(&mut self.stream, stream);
         let result = self.eval(&node, Mode::Tell);
@@ -562,6 +576,10 @@ impl Vm {
                 whole.push(reading.clone());
             }
             reached = reached.max(reading.end);
+        }
+        if whole.is_empty() && !matcher.is_thorough() {
+            *matcher = matcher.thorough();
+            return self.whole(matcher, start, group, locals, file, line);
         }
         let Some(reading) = best(start, &whole) else {
             let far = &matcher.far;

@@ -188,6 +188,7 @@ impl Vm {
                 }
                 None => {}
             }
+            matcher.only(self, pos);
             let found = matcher.group(self, pos, &"declaration".into(), 0);
             if let Some(reading) = best(pos, &found) {
                 // In "flag is gold is 5" the name could end in two places
@@ -213,6 +214,7 @@ impl Vm {
                 break;
             }
             let mut matcher = Matcher::new(input.clone(), Vec::new()).from_line(1, breaks.clone());
+            matcher.only(self, start);
             match self.whole(&mut matcher, start, &"phrase".into(), 0, file, 1) {
                 Err(message) => self.errors.push(message),
                 Ok(node) => match self.eval(&node, Mode::Tell) {
@@ -274,6 +276,7 @@ impl Vm {
     /// What the whole statement at `pos` is, if it can be read.
     fn read_whole(&mut self, input: &Rc<Vec<Sym>>, pos: usize) -> Option<Rc<Node>> {
         let mut matcher = Matcher::new(input.clone(), Vec::new());
+        matcher.only(self, pos);
         let found = matcher.group(self, pos, &"phrase".into(), 0);
         let whole: Vec<Reading> = found.iter().filter(|r| matcher.ends_line(self, r.end)).cloned().collect();
         best(pos, &whole).map(|reading| reading.node)
@@ -550,6 +553,7 @@ impl Vm {
             return self.add_def(Def { body: Body::Versions(vec![version]), ..holder }, false);
         };
         self.unfolded.clear();
+        self.heads.clear();
         self.ordered.clear();
         let old = self.world.defs[index].clone();
         let mut versions = match &old.body {
@@ -589,6 +593,7 @@ impl Vm {
     pub fn add_def(&mut self, def: Def, replace: bool) -> Result<usize, String> {
         // Conditions unfolded so far may have used what this replaces
         self.unfolded.clear();
+        self.heads.clear();
         self.ordered.clear();
         match self.known_def(&def) {
             Some(index) if replace => {
