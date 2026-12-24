@@ -633,7 +633,7 @@ The five forms are `[they]`, `[them]`, `[their]`, `[theirs]` and `[themself]`. *
 
 `[they]` is whoever was last named in brackets, or the thing itself in a description. `[Zed.they]` is always Zed.
 
-We have deliberately put a mistake in this example, and it doesn't behave the way you might expect - it never says "zemself". Try to spot the problem.
+We have deliberately put a mistake in this example, and it doesn't behave the way you might expect - it never says "xemself". Try to spot the problem.
 
 ```cas
 Vox is a person in the den
