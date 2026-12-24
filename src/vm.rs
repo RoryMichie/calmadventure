@@ -173,6 +173,15 @@ impl Vm {
         KNOWN_GROUPS.contains(&group)
     }
 
+    /// Whether a verb, as it is with they, is how an action or the verb of a
+    /// relation begins.
+    pub fn has_verb(&self, verb: &str) -> bool {
+        let begins = |words: &str, first: &str| words.split(' ').next() == Some(first);
+        let gerund = crate::english::gerund(verb);
+        let relating = self.world.groups.get(RELATING[0]).into_iter().flatten();
+        self.world.verbs.keys().any(|name| begins(name, &gerund)) || relating.into_iter().any(|i| begins(&self.world.defs[*i].head, verb))
+    }
+
     /// Whether these words start with all the words some phrase begins
     /// with, so that they can't be a new name.
     pub fn begins_phrase(&self, words: &str) -> bool {

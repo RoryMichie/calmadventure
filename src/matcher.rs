@@ -844,11 +844,14 @@ impl Matcher {
             Kind::Verb => {
                 let end = follow.and_then(|l| (pos..line_end(self)).find(|p| self.literal(*p, l)));
                 let words: String = self.input[pos..end.unwrap_or(pos)].iter().filter_map(|c| char_of(*c)).collect();
-                match end {
+                match (end, crate::english::verb_in(&words)) {
                     // Counted as the words of an action are, so that it is
-                    // no worse than asking whether that is being done
-                    Some(end) if crate::english::follows_name(&words) => {
-                        vec![(end, text(self, end), Score { literal: (end - pos) as u32, exact: 1, ..none })]
+                    // no worse than asking whether that is being done. One
+                    // that could be any word counts for nothing, so that it
+                    // is only a verb if it can't be anything else
+                    (Some(end), Some((verb, sure))) => {
+                        let score = if sure || vm.has_verb(&verb) { Score { literal: (end - pos) as u32, exact: 1, ..none } } else { none };
+                        vec![(end, text(self, end), score)]
                     }
                     _ => {
                         self.note(pos, || "a verb, such as takes".into(), None);

@@ -544,6 +544,23 @@ fn a_pronoun_alone_is_about_whoever_was_named_last() {
 }
 
 #[test]
+fn a_verb_after_a_name_can_be_in_either_form() {
+    // What can be read as code still is: the longer name, and a list
+    let source = format!("{CREW}{USING}to use means using\nThe brass is an item in the den\nThe brass lamp is an item in the den\n\
+        when typing \"all\" {{\n  for each who in [Vox, guards, player] {{\n\
+            say \"[The who nod], [the who slowly open] a door[, and wave][, but don't] stop.\"\n\
+            say \"[The who are] here, [the who have the lamp] and [the who use the lamp].\"\n  }}\n\
+            say \"[The brass lamp] and [the brass lamp glow]. [The [Vox, Zed] listed].\"\n}}");
+    assert_eq!(play(&source, 1, &["all"]), ["Vox nods, Vox slowly opens a door, and waves, but doesn't stop.\n\
+        Vox is here, Vox has the lamp and Vox uses the lamp.\n\
+        The guards nod, the guards slowly open a door, and wave, but don't stop.\n\
+        The guards are here, the guards have the lamp and the guards use the lamp.\n\
+        You nod, you slowly open a door, and wave, but don't stop.\n\
+        You are here, you have the lamp and you use the lamp.\n\
+        The brass lamp and the brass lamp glows. Vox and Zed."]);
+}
+
+#[test]
 fn another_verb_goes_with_whoever_had_the_last() {
     let source = format!("{CREW}The lantern is an item in the den\nwhen typing \"all\" {{\n  for each who in [Vox, Kim, guards, player] {{\n    say \"[The who opens] [their] bag[, gets] [a lantern] from it[, and proffers] it to [the Zed].\"\n    say \"[Who.they bow] [and seldom smiles][, but doesn't] speak to [themself].\"\n  }}\n}}");
     assert_eq!(play(&source, 1, &["all"]), ["Vox opens her bag, gets a lantern from it, and proffers it to Zed.\n\

@@ -71,7 +71,7 @@ A hole in a `match` is `(name: kind)`. The kinds:
 * `local`: words to name something by for the rest of a block.
 * `doing`, `does`, `do` and `done`: an action, as in `taking`, `takes`, `to take` and `has taken`. `doing` is also an event.
 * `naming`: words for `@bind-name` to name something by.
-* `verb`: words that begin with a verb as it is after a name, such as `takes` or `isn't`.
+* `verb`: words that begin with a verb in either form, such as `takes`, `take` or `isn't`. Any word could be one, so one that has no -s, isn't irregular, and isn't the verb of an action or a relation counts for nothing in a reading, and is only a verb if it can't be anything else.
 * `memory`: no words. It holds a variable, a new one for each place in the source that uses the pattern, as each `[one of]` needs. Change it only if `@only-asking()` is false.
 * `class`: the name of a class or its plural, where nothing nearer has that name.
 * `block`, `declarations`, `variable`, `property`, `symbol`: as the kernel uses them.

@@ -110,6 +110,9 @@ const VERB_PAIRS: &[(&str, &str)] = &[
     ("tiptoe", "tiptoes"), ("toe", "toes"), ("hoe", "hoes"), ("shoe", "shoes"), ("canoe", "canoes"),
 ];
 
+/// How many of those, from the first, could only be verbs in either form.
+const SURE_PAIRS: usize = 10;
+
 /// Verbs that are the same for anyone.
 const SAME_FOR_ALL: &[&str] = &[
     "can", "could", "will", "would", "shall", "should", "may", "might", "must", "had", "did", "can't", "cannot", "couldn't", "won't",
@@ -151,10 +154,15 @@ fn is_singular(verb: &str) -> bool {
         || (verb.len() > 2 && verb.ends_with('s') && !["ss", "us", "as", "is"].iter().any(|end| verb.ends_with(end)))
 }
 
-/// Whether these words begin with a verb that could follow a name.
-pub fn follows_name(words: &str) -> bool {
+/// The word that would be the verb, if these words begin with one, and whether
+/// it is sure to be, as takes and are would be. Take could be any word.
+pub fn verb_in(words: &str) -> Option<(String, bool)> {
     let verb = split_verb(words).1.to_lowercase();
-    verb.chars().all(|c| c.is_alphabetic() || c == '\'' || c == '-') && (is_singular(&verb) || SAME_FOR_ALL.contains(&verb.as_str()))
+    if !verb.starts_with(char::is_alphabetic) || !verb.chars().all(|c| c.is_alphabetic() || c == '\'' || c == '-') {
+        return None;
+    }
+    let sure = is_singular(&verb) || SAME_FOR_ALL.contains(&verb.as_str()) || VERB_PAIRS[..SURE_PAIRS].iter().any(|(plural, _)| *plural == verb);
+    Some((verb, sure))
 }
 
 /// Words beginning with a verb in the present, in either form, as they are
@@ -253,7 +261,7 @@ pub fn capital(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{follows_name, gerund, gerunds_of_participle, plural, plural_verb, singular_verb};
+    use super::{gerund, gerunds_of_participle, plural, plural_verb, singular_verb, verb_in};
 
     #[test]
     fn verbs_agree() {
@@ -269,11 +277,12 @@ mod tests {
             // Already as wanted
             assert_eq!(singular_verb(she), she);
             assert_eq!(plural_verb(they), they);
-            assert!(follows_name(she), "{she}");
+            assert!(verb_in(she).is_some_and(|(_, sure)| sure), "{she}");
+            assert!(verb_in(they).is_some(), "{they}");
         }
         assert_eq!((singular_verb("can't"), plural_verb("must")), ("can't".into(), "must".into()));
-        for word in ["weight", "is-a thing?", "glass", "take", "2s"] {
-            assert_eq!(follows_name(word), false, "{word}");
+        for (word, wanted) in [("weight", Some(false)), ("glass", Some(false)), ("take", Some(false)), ("are", Some(true)), ("don't", Some(true)), ("2s", None), ("is+a", None), ("", None)] {
+            assert_eq!(verb_in(word).map(|(_, sure)| sure), wanted, "{word}");
         }
     }
 

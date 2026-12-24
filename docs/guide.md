@@ -290,7 +290,7 @@ weight is a property
 def (x) is heavy = x's weight > 100
 the guards's weight is 160
 if the guards are heavy and the guards are not sleepy, say "Clank."
-when the guards become sleepy, say "[The guards nods] off."
+when the guards become sleepy, say "[The guards nod] off."
 when typing "sing", the guards are sleepy
 ```
 ```says
@@ -300,8 +300,6 @@ Clank.
 >sing
 The guards nod off.
 ```
-
-Inside the brackets of a text, still write a verb after a name as it is with *she*, as with `nods` here. It is said as it should be.
 
 With a class, this is about the class and not each thing in it. `coins are shiny` makes every coin shiny that doesn't say otherwise, but `if coins are shiny` doesn't look at the coins.
 
@@ -749,7 +747,7 @@ You bow, and you have to hold on to your hat.
 The guard bows, and they have to hold on to their hat.
 ```
 
-After a name, write the verb as it is with *she*, and after a pronoun, as it is with *they*. It has to be in the present. `report` says something only if the player did it or can see who did.
+After a name, the verb can be as it is with *she* or with *they*, whichever reads better: `[The guards nod]` and `[The guards nods]` say the same. After a pronoun, write it as it is with *they*. It has to be in the present. Any word that can't be anything else is taken for a verb, so a mistyped name can end up in the text: `[the lamp colour]` says "the lamp colours". `report` says something only if the player did it or can see who did.
 
 Only the first verb in the brackets changes. To give the same person another, begin the brackets with a comma, or with `and`, `but`, `or`, `nor` or `yet`:
 
@@ -771,7 +769,7 @@ You open your bag, get a lantern from it, and proffer it to the guard.
 Viv opens her bag, gets a lantern from it, and proffers it to the guard.
 ```
 
-The comma can go before any of the others, and `then` can go before the verb, as in `[, then gets]` and `[and then gets]`. Write the verb as it is with *she*, even if the last one went with a pronoun. It is for whoever last had a verb in brackets, so naming the lantern on the way does no harm. A pronoun after it is about them again.
+The comma can go before any of the others, and `then` can go before the verb, as in `[, then gets]` and `[and then gets]`. This verb can be in either form too, whatever the last one went with. It is for whoever last had a verb in brackets, so naming the lantern on the way does no harm. A pronoun after it is about them again.
 
 ### Pronouns that come first
 
