@@ -337,7 +337,26 @@ if the lamp is a lit item, say 4
 
 `random` picks one, which can be told things: `someone random takes a random treasure`.
 
-What can follow the class: an adjective, `that is ...` or `who is ...`, `whose worth > 5`, `in the den`, `other than Bob`, and `(called x)`, which names what was found.
+What can follow the class: an adjective, `that is ...`, `which is ...` or `who is ...`, `whose worth > 5`, `in the den`, `other than Bob`, and `(called x)`, which names what was found.
+
+These are how a rule says what it is about. A routine with `is` in its name is a condition you can use here too:
+
+```cas
+The lamp is an item in the den
+The rug is an item in the den
+def (x) is flammable = x is the lamp
+
+burning is an action of person
+before burning something which is not flammable, refuse "That won't catch."
+when burning something, say "Whoosh."
+
+player.burn rug
+player.burn lamp
+```
+```says
+That won't catch.
+Whoosh.
+```
 
 ## Text
 

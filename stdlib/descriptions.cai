@@ -16,13 +16,14 @@ match in qualified at primary: (quality: property) (rest: qualified) = rest and 
 match in qualified at primary: (quality: quality) (rest: qualified) = rest and quality
 
 // And what can come after: someone asleep in the den other than Bob. What
-// follows "who" and "that" is read as if it began with "it", and what
+// follows "who", "that" and "which" is read as if it began with "it", and what
 // follows "whose" as if it began with "its".
 
 match in trait at postfix: (quality: property) = @peek(@property-address(it, quality))
 match in trait at postfix: (quality: quality) = quality
 match in trait at postfix: who (fact: its phrase) = fact
 match in trait at postfix: that (fact: its phrase) = fact
+match in trait at postfix: which (fact: its phrase) = fact
 match in trait at postfix: whose (fact: whose phrase) = fact
 match in trait at postfix: other than (x: phrase up to postfix) = not (it suits x)
 match in trait at postfix: (called (name: naming)) = @bind-name(name)
