@@ -629,6 +629,12 @@ Bob has the milk. It isn't your milk.
 
 Say whose pronouns are what, and then write *they* in the brackets, whoever it is about.
 
+The five forms are `[they]`, `[them]`, `[their]`, `[theirs]` and `[themself]`. *They* is used because no two of its forms are the same, where *her* could be either of two.
+
+`[they]` is whoever was last named in brackets, or the thing itself in a description. `[Zed.they]` is always Zed.
+
+This example has a mistake in it. Zed is meant to wave at Vox and then at xemself, but that isn't what it says. See if you can spot why:
+
 ```cas
 Vox is a person in the den
 Vox's pronouns are she
@@ -649,9 +655,7 @@ Vox waves. You wave back at her.
 Xe waves too, at her and then at herself.
 ```
 
-The five forms are `[they]`, `[them]`, `[their]`, `[theirs]` and `[themself]`. *They* is used because no two of its forms are the same, where *her* could be either of two.
-
-`[they]` is whoever was last named in brackets, or the thing itself in a description. `[Zed.they]` is always Zed. That's what went wrong at the end of the example: Vox was the last to be named, so it should have been `[Zed.themself]`.
+`[Vox.them]` names Vox, so the `[themself]` after it is Vox as well. It should be `[Zed.themself]`.
 
 Pronouns can be `it`, `he`, `she`, `they` or `plural`, which is for a group such as the guards. A person is `they` and anything else is `it` until you say otherwise.
 
