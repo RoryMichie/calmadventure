@@ -28,7 +28,7 @@ A guard on such a command is tried on each thing alone. `all` is narrowed to tho
 match in command: take/get/remove (item: each removable) from/off (holder: reachable) provided item is in holder = player.take item from holder
 ```
 
-The same command without the guard comes after it, and takes the rest, so that the action can say `The ruby isn't in the box.`
+The same command without the guard comes after it, and takes the rest, so that the action can say `The ruby isn't in the box.` If there is nothing there to take, `take all from box` is `player.take from box`, an action with no noun, so that the box being closed or a rule about it can be what is said.
 
 `all` where only one thing can go is reported as `all`, and anything else that can't be read as before.
 
@@ -358,6 +358,8 @@ The preposition is not checked: a rule about putting in the box also answers put
 An action and what follows it is a fact. Told, it happens: `the guard takes the lamp`. Asked, it is true while that is going on: `if the guard is taking the lamp`, or `takes`. With no subject it is about the player: `if taking the lamp`. There is no passive.
 
 `player.take lamp` does it whether it is told or asked. Its answer is whether it worked: false if something stopped it in the trying or the doing. The action is found from the -ing form of `take`.
+
+`lamp.weight` is the lamp's weight, if there is no action of that name. An action's words count as named in full and a property's don't, so the action wins wherever each is declared.
 
 ## Descriptions
 

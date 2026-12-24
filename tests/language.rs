@@ -95,7 +95,12 @@ fn things_can_be_taken_from_others() {
     let source = format!("{THINGS}The gold coin is an item in the box\nThe bag is a container in the den\nThe ruby is an item in the bag\nThe chest is a container in the den\nthe chest is openable\nThe wig is an item in the chest\nThe slot is an item in the box\nthe slot is fixed\n");
     let all = |lines: &[&str]| play(&source, 1, lines);
     // All is only what is in there, and can be taken
-    assert_eq!(all(&["take all from box", "take all from box"]), ["Pearl: Taken.\nGold coin: Taken.", "There is nothing to do that with."]);
+    assert_eq!(all(&["take all from box", "take all from box"]), ["Pearl: Taken.\nGold coin: Taken.", "There is nothing to take from the box."]);
+    // What it is from can say why there is nothing, whatever it is
+    assert_eq!(all(&["take all from chest", "take everything from bob", "take all off rug", "take all from me"]), ["The chest is closed.", "There is nothing to take from Bob.", "There is nothing to take from the rug.", "There is nothing to take from you."]);
+    assert_eq!(all(&["take lamp from bob", "take all from moon"]), ["Bob doesn't have the brass lamp.", "You can't see any such thing."]);
+    let guarded = format!("{source}when trying to take from Bob, refuse \"Bob glares.\"\nwhen typing \"rob\", player.take from Bob\n");
+    assert_eq!(play(&guarded, 1, &["take all from bob", "take lamp from bob", "rob", "take lamp"]), ["Bob glares.", "Bob glares.", "Bob glares.", "Taken."]);
     assert_eq!(all(&["get all but pearl from the box", "remove lamp off table"]), ["Gold coin: Taken.", "Taken."]);
     // The coin that is in the box is the one meant
     assert_eq!(all(&["take coin from box"]), ["Taken."]);
@@ -111,6 +116,15 @@ fn things_can_be_taken_from_others() {
     // Rules can be about both
     let rule = format!("{source}when taking the pearl from the box, say \"Pop!\" instead\nwhen typing \"order\", Bob.take ruby from bag\n");
     assert_eq!(play(&rule, 1, &["take pearl from box", "order"]), ["Pop!", "Bob takes the ruby."]);
+}
+
+#[test]
+fn a_dot_reads_a_property_unless_it_is_an_action() {
+    let source = "weight is a property\nshiny and glowing are adjectives\nThe lamp is an item in the den\nthe lamp's weight is 5\nthe lamp is shiny\nthe lamp's location's description is \"Dim.\"\nchore is a property\nthe lamp's chore is {say \"Swept.\"}\n\
+        when typing \"weigh\" {\n  lamp.weight is lamp.weight + 1\n  lamp.weight += 1\n  say \"[lamp.weight] [the lamp's weight]\"\n}\nwhen typing \"where\", say lamp.location.description\nwhen typing \"chore\", lamp.chore\n\
+        when typing \"ask\", if lamp.shiny and not lamp.glowing, say \"Shiny.\"\n\
+        // An action even though it is declared after\nwhen typing \"polish\", player.polish\npolish is an adjective\npolishing is an action of person\nwhen polishing, say \"Rub rub.\"";
+    assert_eq!(play(source, 1, &["weigh", "where", "chore", "ask", "polish"]), ["7 7", "Dim.", "Swept.", "Shiny.", "Rub rub."]);
 }
 
 #[test]

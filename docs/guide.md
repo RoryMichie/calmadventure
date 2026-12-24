@@ -218,6 +218,8 @@ say Tripod's legs
 
 A property is looked for on the thing, then on its class, then on that class's parent. Nothing is copied when a thing is made, so changing the class changes everything that hasn't a value of its own. A property nobody has set is `nothing`.
 
+`Rex.legs` is another way to write `Rex's legs`, and `Tom.wild` asks whether Tom is wild. If the word is also an action, it is the action: `box.open` tells the box to open something, so ask `if the box is open`.
+
 A class has one parent, or none if it `is a class`. For something that cuts across classes, use an adjective, which any thing can have.
 
 ```cas
@@ -862,6 +864,17 @@ It's jammed.
 ```
 
 `mill.grind grain` is another way to write `the mill grinds the grain`.
+
+Taking can be from something: a container, a supporter or a person. A rule about that is asked whatever is taken, and even if there turns out to be nothing:
+
+```cas
+Bob is a person in the den
+when trying to take from Bob, refuse "Bob glares at you."
+```
+```play
+>take all from bob
+Bob glares at you.
+```
 
 ### Actions for a class of your own
 

@@ -119,6 +119,9 @@ def cost of (how) from (here) to (there) for (who) {
 
 def it = @it()
 match at postfix: (owner)'s (name: property) = @peek(@property-address(owner, name))
+// The same, for those used to it. If the word is an action too, as open is,
+// box.open is the box doing it: see actions.cai.
+match at postfix: (owner).(name: property) = @peek(@property-address(owner, name))
 match its (name: property) = @peek(@property-address(@it(), name))
 match at comparison: (x) is (adjective: property) = @fact(@peek(@property-address(x, adjective)), @poke(@property-address(x, adjective), true), @poke(@property-address(x, adjective), false))
 

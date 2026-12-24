@@ -68,14 +68,27 @@ when someone inventories {
   if actor is player or actor is visible, say "[the actor is] carrying [if actor's contents, actor's contents listed else "nothing"]."
 }
 
+// Taking can be from something: a container, a supporter, or a person. With
+// no noun it is only from them, as in player.take from Bob, which is what
+// taking all of nothing is.
 when someone tries to take {
-  if noun is actor, refuse player "You are always self-possessed."
-  if noun is in actor, refuse player "You already have [the noun]."
   if second noun is a container and second noun is not see-through, refuse player "[the second noun is] closed."
-  if second noun is not nothing and noun is not held by second noun, refuse player "[the noun isn't] [if second noun is a supporter, "on" else "in"] [the second noun]."
-  if noun is fixed or noun is scenery, refuse player "That's fixed in place."
+  unless noun is nothing {
+    if noun is actor, refuse player "You are always self-possessed."
+    if noun is in actor, refuse player "You already have [the noun]."
+    if second noun is not nothing and noun is not held by second noun, refuse player not there
+    if noun is fixed or noun is scenery, refuse player "That's fixed in place."
+  }
+}
+def not there {
+  if second noun is a gen-actor {
+    "[the second noun doesn't] have [the noun]."
+  } else {
+    "[the noun isn't] [if second noun is a supporter, "on" else "in"] [the second noun]."
+  }
 }
 when someone takes {
+  if noun is nothing, refuse player "There is nothing to take from [the second noun]."
   if noun is a gen-actor, refuse player "I don't suppose [the noun] would care for that."
   move noun to actor
 }
@@ -109,6 +122,8 @@ when typing "inventory/inv/i", player.inventory
 // that can't be read is answered by.
 match in command: take/get/remove (item: each removable) from/off (holder: reachable) provided item is in holder = player.take item from holder
 when typing "take/get/remove [item: each removable] from/off [holder: reachable]", player.take item from holder
+match in command: take/get/remove all/everything from/off (holder: reachable) provided nothing to take from holder = player.take from holder
+def nothing to take from (holder) = (things all-removable where it is in holder) is empty
 when typing "take/get [item: each ground]", player.take item
 when typing "pick up [item: each ground]", player.take item
 when typing "drop [item: each held]", player.drop item
