@@ -1,38 +1,62 @@
-//! That docs/cavm.md has the right numbers: every host call under its own,
-//! nothing that isn't there any more, and the format of a story file.
+//! That docs/cavm.md has the right numbers, names and flags for every
+//! opcode, nothing that isn't there any more, and the right file format.
 
-use calmadventure::code::HOST;
+use calmadventure::code::*;
 use calmadventure::file::write_world;
 use calmadventure::host::HostCall;
+use calmadventure::vm::Mode;
 use calmadventure::world::World;
 
 const SPEC: &str = include_str!("../docs/cavm.md");
 
-/// The number and name of each host call in the spec's tables, and whether
-/// it is marked as changing the world.
-fn listed() -> Vec<(usize, String, bool)> {
-    SPEC.lines()
-        .filter_map(|line| {
-            let (number, rest) = line.strip_prefix("| ")?.split_once(" | `@")?;
-            let (name, rest) = rest.split_once('(')?;
-            let (_, after) = rest.split_once('`')?;
-            Some((number.parse().ok()?, name.to_string(), after.starts_with(" *")))
-        })
-        .collect()
+/// The number, name and flags of each opcode a section has an entry for,
+/// in the order they come.
+fn entries(section: &str) -> Vec<(u8, String, Vec<String>)> {
+    let from = SPEC.find(&format!("\n## {section}")).unwrap() + 1;
+    let to = SPEC[from..].find("\n## ").map_or(SPEC.len(), |end| from + end);
+    let mut found = Vec::new();
+    // What comes before the first entry is about how they are written
+    for entry in SPEC[from..to].split("\n### ").skip(1) {
+        for line in entry.lines() {
+            let Some((number, rest)) = line.split_once("  ") else { continue };
+            let Ok(number) = number.parse() else { continue };
+            let name = rest.split_whitespace().next().unwrap().to_string();
+            let flags = rest.split('[').skip(1).filter_map(|f| f.split_once(']')).map(|(f, _)| f.to_string()).collect();
+            found.push((number, name, flags));
+        }
+    }
+    found
 }
 
 #[test]
 fn every_host_call_is_in_the_spec() {
-    let real: Vec<_> = HostCall::ALL.iter().map(|call| (HOST as usize + *call as usize, call.name().to_string(), call.writes())).collect();
-    assert_eq!(listed(), real);
+    let real: Vec<_> = HostCall::ALL
+        .iter()
+        .map(|call| {
+            let flags = [
+                ("lazy", call.is_form()),
+                ("writes", call.writes()),
+                ("eval only", !call.can(Mode::Tell)),
+                ("retract", call.can(Mode::Untell)),
+            ];
+            let flags: Vec<String> = flags.iter().filter(|(_, is)| *is).map(|(flag, _)| flag.to_string()).collect();
+            (HOST + *call as u8, call.name().to_string(), flags)
+        })
+        .collect();
+    assert_eq!(entries("12. "), real);
 }
 
 #[test]
-fn forms_are_marked() {
-    for call in HostCall::ALL {
-        let row = SPEC.lines().find(|line| line.starts_with("| ") && line.contains(&format!(" | `@{}(", call.name()))).unwrap();
-        assert_eq!(row.contains("| Form. "), call.is_form(), "{row}");
-    }
+fn every_core_opcode_is_in_the_spec() {
+    let real = [
+        (NOTHING, "nothing"), (FALSE, "false"), (TRUE, "true"), (NUMBER, "number"), (VALUE, "value"), (THING, "thing"),
+        (VARIABLE, "variable"), (HOLE, "hole"), (HELD, "held"), (PASSED, "passed"), (PLACE, "place"), (PACKET, "closure"),
+        (BLOCK, "block"), (LETS, "block"), (LET, "let"), (LIST, "list"), (KNOWING, "using"), (DEFERRED, "deferred"),
+        (CALL, "call"), (CHOICE, "undecided"), (AGAIN, "again"), (ONCE, "once"), (LATER, "later"),
+    ];
+    let listed: Vec<_> = entries("11. ").into_iter().map(|(number, name, _)| (number, name)).collect();
+    let real: Vec<_> = real.iter().map(|(number, name)| (*number, name.to_string())).collect();
+    assert_eq!(listed, real);
 }
 
 #[test]

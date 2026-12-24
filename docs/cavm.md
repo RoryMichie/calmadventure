@@ -1,130 +1,129 @@
 # The CalmAdventure Virtual Machine
 
-What the CAVM is and exactly how it behaves: its model, its numbers, how it compares with other machines for interactive fiction, its file format, and every opcode. `design.md` describes the language; this is what the language is compiled to.
-
-This describes format 14. The source is the authority where the two disagree, and each part says which file it is in. `tests/spec.rs` checks that the opcode numbers and the format number here are the real ones.
+Specification, format 14.
 
 1. Overview
 2. Statistics
 3. Comparison with other machines
 4. Values
-5. The world
-6. Code
-7. Running
-8. Streams and matching
+5. Machine state
+6. Instruction encoding
+7. Execution
+8. Parsing
 9. Turns, undo and saving
-10. Story files
+10. Story file format
 11. Core opcodes
 12. Host calls
 
+The implementation in `src/` is authoritative. `tests/spec.rs` checks opcode numbers, names and flags against it.
+
 ## 1. Overview
 
-The CAVM runs one kind of thing: a **world**. A world holds the story's things, variables, patterns and code. The compiler leaves one behind, a story file is one written down, a saved game is another, and undo goes back to an earlier one.
+The CAVM is an expression-tree interpreter with dynamic typing, first-class closures and a built-in parser.
 
-Everything that happens is the same loop:
+* **Code** is an expression tree, serialised in prefix order: opcode, immediates, then operand expressions. There is no operand stack, no registers, no jumps and no program counter that a program can see.
+* **Memory** isn't addressable. State consists of objects, variables and lists, and is only reached through typed values.
+* **Input** is parsed by the machine, using grammar productions stored in the story. The compiler uses the same parser.
+* **Evaluation** has three modes, so one expression can serve as a test, an assignment and its reverse.
 
-1. Take a **stream**, a list of symbols. What the player types is one.
-2. Match it against the group of patterns called `root`.
-3. Run the code of the pattern that matched.
+The main loop:
 
-Four things about it are unusual:
+1. Build a token stream, for example from a line of input.
+2. Parse it with `root` as the start symbol.
+3. Execute the resulting expression.
 
-* **Code is a tree.** An instruction is followed directly by the instructions for its operands. There is no operand stack, there are no registers, and there are no jumps.
-* **Code runs in a mode.** The same instruction can ask whether something is so, make it so, or make it not so.
-* **Parsing is part of the machine.** The matcher that reads the player's commands is the one that reads source, and the compiler is the same VM.
-* **Conditions can be examined.** The machine can work out whether one condition implies another, and what could make one true. Rules depend on this.
+### Terms
 
-It has no addressable memory. A story can't see bytes, and values are only made by instructions.
+| Here | In the language and its docs |
+| --- | --- |
+| object | thing |
+| class | class; an object used as another's prototype |
+| parameter | hole |
+| production, nonterminal | pattern, group |
+| evaluate, assert, retract | ask, tell, tell not to be so |
+| environment | none; what lexical scope refers to |
 
 ## 2. Statistics
 
-### Size of the machine
+### Instruction set
 
-| What | How many |
+| | |
 | --- | --- |
-| Core opcodes | 23, numbered 0 to 22 |
-| Host calls | 109, numbered 32 to 140 |
-| Opcodes in all | 132 |
-| Free numbers | 9 for core opcodes, 115 for host calls |
-| Types of value | 12, counting nothing |
-| Modes | 3 |
-| Source | about 8,900 lines of Rust, compiler and player included |
-| `ca.exe` | 3.2 MB, with the standard library in it |
+| Core opcodes | 23 (0 to 22) |
+| Host calls | 109 (32 to 140) |
+| Unassigned | 23 to 31, 141 to 255 |
+| Mean instruction length | 2.2 bytes, immediates included |
+| Deepest expression in the sample stories | 15 |
 
 ### Limits
 
-| What | Limit |
+| | |
 | --- | --- |
-| Numbers | 64 bits, signed. Overflow is a fault, and never wraps |
-| Things | about 4 billion by number, though only the first 3 billion or so can be used as property keys |
-| Properties | about 1 billion (2^30) |
-| Calls inside calls | 4,000, then a fault |
-| `@range` | 1,000,000 numbers |
-| Undo | 200 turns, kept by the player program and not the VM |
-| Things remembered as mentioned | 64 |
-| Words in a name | 8 |
-| Unfolding a condition | 60 deep, after which that part counts as unknown |
-| Text, lists, code | no fixed limit but memory |
+| Integers | signed 64-bit; overflow faults |
+| Object IDs | 32-bit |
+| Property IDs | 30-bit |
+| Call depth | 4,000 |
+| `range` | 1,000,000 elements |
+| Undo | 200 turns, held by the host |
+| Native stack | 1 GB reserved |
+| Text, lists, code | bounded by memory |
 
-The interpreter runs on a thread with 1 GB of stack reserved, since both matching and running recurse.
+### Story sizes
 
-### Story files
+Built with `--release`.
 
-Built with `--release`:
+| Story | Source lines | File | Uncompressed | Bytecode | Instructions |
+| --- | --- | --- | --- | --- | --- |
+| `guess.cas`, no library | 40 | 481 B | 2.8 KB | 155 B | 76 |
+| `bedroom.cas` | 13 | 6.2 KB | 32.6 KB | 10.2 KB | 4,582 |
+| `house.cas` | 70 | 7.0 KB | 34.6 KB | 11.2 KB | 5,038 |
+| `blackjack.cas` | 98 | 7.9 KB | 36.8 KB | 11.6 KB | 5,227 |
+| Generated, 100 rooms, 576 objects | 1,504 | 10 KB | | | |
 
-| Story | Source lines | File | Uncompressed | Code | Instructions | Definitions kept |
-| --- | --- | --- | --- | --- | --- | --- |
-| `guess.cas`, no library | 40 | 481 B | 2.8 KB | 155 B | 76 | 8 of 157 |
-| `bedroom.cas` | 13 | 6.2 KB | 32.6 KB | 10.2 KB | 4,582 | 118 of 568 |
-| `house.cas` | 70 | 7.0 KB | 34.6 KB | 11.2 KB | 5,038 | 123 of 571 |
-| `blackjack.cas` | 98 | 7.9 KB | 36.8 KB | 11.6 KB | 5,227 | 192 of 577 |
-| 100 rooms, 576 things | 1,504 | 10 KB | | | | |
+The standard library accounts for about 6 KB. The generated story is repetitive, so it compresses unusually well. A save contains the whole state, code included: 7.5 KB for `house.cas`.
 
-So the standard library costs about 6 KB, and a story adds little to that. The 100 rooms are very alike, which flatters the compression; a story with a lot of prose will be bigger. A saved game holds the whole world, code included, so it is about the size of its story: 7.5 KB for `house.cas`.
+### Instruction frequency
 
-### Instructions
+Static counts in `house.cas`. Core opcodes are 58% of the total, and 83 of the 132 opcodes occur.
 
-With the library, an instruction takes 2.2 bytes on average, operand numbers included. The deepest nesting in one piece of code is 15. About 60% are core opcodes and the rest host calls. In `house.cas` the commonest are:
-
-| Instruction | Share |
+| Opcode | Share |
 | --- | --- |
 | `variable` | 9.5% |
 | `value` | 8.3% |
 | `thing` | 7.4% |
 | `hole` | 6.6% |
-| `@fact` | 5.5% |
+| `fact` | 5.5% |
 | `call` | 5.3% |
 | `once` | 4.2% |
 | `later` | 4.0% |
-| `@equal` | 3.6% |
+| `equal` | 3.6% |
 | `closure` | 3.5% |
-
-It uses 83 of the 132 opcodes.
 
 ### Speed
 
-Measured on one Windows PC in December 2026, so treat these as proportions.
+One Windows desktop, December 2026.
 
-| What | Time |
+| Operation | Time |
 | --- | --- |
-| Adding one to a variable in a loop, about 10 instructions | 225 ns |
+| One instruction, on average | about 20 ns |
+| Loop iteration: compare, increment a variable | 225 ns |
 | The same through a call | 300 ns |
-| The same, adding to the end of a list too | 337 ns |
-| One call of a recursive `fib` | 253 ns |
+| The same with a list append | 337 ns |
+| One call of recursive `fib` | 253 ns |
 
-| In play | 1 room, 48 things | 100 rooms, 576 things |
+| Operation | 1 room, 48 objects | 100 rooms, 576 objects |
 | --- | --- | --- |
-| Reading the story file | 0.55 ms | 1.23 ms |
+| Load a story file | 0.55 ms | 1.23 ms |
 | `look` | 0.043 ms | 0.044 ms |
 | `take lamp0` | 0.050 ms | 0.240 ms |
 | `north` | 0.031 ms | 0.064 ms |
-| A command that isn't understood | 0.017 ms | 0.023 ms |
-| A snapshot for undo | 0.001 ms | 0.001 ms |
-| Compiling | 288 ms | 856 ms |
+| Input that fails to parse | 0.017 ms | 0.023 ms |
+| Undo snapshot | 0.001 ms | 0.001 ms |
+| Compile | 288 ms | 856 ms |
 
-An instruction takes about 20 ns. `take` grows here because each room of this test has its own rules for taking, and every one has its condition asked.
+`take` scales with the number of rules on that action, since every condition is evaluated. The generated story has some for each room.
 
-To measure again:
+To reproduce:
 
 ```
 cargo run --release --example census -- games/house.cas
@@ -133,136 +132,166 @@ cargo run --release --example bench -- 1 100
 
 ## 3. Comparison with other machines
 
-The facts about the others come from their own specifications, linked at the end of this section. I haven't timed them against the CAVM, so nothing here says how much faster they are.
+The others were not benchmarked. Their entries come from their specifications, except for the last row, which is general knowledge.
 
 | | CAVM | Z-machine | Glulx | T3 (TADS 3) | Å-machine (Dialog) |
 | --- | --- | --- | --- | --- | --- |
-| Kind | tree | stack and variables | stack and memory | stack | registers and unification |
-| Word | typed values, 64-bit numbers | 16 bits | 32 bits | typed values, 32-bit numbers | 16 bits, tagged |
+| Architecture | expression tree | stack and variables | stack and memory | stack | registers, unification |
+| Word | typed values, 64-bit integers | 16-bit | 32-bit | typed values, 32-bit integers | 16-bit tagged |
 | Opcodes | 132 | 121 over all versions | 150 | 157 | not counted |
-| Addressable memory | none | yes | yes | no, objects and pools | an area for objects and variables |
-| Largest story | no fixed limit | 128, 256 or 512 KB by version | 4 GB | 32-bit offsets | not checked |
-| Memory management | reference counts | by the story | by the story, with a heap to ask for | garbage collected | heaps wound back on failure |
-| Player's commands | the machine's matcher | split into dictionary words; the story does the rest | by the story | by the story | split into words; the story does the rest |
-| Undo | an earlier world | a saved copy of the state | a saved copy of the state | a log of changes | a saved copy of the state |
-| Output | text | text, windows, styles, sound | through Glk | by intrinsic functions | text, with styles |
+| Addressable memory | no | yes | yes | no | partly |
+| Maximum story | none set | 128, 256 or 512 KB by version | 4 GB | 32-bit offsets | not checked |
+| Memory management | reference counting | manual | manual, with `malloc` | garbage collection | heaps reset on backtracking |
+| Parsing | full grammar in the VM | tokeniser and dictionary | in the story | in the story | tokeniser and dictionary |
+| Undo | persistent snapshots | state copy | state copy | change log | state copy |
 | Implementations | one | many | several | few | several |
 
-### The Z-machine
+**Z-machine.** A conventional 16-bit processor with a built-in object tree, dictionary and text compression. Grammar, rules and the world model are compiled code in each story. The CAVM implements these in the machine, which makes stories smaller and the machine far harder to reimplement. The Z-machine's object tree is fixed; the CAVM's containment is an ordinary pair of inverse properties, declared by the library.
 
-The Z-machine is a small computer. It has bytes at addresses, a program counter and a stack of 16-bit words, and its instructions are the kind any processor has: add, load, jump if equal. It knows a little about interactive fiction, chiefly a tree of objects with attributes and properties, and a dictionary. Grammar, rules and the world model are compiled into the story.
+**Glulx.** A 32-bit version of the same idea, with I/O delegated to Glk. It is a general compilation target, which the CAVM isn't. Glulx is versioned for backward compatibility and has feature queries. The CAVM rejects any file whose format number differs from its own.
 
-The CAVM puts the line much higher. `@run-rules` and `@search-history` are single instructions, and matching a command isn't an instruction at all. That makes stories small and the machine large. A Z-machine interpreter is a reasonable project for one person working from the standard. A second CAVM would have to reproduce the matcher, the comparison of conditions and the English word forms, and there isn't one.
+**T3.** The closest in level: typed values, managed objects and closures, and undo in the VM. Its instruction set is a conventional stack machine's. Undo is a log of changes since each savepoint. The CAVM keeps complete states instead, sharing unmodified parts between them with copy-on-write.
 
-The object trees differ too. The Z-machine's is built in, where the CAVM has only properties, of which a pair can be each other's inverse. `location` and `contents` are such a pair, made by a line of the library.
+**Å-machine.** Puts Dialog's unification and backtracking into the instruction set, as the CAVM does with evaluation modes and parsing. It is designed to fit 8-bit computers.
 
-### Glulx
+**Costs of this design**
 
-Glulx is the Z-machine's idea without the 16-bit limits, with input and output handed to Glk. It is the most like an ordinary processor of any here, so it is a good target for a compiler, and other languages have been compiled to it. Nobody could sensibly do that with the CAVM, which has nothing resembling memory.
+* Dispatch is a recursive call per instruction, and parameters are looked up by name, so computation is slow.
+* State has no program counter or call stack in it, so saving is only possible between turns.
+* The file format mirrors the Rust types, and parts of the behaviour are defined only by the implementation.
 
-It also numbers its versions so that old stories keep working, and has a way to ask an interpreter what it supports. The CAVM refuses any file of another format. That suits a language that changes every week, and will have to change before stories are meant to last.
+**Benefits**
 
-### T3
+* Undo, save, restart and story files share one mechanism.
+* Bytecode decompiles directly to an expression tree (`ca list`).
+* Mode errors are found at compile time.
+* A fault aborts one turn and can't corrupt memory.
 
-T3 is the closest in spirit: typed values, objects and lists that look after themselves, closures, and undo as a service of the machine. It is a stack machine with a conventional instruction set, and what its library does with rules and parsing is ordinary code.
-
-Its undo is a log of what changed since each savepoint. The CAVM keeps whole earlier worlds instead, which cost little because each shares with the next everything a turn didn't touch. The first change to a shared list or thing in a turn copies it.
-
-### The Å-machine
-
-The Å-machine also builds a language's central idea into its instructions: unification and choice points, for Dialog's way of trying one thing after another. The CAVM's equivalents are its modes and its matcher. The Å-machine is made to be small enough for a Commodore 64, and the CAVM isn't.
-
-### What the design costs
-
-* **Speed per instruction.** Each one is reached by a recursive call, and what a hole holds is found by comparing names. A turn is still far below what anyone could notice, because so much happens in each instruction. Long calculations in a story will be slow.
-* **Saving only between turns.** A world has no program counter or stack in it, so there is nothing to say where in the middle of some code the story had got to. `@save` ends the turn that asks for it.
-* **Portability.** The file format is a Rust program's data written down, and some behaviour is only defined by that program.
-
-### What it buys
-
-* Undo, saving, restarting and story files are one mechanism.
-* A story can be listed back as readable code, with `ca list`.
-* The compiler can check that nothing is asked that only does something, or the other way round.
-* A fault stops one turn and never the program, since there is no memory to corrupt.
-
-Sources: [Z-Machine Standards Document 1.1](https://inform-fiction.org/zmachine/standards/current/index.html), [Glulx specification](https://eblong.com/zarf/glulx/Glulx-Spec.html), [T3 VM technical documentation](https://www.tads.org/t3doc/doc/techman/t3spec.htm), [Å-machine specification 0.3](https://www.linusakesson.net/dialog/aamachine/aam-specification-0.3.txt), which is not the latest.
+Sources: [Z-Machine Standards Document 1.1](https://inform-fiction.org/zmachine/standards/current/index.html), [Glulx specification](https://eblong.com/zarf/glulx/Glulx-Spec.html), [T3 VM technical documentation](https://www.tads.org/t3doc/doc/techman/t3spec.htm), [Å-machine specification 0.3](https://www.linusakesson.net/dialog/aamachine/aam-specification-0.3.txt) (not the latest).
 
 ## 4. Values
 
-In `world.rs`. Values have types, and the places that hold them don't.
+### 4.1 Types
 
-| Type | What it is |
-| --- | --- |
-| nothing | No value |
-| bool | True or false |
-| number | A 64-bit signed integer |
-| text | Unicode text |
-| template | A list of parts, each a text or something to render. It can also carry the thing it was read from, which is `it` while it is rendered |
-| closure | Code and the frame it was made in |
-| thing | The number of an object |
-| property | The number of a property |
-| variable | The number of a variable, and not what is in it |
-| pointer | A place: a variable, a thing's property, or a cell |
-| list | Any values, in order |
-| stream | A list of symbols |
+```
+nothing             the null value
+bool
+number              i64
+text                immutable Unicode string
+template            list of parts, concatenated when rendered; optional `it` object
+closure             code + environment
+thing               object ID
+property            property ID
+variable            global variable ID (a reference, not the contents)
+pointer             reference to a variable, an object's property, or a cell
+list                sequence of values
+stream              sequence of tokens
+```
 
-Lists and texts are values: changing a list in one place changes no other.
+Lists and texts have value semantics. Assignment never aliases. Lists are copied on write, and only if shared.
 
-**Truth.** Nothing, false, 0, an empty text and an empty list are false. Everything else is true, including an empty template: `if ""` is true, since `""` in source is a template that hasn't been rendered.
+A **cell** holds the current value of a `let` variable. Cells are internal, and `type` never returns one.
 
-**Equality.** Two texts or templates are equal if they render to the same text. Otherwise two values are equal if they have the same type and contents. The items of two lists are compared as they are and not rendered, so there a text never equals a template. Closures are equal if their code and frames are.
+### 4.2 Truth
 
-**Rendering** turns a value into text, by these rules:
+False: nothing, `false`, `0`, the empty text, the empty list. Everything else is true, including a template that would render as empty.
 
-* nothing: no text
-* a bool: `true` or `false`
-* a number: its digits
-* a thing or property: its name. A thing used as a property is `exit`
-* a variable or pointer: what it holds, rendered
-* a closure: its answer when run, rendered
-* a list: its items, as `a, b, and c`
-* a template: each part rendered and joined. When it is being said and not only rendered, a part that isn't a fixed text and starts a sentence is given a capital
+### 4.3 Equality
 
-## 5. The world
+* Text or template against text or template: compared after rendering.
+* Anything else: same type and same contents. Elements of a list are compared structurally, without rendering.
+* Closures: same code and same environment.
 
-In `world.rs`. These are its fields, in the order they are written to a file.
+### 4.4 Rendering
 
-| Field | What it holds |
-| --- | --- |
-| `metas` | What each symbol below zero stands for: a name, or a value |
-| `defs` | Definitions: patterns and routines, with their code |
-| `groups` | For each group of patterns, the numbers of its definitions |
-| `scopes` | For each scope, the definition that lists its things |
-| `levels` | Precedence levels the story added |
-| `names` | What each global name is: a thing, a variable or a property |
-| `objects` | Things |
-| `variables` | The value of each variable |
-| `cells` | The values of names made by `let` |
-| `properties` | The name of each property |
-| `inverses` | Pairs of properties: one that holds a thing, and the list of what holds each thing in it |
-| `it` | What `it` is now |
-| `mentioned` | Things that have been named, the latest last |
-| `random` | The state of the dice |
-| `seen` | Hashes of the source files read |
-| `story` | A hash of all the source, which says which story this is |
-| `fixed_dice` | Whether to play with the same dice each time |
-| `verbs` | Actions and events by their names |
-| `turn` | The number of turns begun |
-| `deeds` | What has been done, with the turns it was last tried and last worked |
-| `memories` | Conditions whose past is followed |
-| `remembered` | For each memory and thing, the last turn it was true, once it has stopped being so |
-| `watches` | Conditions with something to run when they become true |
-| `watching` | Whether play has begun, as far as watches go |
+Conversion to text.
 
-**A thing** has a name, whether that is a proper name, other names, a class, and its own properties. A class is a thing that others name as theirs.
+```
+nothing             ""
+bool                "true" or "false"
+number              decimal
+text                itself
+thing, property     its name
+variable, pointer   the value referred to, rendered
+closure             the result of calling it, rendered
+list                "a, b, and c"
+template            each part rendered, then concatenated
+```
 
-**Reading a property** looks at the thing, then its class, then that one's class. If nothing has it, it is nothing. If a closure is found, it is run with `it` as the thing that was asked, whichever class it came from. A template found is given that thing to keep as its `it`.
+A template with an `it` object is rendered with `it` set to that object. `print` and `print-line` also capitalise any non-literal part of a template that starts a sentence.
 
-**Inverses.** A property in a pair isn't inherited. Setting the one that holds a thing takes this thing out of the old holder's list and puts it in the new one's: at the front in play, and in order of number before play begins. The list can't be set. The same properties of nothing can be read, and give nothing and an empty list.
+## 5. Machine state
 
-**A thing as a property.** Property numbers from 2^30 up are things: number 2^30 + n is thing n. The exits of a room are kept under directions this way.
+The whole state is one value of type `World`. A story file, a save file and an undo snapshot are each a `World`.
 
-**Random numbers** are splitmix64. With `random` as a wrapping 64-bit number:
+```
+struct World {
+  metas: [Meta]                   // what each negative token stands for
+  defs: [Def]                     // productions and routines
+  groups: {name: [def]}           // nonterminal -> its productions
+  scopes: {name: def}             // named sets of objects, for parsing
+  levels: {name: i16}             // precedence levels added by the story
+  names: {text: thing | variable | property}
+  objects: [Object]
+  variables: [value]
+  cells: {u64: value}
+  properties: [text]              // property names
+  inverses: [(property, property)]
+  it: value?                      // the implicit subject, see 5.4
+  mentioned: [thing]              // for resolving pronouns, latest last, at most 64
+  random: u64                     // random number generator state
+  seen: {u64}                     // hashes of source files already loaded
+  story: u64                      // hash of all source; identifies the story
+  fixed_dice: bool                // use a fixed random seed
+  verbs: {text: thing}            // action names
+  turn: i64
+  deeds: [Deed]                   // action history
+  memories: [Memory]              // conditions whose history is recorded
+  remembered: {(memory, thing): turn}
+  watches: [Watch]                // see 7.7
+  watching: bool                  // whether watches are active
+}
+
+struct Object {
+  name: text
+  proper: bool                    // a proper name, so takes no article
+  aliases: [text]
+  parent: thing?                  // its class
+  props: {property: value}
+}
+```
+
+### 5.1 Property lookup
+
+Reading property `p` of object `o`:
+
+1. Search `o`, then its class, then that class's class, and so on. If `p` isn't found, the result is nothing.
+2. If the value is a closure, call it with `it` = `o` and return the result.
+3. If the value is a template with no `it` object, return it with `it` = `o`.
+
+Writing always sets the property on `o` itself.
+
+### 5.2 Inverse properties
+
+A pair `(one, list)` in `inverses` is kept consistent by the machine. If `a.one = b`, then `b.list` contains `a`.
+
+* Writing `a.one` removes `a` from the old target's list and inserts it in the new target's: at the front during play, or in order of object ID before play.
+* `a.one` must be an object or nothing. Writing `b.list` faults.
+* Neither is inherited.
+
+The standard library declares `location` and `contents` this way.
+
+### 5.3 Objects as property keys
+
+A property key of `2^30 + n` denotes object `n`. The library stores room exits under direction objects.
+
+### 5.4 `it`
+
+A dynamically scoped register. These set it for the duration of a call and then restore it: property lookup, template rendering, `with-it`, `find`, `watch-each`, and `map` and `filter` when no parameter name is given.
+
+### 5.5 Random numbers
+
+splitmix64:
 
 ```
 random += 0x9e3779b97f4a7c15
@@ -273,433 +302,1331 @@ z = z ^ (z >> 31)
 result = low + ((z as u128 * (high - low + 1)) >> 64)
 ```
 
-## 6. Code
+Additions and multiplications wrap at 64 bits, except the last line.
 
-In `code.rs`. Code is kept in **chunks**, one for each definition, and one for some closures made while compiling. A chunk is its bytes, a table of names, and a table of values.
-
-An instruction is:
-
-1. A byte: the opcode.
-2. Its numbers, if it has any.
-3. The instructions for its operands, one after another.
-
-Nothing says how long an operand is, except where the machine has to pass over one without running it. In that case its length in bytes comes just before it.
-
-**Numbers** are written seven bits to a byte, the lowest first, with the top bit set on every byte but the last. The operand of `number` is signed, as `(n << 1) ^ (n >> 63)`, so 0, -1, 1, -2 are written as 0, 1, 2, 3.
-
-A **name** or **value** operand is an index into the chunk's own tables. Names are of holes, and are only compared for being the same.
-
-There are no jumps and no addresses in code, so any instruction with its operands can be moved or copied whole, within a chunk.
-
-This is `guesses += 1`, where `guesses` is variable 3:
+## 6. Instruction encoding
 
 ```
- 0  42 02        @poke, 2 arguments
- 2  3e 01 02       @address-of, 1 argument, which is 2 bytes long
+instruction = opcode:u8  immediate*  operand*
+operand     = instruction
+```
+
+### 6.1 Immediates
+
+* **varint**: unsigned, LEB128 (seven bits to a byte, least significant first, high bit set on all but the last).
+* **signed varint**: zigzag encoded, `(n << 1) ^ (n >> 63)`, then as a varint.
+* **name**, **value**: a varint index into the chunk's name table or value table.
+
+### 6.2 Chunks
+
+```
+struct Chunk { bytes: [u8], names: [name], values: [value] }
+```
+
+A definition's code is one chunk. A closure's code is a chunk and an offset into it.
+
+### 6.3 Host calls
+
+```
+opcode:u8  argc:varint  operand*            strict
+opcode:u8  argc:varint  (length:varint operand)*    lazy
+```
+
+Lazy host calls have a byte length before each operand, so that operands can be skipped.
+
+### 6.4 Example
+
+`guesses += 1`, where `guesses` is variable 3:
+
+```
+ 0  42 02        poke, argc 2
+ 2  3e 01 02       address-of, argc 1, operand length 2
  5  06 03            variable 3
- 7  2a 02          @add, 2 arguments
+ 7  2a 02          add, argc 2
  9  06 03            variable 3
 11  03 02            number 1
 ```
 
-`ca list story.cax` writes out all the code in a story in this way, without the hex.
+## 7. Execution
 
-**Frames.** A frame holds names, a value for each, and the frame outside it. Calling a definition makes one, with its holes as the names. A frame never changes, so closures share them freely. A name is looked for from the innermost frame outwards.
+### 7.1 Modes
 
-**Cells.** What `let` makes can change, so its frame holds the number of a cell, and the value is in the world. A cell goes when its block ends, unless a closure or template that could ask for it is still held somewhere.
+Every expression is executed in one of three modes.
 
-**Closures.** A closure is a chunk, a place in it, a frame, and the names it can use that `@bind-name` gives.
+* **evaluate**: compute its value.
+* **assert**: make it true, or perform it.
+* **retract**: make it false.
 
-## 7. Running
+A statement is asserted. An operand is evaluated. For example, given `x is y` defined as `fact(equal(x, y), poke(address-of(x), y))`:
 
-In `run.rs`.
+* in `if x is 5`, it is evaluated: compares
+* as a statement, `x is 5` is asserted: assigns
+* `not x is 5` as a statement retracts it: faults, because that `fact` has no third operand
 
-### Modes
+Unless an entry says otherwise, a host call does the same when evaluated and asserted, and faults when retracted. The source calls the modes `Ask`, `Tell` and `Untell`.
 
-Code runs in one of three modes:
+### 7.2 Environments
 
-* **Ask**: its answer is wanted.
-* **Tell**: make it so, or do it.
-* **Untell**: make it not so.
+An environment is a chain of immutable frames, each mapping names to values. Calling a definition creates a frame with its parameters. `let` creates a frame with one name, bound to a cell. Lookup goes from the innermost frame outwards. Scope is lexical.
 
-A line of a block is told, and an argument is asked. The last line of a block has the block's own mode. Forms, below, choose the mode of each argument, and that is how telling `x is lit and y is open` reaches both of its parts.
+### 7.3 Forcing
 
-Most instructions behave the same when asked and told. Some can't be told, because they only answer: `@less`, `@equal`, `@contains`, `@is-instance`, `@or`, `@search-history`, `@was-true-since`, `@just-happened` and `@find`. Untelling is rarer still, and the tables below say what allows it. Anything else is a fault. The compiler finds nearly all of these first, in `modes.rs`.
+Parameters and variables may hold closures as unevaluated code. Using one calls it. This operation is written `force`:
 
-### Running a value
+```
+force(v, mode):
+  if v is a closure: execute its code in its environment, in this mode
+  if v is a cell:    force(the cell's contents, mode)
+  otherwise:         v; faults if mode is retract
+```
 
-"Run" means one thing throughout: a closure is run, in the current mode, and gives its answer. A cell gives what is in it, run. Any other value is its own answer.
+### 7.4 Strict and lazy host calls
 
-Reading a variable or hole runs what is in it. Reading a property does too, with `it` set.
+A **strict** host call evaluates all its operands from left to right, then operates on the values.
 
-### Host calls and forms
+A **lazy** one, marked `[lazy]`, decides which operands to execute, in which mode. It executes an operand with `run`:
 
-An ordinary host call asks all its arguments, left to right, and then acts on their values.
+```
+run(x, mode):
+  v = execute x in this mode
+  if v is a closure, and x is not a `hole`, `again` or `once`: force(v, mode)
+  otherwise: v
+```
 
-A **form** is given its arguments unrun, each with its length before it, and decides which to run and in what mode. The forms are `@if`, `@while`, `@and`, `@or`, `@not`, `@fact`, `@deed`, `@run`, `@tell`, `@catch-stop` and `@address-of`. When a form runs an argument and gets a closure, it runs that too, unless the argument is a `hole`, `again` or `once`, which have already had that done.
+The exception prevents forcing twice, because those three have forced already or must not be.
 
-Forms ignore arguments after the third. A call with too few is a fault.
+### 7.5 Definitions
 
-### Places
+`call` runs a definition's body, which is one of:
 
-`@address-of` finds the place some code names without reading it. It follows:
+* **Code.** Executed in a frame of the parameters, in the caller's mode.
+* **A value.** Returned, or forced if it is a closure.
+* **Versions**, for a routine defined several times with different `when` guards. Versions are sorted from most to least specific: A precedes B if A's guard implies B's (7.8), and otherwise the later definition is first. In evaluate or retract mode, or for a routine at the `comparison` level, only the first whose guard is true runs. In assert mode all whose guards are true run, from least to most specific, except that a version marked `instead` suppresses all less specific ones.
 
-* a variable to itself
-* a hole to its cell, or to what its closure or pointer names
-* a call to what the routine's body names
-* `@peek(p)` to the pointer p
-* a block of one line, `once`, `using`, `deferred` and `closure` to what is inside
+### 7.6 Non-local exits
 
-Anything else is a fault: it can be asked, but not changed.
+* **Stop**: raised by `stop`. Caught by `catch-stop`, or ends the turn silently.
+* **Request**: raised by `undo`, `restart`, `quit`, `save` and `restore`. Ends the turn and is handled by the host.
+* **Fault**: a run-time error. Ends the turn, and the host prints the message. Changes already made are kept.
 
-### Definitions
+### 7.7 Watches
 
-A definition's body is one of:
+A watch is a condition and a handler. The handler runs whenever the condition changes from false to true.
 
-* **Code**, run with a frame of its holes. A body written in braces is asked for a closure, which is then run in the call's mode.
-* **A value** kept from when it was made, such as a closure from `@match`.
-* **Versions.** Each is a definition with a test. They are kept in order from the closest: one is closer than another if its test implies the other's, and the newest is first where neither does. When asked or untold, or for a fact, the first whose test is true runs. Otherwise all whose tests are true run, from the general to the closest, except that one saying `instead` leaves out any less close than itself.
+1. While the condition is evaluated, the machine records each variable, property, class and name it reads.
+2. A write to any of those causes the condition to be evaluated again.
+3. All affected conditions are evaluated first. Then the handlers of those that became true run, synchronously, before the write returns.
 
-### Signals
+Nothing prevents handlers from triggering each other indefinitely. The dependency sets aren't saved. They are rebuilt after undo or restore, before the next write.
 
-Running stops early for one of three reasons:
+A **memory** uses the same mechanism to record when a condition stops being true: the current turn is stored in `remembered`.
 
-* **Stop**, from `@stop`. The nearest `@catch-stop` catches it, or else the turn ends quietly.
-* **A request** to the player program, from `@undo`, `@restart`, `@quit`, `@save` or `@restore`. The turn is over.
-* **A fault**, with a message. The turn ends and the message is shown, with the routines it happened in if the story wasn't built with `--release`. What the turn had already changed stays changed.
+### 7.8 Implication
 
-### Watches
+Used to order rules and routine versions by specificity. Both conditions are inlined, down to host calls, variables and constants. Calls to routines with several versions are left as calls. Then A implies B if any of these holds:
 
-In `watch.rs`. While a watched condition is asked, every variable, property, class and name it looks at is noted. When one of those changes, the condition is asked again. If it has gone from false to true, its body runs at once, in the middle of whatever made the change. All the affected conditions are asked before any body runs.
+* A and B are identical and contain nothing unresolved
+* A is a constant false, or B a constant true
+* A is `or`: every branch implies B
+* B is `and`: A implies every branch
+* A is `and`: some branch implies B
+* B is `or`: A implies some branch
+* A is `not P` and B is `not Q`: Q implies P
+* A is `is-instance(x, C)` or `equal(x, C)`, B is `is-instance(x, D)`, and C is D or a subclass of it
+* both are `search-history` with the same first two operands, and A's test implies B's
 
-Memories work the same way. When one goes from true to false, the turn is written down in `remembered`.
+Otherwise the machine assumes it doesn't. There is no arithmetic reasoning: `x > 5` isn't known to imply `x > 3`. Inlining stops at a depth of 60.
 
-The answers aren't in the world. They are worked out again after undo or restore, before the next change.
+## 8. Parsing
 
-### Implication
+### 8.1 Tokens
 
-In `logic.rs`. To compare two conditions, each is unfolded: every call is replaced by its body, until there are only host calls, variables and known values. Then `a` implies `b` if any of these is so:
+A token is an `i32`. Zero and up are Unicode code points. A negative token `-(n + 1)` refers to `metas[n]`, which is a named metacharacter such as `#command-start`, or a value embedded in the stream. Typed input yields only code points.
 
-* they are the same, with nothing unknown in them
-* `a` is an `or`, and every part implies `b`
-* `b` is an `and`, and `a` implies every part
-* `a` is known to be false, or `b` to be true
-* `b` is an `or`, and `a` implies some part
-* `a` is an `and`, and some part implies `b`
-* both are `not`, and what `b` denies implies what `a` denies
-* `a` says something is of a class, or is equal to a thing, and `b` says it is of a class that includes that
-* both are `@search-history` of the same kind and time, and the tests inside imply
+### 8.2 Productions
 
-Otherwise it doesn't, as far as the machine knows. It doesn't know that `x > 5` implies `x > 3`.
+```
+enum Elem {
+  Literal(tokens)            // case-insensitive
+  Either([tokens])           // alternatives
+  Meta(token)
+  Space                      // optional where no two words would join
+  Hole { name, kind }        // parameter; kind is a nonterminal or a built-in class
+}
+```
 
-## 8. Streams and matching
+`design.md` lists the built-in kinds. A production may have a guard, evaluated on its parameters. If the guard is false, the production doesn't match.
 
-In `matcher.rs` and `pattern.rs`.
+### 8.3 Algorithm
 
-A **symbol** is a signed 32-bit number. Zero and up are Unicode characters. Below zero, symbol -(n + 1) is entry n of `metas`, which is a name such as `#command-start`, or a value. What the player types only ever becomes characters, so it can't contain a metacharacter.
+Recursive descent, memoised by position, nonterminal and parameters in scope. All possible end positions are kept, so parsing isn't greedy. Left-recursive productions are handled by growing from the results already found, subject to precedence.
 
-A **pattern** is a list of elements:
+For each end position and precedence level, the best parse is kept, compared by:
 
-* `Literal`: characters, compared without regard to case
-* `Either`: any one of several of those
-* `Meta`: one metacharacter
-* `Space`: any amount of blank, including none where two words wouldn't run together
-* `Hole`: a name and a kind. The kinds are listed in `design.md`
+1. most literal characters matched
+2. then most names matched in full
+3. then most guards passed
+4. then fewest productions used
 
-A **reading** of a pattern at a place is where it ends and what code it makes. A group gives, for each place it could end and each level, the reading that is best by these, in order:
+An exact tie keeps both parses, as an ambiguity.
 
-1. the most literal characters matched
-2. the most things named in full
-3. the most guards passed
-4. the fewest patterns used
+### 8.4 Side effects
 
-Two that are equal in all four are both kept, as a choice. If one is left when a command has been matched, the player is asked which they meant.
+Guards and scopes are evaluated during parsing. Host calls marked `[writes]` fault then, unless they write to a cell. The same applies while a watch condition or the status line is evaluated.
 
-A pattern that begins with a hole of its own group, as `(a) + (b)` does, is grown from the readings already found. Its level decides which it can grow from.
+### 8.5 Failure
 
-**Matching can't change the world.** Guards, scopes and watched conditions run while something is being worked out, and any host call marked * below is then a fault. The one exception is changing what `let` made.
+If a stream doesn't parse, or is ambiguous, the machine executes the stream `#misunderstood`, *report*. The report is a list:
 
-**When nothing matches,** the machine executes a stream of `#misunderstood` and one value, a list:
+```
+1  reason: "which", "ambiguous", "empty", "verb", "missing", "all", "scope" or "sentence"
+2  the scope that matched nothing, or ""
+3  the remaining text at the point of failure
+4  the candidate objects, if ambiguous
+5  start index of the failing tokens
+6  end index
+7  the stream
+8  the whole line as text
+```
 
-1. the reason: `which`, `ambiguous`, `empty`, `verb`, `missing`, `all`, `scope` or `sentence`
-2. the scope that had nothing to match, or an empty text
-3. the words from where it stopped
-4. the things it could have meant
-5. where in the stream those words start
-6. where they end
-7. the stream
-8. the whole line as text
+### 8.6 Streams executed by the machine
 
-`@retry` takes that list and an answer, and puts the answer in place of the words from 5 to 6.
-
-These are the streams the machine executes itself, all against `root`:
-
-| Stream | When |
-| --- | --- |
-| `#play-start` | Play begins |
-| `#command-start` text `#command-end` | The player enters a line |
-| `#misunderstood` report | A line couldn't be read |
-| `#status` | The status line is wanted. Nothing can change while this runs, and what it prints is the status |
+```
+#play-start                          at the start of play
+#command-start text #command-end     for each line of input
+#misunderstood report                on a parse failure
+#status                              to obtain the status line; writes fault
+```
 
 ## 9. Turns, undo and saving
 
-In `play.rs`. These belong to the program running the VM.
+These are functions of the host.
 
-Before each line, it keeps a copy of the world. If the line called `@begin-turn` and didn't end in a request, the copy goes on the list for undo. So a line that wasn't understood can't be undone, and needn't be. If the turn ended in a fault, it can still be undone.
+* **Turn**: the host clones the `World`, then executes the line. If `begin-turn` was called and the line didn't end in a request, the clone is pushed on the undo stack. This includes turns that faulted.
+* **Undo**: pops the undo stack.
+* **Restart**: reloads the initial `World`, with a new seed derived from the old, and clears the undo stack.
+* **Save**: writes the current `World`.
+* **Restore**: loads a `World` with the same `story` hash. The previous state is pushed on the undo stack.
 
-* **Undo** makes the last world on the list the current one.
-* **Restart** goes back to the world in the story file, with a new seed made from the old one, and empties the list.
-* **Save** writes the world to a file. The world is as the turn left it when it asked.
-* **Restore** reads one. Its `story` must be that of the story being played. The world before goes on the list, so restoring can be undone.
+Cloning copies only references. Objects and tables are copied when first written to.
 
-The seed goes in `random` when play begins. A story with `fixed_dice` starts with 1, whatever seed was asked for.
+`random` is set to the host's seed when play starts, or to 1 if `fixed_dice` is set.
 
-## 10. Story files
+## 10. Story file format
 
-In `file.rs` and `pack.rs`. Story files (`.cax`) and saved games have the same format:
+Story files (`.cax`) and saves are the same:
 
-1. The bytes `CalmAdventure 14` and a newline. A file with another number is refused.
-2. The rest, compressed with Brotli.
+1. The bytes `CalmAdventure 14`, then a newline. The number is the format. Readers must reject any other.
+2. A Brotli stream.
 
-Uncompressed, that is three things in [postcard](https://postcard.jamesmunns.com/wire-format) format:
+The decompressed data is a [postcard](https://postcard.jamesmunns.com/wire-format) tuple:
 
-1. **Names**: a list of texts. Everywhere else, a name is its index here.
-2. **Chunks**: a list, each as a length and that many bytes. One only refers to those before it. Everywhere else, a chunk is its index here.
-3. **The world**: a length and its bytes. Its fields are in the order of section 5.
+```
+names:  [text]        // elsewhere a name is an index into this
+chunks: [[u8]]        // each a serialised Chunk; elsewhere, an index into this
+world:  [u8]          // a serialised World
+```
 
-Postcard writes a struct as its fields in order, with nothing between them. Numbers are as in section 6, and signed ones as `number` is. A bool is one byte. A list or text has its length first. An optional value is a 0, or a 1 and the value. A choice is its index, then its contents. The order of fields and choices is that of the types in `world.rs` and `code.rs`.
+A chunk refers only to earlier chunks. Postcard encodes integers as in 6.1, a `u8` or bool as one byte, sequences with a varint length first, options as 0 or 1 and the value, structs as their fields in order, and enums as a varint discriminant and the fields. The types are in `world.rs` and `code.rs`.
 
-The format number goes up whenever any of those types changes, and whenever a host call is added, removed or moved.
+The format number changes whenever any serialised type changes, or a host call is added, removed or renumbered.
 
-**What the packer does.** A story file isn't quite the world the compiler left:
+The packer transforms the compiler's output:
 
-* The code of small definitions is put where they are used. This is what makes `again`, `once` and `later`.
-* Definitions that play can't reach are emptied. They keep their numbers.
-* Source text is dropped.
-* With `--release`, so are the heads and line numbers of definitions, and fixed dice.
+* Small definitions are inlined. Only this produces `again`, `once` and `later`.
+* Unreachable definitions are emptied, but keep their index.
+* Source text is removed.
+* `--release` also removes headings, file names and line numbers, and clears `fixed_dice`.
 
-A story that could read source while it is played keeps every definition. That means one that uses `@tokenize`, `@match` or `@use`, or has a hole for any phrase.
+If a story can compile source at run time, nothing is removed as unreachable. That is so if it uses `tokenize`, `match` or `use`, or has a parameter that accepts any expression in a command.
 
 ## 11. Core opcodes
 
-"Operand" here means code that follows. The names are those `ca list` uses, except where it says.
+Each entry gives the opcode, its name, its immediates, and its operands in brackets. `mode` is the mode the instruction is executed in. Names are as `ca list` prints them.
 
-| Number | Name | Numbers | Operands | What it does |
-| --- | --- | --- | --- | --- |
-| 0 | `nothing` | | | Gives nothing |
-| 1 | `false` | | | Gives false |
-| 2 | `true` | | | Gives true |
-| 3 | `number` | signed number | | Gives the number |
-| 4 | `value` | value | | Gives a value from the chunk's table |
-| 5 | `thing` | thing | | Gives the thing |
-| 6 | `variable` | variable | | Reads the variable, and runs what is in it |
-| 7 | `hole` | name | | Finds the hole, and runs what is in it |
-| 8 | `held` | 7, name | | Gives what is in the hole, without running it |
-| 9 | `passed` | 7, name | | The same, but if there is no such hole yet, gives a closure that will ask for it |
-| 10 | `place` | name | | Gives a pointer to what `let` made. A fault for any other hole |
-| 11 | `closure` | length | 1 | Makes a closure of the operand and the current frame, and passes over it |
-| 12 | `block` | count | that many | Tells each but the last, which is run in the block's mode. Its answer is the block's |
-| 13 | `block`, with `let` | count | that many | The same, where some lines are `let` |
-| 14 | `let` | name | 1 | Asks the operand, and keeps the answer in a new cell under the name, for the rest of the block |
-| 15 | `list` | count | that many | Asks each, and gives a list of the answers |
-| 16 | `using` | count, names | 1 | Runs the operand in a frame of what `@bind-name` has given those names |
-| 17 | `deferred` | count, names | 1 | Runs the operand. If it gives a closure, that will do as `using` does when it runs |
-| 18 | `call` | definition, count | that many | Asks each operand, and runs the definition with the answers in its holes |
-| 19 | `undecided` | | | A fault. It stands for source with two meanings, and no story file should have one |
-| 20 | `again` | | 1 | Asks the operand, then runs the answer in the current mode |
-| 21 | `once` | | 1 | Runs the operand. A form it is given to won't run the answer again |
-| 22 | `later` | | 1 | In the arguments of a call, list or ordinary host call: asks the operand, and runs the answer once all the arguments have been asked. Elsewhere it is `again` |
+### nothing, false, true
 
-Numbers 23 to 31 are free.
+```
+0  nothing -> (nothing)
+1  false -> (bool)
+2  true -> (bool)
+```
 
-**The byte after 8 and 9** is always 7, the opcode of `hole`. When the machine has to make a closure that asks for the hole, that is where the closure's code starts.
+Return the constant.
 
-**A cell is never handed over by `held` or `passed`**, only a closure that reads it. That is how the machine knows when a cell is no longer wanted.
+### number
 
-**Untold,** 0 to 5 and 15 are faults, and so is a block of more or fewer than one line. The closure and hole instructions that don't run anything ignore the mode.
+```
+3  number  n:signed-varint -> (number)
+```
+
+Returns the constant n.
+
+### value
+
+```
+4  value  v:value -> (any)
+```
+
+Returns a constant from the chunk's value table.
+
+### thing
+
+```
+5  thing  id:varint -> (thing)
+```
+
+Returns a reference to an object.
+
+### variable
+
+```
+6  variable  id:varint -> (any)
+```
+
+Loads a global variable and forces it: `force(variables[id], mode)`.
+
+### hole
+
+```
+7  hole  name -> (any)
+```
+
+Loads a parameter or a `let` variable and forces it: `force(lookup(name), mode)`. Faults if the name is unbound.
+
+### held
+
+```
+8  held  7 name -> (any)
+```
+
+Loads a parameter without forcing it, so a closure is returned as a closure. If the name is a `let` variable, returns a new closure that reads it, since cells are never exposed. Faults if the name is unbound.
+
+The 7 is a `hole` opcode. That closure's code is the `hole` instruction embedded here.
+
+### passed
+
+```
+9  passed  7 name -> (any)
+```
+
+As `held`, except that an unbound name isn't a fault: it returns a closure over the current environment that looks the name up when called. Used to pass a parameter on as an argument.
+
+### place
+
+```
+10  place  name -> (pointer)
+```
+
+Returns a pointer to a `let` variable's cell. Faults if the name is an ordinary parameter, since those are immutable.
+
+### closure
+
+```
+11  closure  length:varint [body] -> (closure)
+```
+
+Creates a closure over the current environment. The body isn't executed. `length` is its size in bytes.
+
+### block
+
+```
+12  block  count:varint [statement*] -> (any)
+```
+
+Executes statements in order. All but the last are asserted. The last is executed in `mode`, and its value is returned. In retract mode, faults unless count is 1.
+
+### block (with let)
+
+```
+13  block  count:varint [statement*] -> (any)
+```
+
+The same, where at least one statement is a `let`. Each `let` extends the environment of the statements after it. `ca list` prints this as `block` too.
+
+### let
+
+```
+14  let  name [initial] -> (nothing)
+```
+
+Evaluates the operand, stores the value in a new cell, and binds the name to it for the rest of the block. When the block exits, the cell is freed, unless a closure or template that has escaped still refers to it. Valid only directly inside opcode 13.
+
+### list
+
+```
+15  list  count:varint [item*] -> (list)
+```
+
+Evaluates the operands in order and returns them as a list.
+
+### using
+
+```
+16  using  count:varint name* [body] -> (any)
+```
+
+Executes the body with the given names bound to the values last stored for them by `bind-name`. This is how a name introduced in a condition, as in `someone (called thief)`, is visible in the code that follows it.
+
+### deferred
+
+```
+17  deferred  count:varint name* [body] -> (any)
+```
+
+Executes the body. If the result is a closure, returns a copy of it that will bind the names as `using` does, at the time it is called.
+
+### call
+
+```
+18  call  def:varint argc:varint [argument*] -> (any)
+```
+
+Evaluates the arguments in order, then calls definition `def` with them as its parameters, in `mode`. See 7.5. An argument the callee takes as code is compiled as `closure` or `passed`, and so arrives unevaluated.
+
+### undecided
+
+```
+19  undecided
+```
+
+Always faults. A placeholder for ambiguous source, which never occurs in a valid story file.
+
+### again
+
+```
+20  again  [x] -> (any)
+```
+
+Evaluates x and forces the result: `force(evaluate(x), mode)`. Generated by the inliner, where a parameter bound to an expression that may return a closure has been replaced by that expression.
+
+### once
+
+```
+21  once  [x] -> (any)
+```
+
+Executes x in `mode`. An enclosing lazy host call won't force the result (7.4). Generated by the inliner.
+
+### later
+
+```
+22  later  [x] -> (any)
+```
+
+`again` with the forcing delayed. As an operand of a `call`, `list` or strict host call, x is evaluated in its turn, but the result is forced only after every operand has been evaluated. This preserves the order that evaluation had before inlining. Anywhere else it is identical to `again`.
 
 ## 12. Host calls
 
-Each is one opcode, followed by how many arguments it has and then the arguments. In source it is `@name(arguments)`.
+In source, a host call is written `@name(operand, operand)`. An entry looks like this:
 
-* `*` after a name: it changes the world, so it is a fault while matching.
-* **form**: it runs its own arguments, each of which has its length before it. See section 7.
-* Square brackets: an argument that can be left out.
-* Every one that says nothing about its answer gives nothing.
-* An argument that should be a list can be nothing, which counts as an empty one.
-* An argument that should be text can be any value, and is rendered.
-* An argument called `test` or `body` is a closure.
+```
+66  poke  pointer value  [writes]
+```
 
-### Values
+* `?` marks an optional operand, and `...` a repeated one.
+* `->` gives the type of the result. If there is none, the result is nothing.
+* `[lazy]`: operands are executed as the entry describes, and not beforehand. See 7.4.
+* `[writes]`: modifies the state, so faults during parsing. See 8.4.
+* `[eval only]`: faults in assert mode.
+* `[retract]`: permitted in retract mode.
 
-| Number | Call | What it does |
-| --- | --- | --- |
-| 32 | `@nothing()` | Gives nothing. Always written as opcode 0 |
-| 33 | `@true()` | Gives true. Always written as opcode 2 |
-| 34 | `@false()` | Gives false. Always written as opcode 1 |
-| 35 | `@parse-number(text)` | The number the text says in digits, ignoring space around it. A fault if it isn't one |
-| 36 | `@template(parts)` | A template of a list of parts |
-| 37 | `@char-from-code(number)` | The Unicode character with that number, as a text |
-| 38 | `@render(value)` | The value as a text |
-| 39 | `@concat-text(value, ...)` | All of them rendered, as one text |
-| 40 | `@list(value, ...)` | A list of them |
-| 41 | `@current-tokens()` | The stream being executed |
+Operand conventions:
 
-### Arithmetic and comparison
+* `text` accepts any value, and renders it.
+* `list` accepts nothing, as an empty list.
+* `code`, `test` and `body` are closures, called by the instruction.
+* Any other mismatch of type, or a missing operand, faults.
 
-| Number | Call | What it does |
-| --- | --- | --- |
-| 42 | `@add(a, b)` | a + b. A result too big for 64 bits is a fault, here and in the next four |
-| 43 | `@subtract(a, b)` | a - b |
-| 44 | `@multiply(a, b)` | a * b |
-| 45 | `@divide(a, b)` | a / b, rounded towards zero: -7 / 2 is -3. Dividing by zero is a fault |
-| 46 | `@remainder(a, b)` | What `@divide` leaves, with the sign of a: -7 mod 2 is -1 |
-| 47 | `@less(a, b)` | Whether a < b. Both must be numbers |
-| 48 | `@equal(a, b)` | Whether they are equal, as in section 4 |
-| 49 | `@not(x)` | Form. Asked, whether x is false. Told, untells x. Untold, tells x |
-| 50 | `@type(value)` | The name of its type, as a text |
+In the examples, `{ ... }` is a closure and `[a, b]` is a list.
 
-### Running
+### 12.1 Constants, text and construction
 
-| Number | Call | What it does |
-| --- | --- | --- |
-| 51 | `@if(test, then, [else])` | Form. Asks the test, and runs one of the others in the current mode. With no `else` it gives nothing |
-| 52 | `@while(test, body)` | Form. Tells the body for as long as the test is true |
-| 53 | `@run(code)` | Form. Runs it in the current mode |
-| 54 | `@catch-stop(code)` | Form. Tells it. Gives true if it finished, and false if `@stop` ended it |
-| 55 | `@stop()` | Ends everything up to the nearest `@catch-stop` |
-| 56 | `@panic(message)` | A fault with that message |
-| 57 | `@and(a, b)` | Form. Asked, b's answer if a is true, and otherwise false. Told, tells both. Can't be untold |
-| 58 | `@or(a, b)` | Form. Asked, true if a is true, and otherwise b's answer. Can't be told or untold |
-| 59 | `@fact(ask, [tell], [untell])` | Form. Asks the first, tells the second when told, and tells the third when untold. A fault if that one is missing |
-| 60 | `@deed(ask, [tell], [untell])` | Form. Runs as `@fact` does. The compiler treats it as something that happens each time it is told |
-| 61 | `@tell(code)` | Form. Tells it, whatever the mode |
+### nothing, true, false
 
-### Places
+```
+32  nothing -> (nothing)
+33  true -> (bool)
+34  false -> (bool)
+```
 
-| Number | Call | What it does |
-| --- | --- | --- |
-| 62 | `@address-of(code)` | Form. A pointer to the place the code names. See section 7 |
-| 63 | `@variable-address(variable)` | A pointer to a variable given as a value, as a hole of the kind `variable` holds |
-| 64 | `@property-address(thing, property)` | A pointer to a thing's property. The property can be a thing. The thing can be nothing, for a property with an inverse |
-| 65 | `@peek(pointer)` | What is there, run. Can be untold, which untells it |
-| 66 | `@poke(pointer, value)` * | Puts a value there. A closure is put there unrun if it comes straight from a hole or `closure` |
+Source forms only. The assembler emits opcodes 0, 2 and 1 for them.
 
-### Lists
+### parse-number
 
-| Number | Call | What it does |
-| --- | --- | --- |
-| 67 | `@append(pointer, value)` * | Adds to the end of the list there. The same time however long the list is |
-| 68 | `@prepend(pointer, value)` * | Adds to the front, as quickly |
-| 69 | `@pop-first(pointer)` * | Takes off the first and gives it, run. A fault if there is none |
-| 70 | `@remove(pointer, value)` * | Takes out the first item equal to the value, if there is one |
-| 71 | `@flatten(lists)` | A list of lists as one list. Nothing among them is ignored |
-| 72 | `@map(items, [name], body)` | Runs the body for each item, in the current mode, and gives a list of the answers. The item is a hole with that name, or `it` if there is no name |
-| 73 | `@filter(items, [name], test)` | Those items the test is true of |
-| 74 | `@concat-lists(list, ...)` | All of them as one list |
-| 75 | `@count(items)` | How many there are |
-| 76 | `@nth(items, number)` | An item, counting from 1, or nothing if there isn't one |
-| 77 | `@contains(items, value)` | Whether any item is equal to the value |
-| 78 | `@slice-from(items, number)` | The items from that one on. Less than 1 counts as 1 |
-| 79 | `@range(low, high)` | The numbers from low to high. Empty if high is less |
-| 80 | `@without(items, value)` | A list without the first item equal to the value |
-| 81 | `@shuffle(items)` * | A list of them in random order. It changes the dice, and not the list it is given |
-| 82 | `@sort(items, [keys])` | Them in order, lowest first, by their keys or themselves. Those must be all numbers or all text. Case is ignored, and equal items stay in the order they were |
-| 83 | `@reverse(items)` | Them backwards |
+```
+35  parse-number  text -> (number)
+```
 
-The four that take a pointer copy the list first only if something else has it, such as the world kept for undo. If the place is empty or only its class has a list there, they start from what is read there.
+Parses a decimal integer, ignoring surrounding whitespace. Faults if it isn't one, or doesn't fit in 64 bits.
 
-### English
+### template
 
-In `english.rs`, which defines exactly what these give.
+```
+36  template  parts:list -> (template)
+```
 
-| Number | Call | What it does |
-| --- | --- | --- |
-| 84 | `@indefinite(text)` | It with `a` or `an` |
-| 85 | `@english-list(items, [word])` | Them as `a, b, and c`, or with another word for `and` |
-| 86 | `@possessive(name, several)` | It with `'s`, or with `'` if several is true and it ends in s |
-| 87 | `@singular-verb(verb)` | `take` as `takes` |
-| 88 | `@plural-verb(verb)` | `takes` as `take` |
-| 89 | `@mention(thing)` | Notes that it has been named. Does nothing while matching, or for anything but a thing |
-| 90 | `@mentioned()` | The things named so far, the latest first |
-| 91 | `@only-asking()` | Whether something is being matched or worked out, so that nothing may change |
+Constructs a template. Parts are usually texts and closures. Nothing is rendered yet: `"You have [gold] coins."` compiles to a template of a text, a closure and a text.
 
-### Declaring and things
+### char-from-code
 
-| Number | Call | What it does |
-| --- | --- | --- |
-| 92 | `@declare-variable(name, value)` * | Makes a variable that starts as the value. Does nothing if there is one, and is a fault if the name is something else |
-| 93 | `@declare-property(name)` * | Makes a property if there isn't one, and gives it |
-| 94 | `@declare-object(name)` * | Makes a thing if there isn't one, and gives it. An article in the name is taken off, and means it isn't a proper name. Gives nothing if the name is a variable |
-| 95 | `@declare-if-set(name)` * | For the compiler: a variable of that name is made after the file's declarations are read, if nothing else has it and the line gives it a value |
-| 96 | `@declare-verb(name)` * | As `@declare-object`, and makes it the action or event with that name |
-| 97 | `@declare-inverse(list, one)` * | Makes the first property the list of what holds each thing in the second. It must come before any thing has either |
-| 98 | `@instantiate(class)` * | Makes a new thing of a class, with the class's name, and gives it |
-| 99 | `@set-class(thing, class)` * | Changes a thing's class, and gives the thing. A fault if it would go in a circle |
-| 100 | `@is-instance(thing, class)` | Whether it is that thing, or is of that class by any number of steps. False if either isn't a thing |
-| 101 | `@instances(class)` | Everything of that class, its subclasses included, but not the class itself |
-| 102 | `@it()` | What `it` is |
-| 103 | `@set-it(thing)` * | Changes what `it` is, and gives the thing |
-| 104 | `@name(thing)` | Its name, without an article |
-| 105 | `@proper(thing)` | Whether that is a proper name |
-| 106 | `@rename(thing, name, [proper])` * | Changes what it is shown as. The name it has in source stays the same |
-| 107 | `@alias(thing, name)` * | Adds another name the player can use |
-| 108 | `@random(low, high)` * | A random number from low to high, both included. A fault if high is less |
+```
+37  char-from-code  number -> (text)
+```
 
-### Patterns and streams
+Returns the Unicode character with that code point. Faults if there is none.
 
-| Number | Call | What it does |
-| --- | --- | --- |
-| 109 | `@match(group, pattern, body)` * | Adds a pattern to a group. The pattern is a text with its holes in square brackets, and is at the level `statement` |
-| 110 | `@use(file)` * | Reads a source file, unless one with the same words has been read |
-| 111 | `@tokenize(text)` | The text as a stream, reading `#name` as a metacharacter. This is what turns a player's words into source |
-| 112 | `@execute(stream)` | Matches a stream against `root` and tells the result |
-| 113 | `@retry(report, answer)` | Executes the stream of a report again, with the answer in place of the words it stopped at |
-| 114 | `@split-command(line)` | For a command given several things: a list, for each, of the thing and a closure that does the command to it alone. Nothing for any other command |
+### render
 
-### Conditions
+```
+38  render  value -> (text)
+```
 
-| Number | Call | What it does |
-| --- | --- | --- |
-| 115 | `@with-it(value, code)` | Runs the code with `it` as the value. Can be told and untold |
-| 116 | `@bind-name(name)` | Gives what `it` is now a name, for `using` to pick up. Always true |
-| 117 | `@find(items, test)` | The first item the test is true of, as `it`, or nothing |
-| 118 | `@find-triggers(test, pointer)` | Each way the test could be true, without running it: a list of what the variable at the pointer would have to be, and the tag of any `@trigger-tag`. Either can be nothing |
-| 119 | `@find-past-triggers(test, pointer)` | The values of that variable in what the test says has ever been done |
-| 120 | `@trigger-tag(tag)` | True. It is there for `@find-triggers` to find |
-| 121 | `@run-rules(rules, general-first)` | Runs those rules whose tests are true, and gives whether one replaced others. Each rule is a list of a test, a body, and whether it is `instead`. They go from the closest to the most general, or the other way if the second argument is true |
-| 122 | `@watch(test, body)` * | Runs the body each time the test becomes true |
-| 123 | `@watch-each(test, body)` * | The same, asked of every thing as `it` |
-| 124 | `@begin-watching()` * | From here on, changes count |
+Converts a value to text. See 4.4.
 
-`@run-rules` asks every test before it runs any body. An `instead` rule leaves out all those less close than itself.
+### concat-text
 
-### The past
+```
+39  concat-text  value... -> (text)
+```
 
-| Number | Call | What it does |
-| --- | --- | --- |
-| 125 | `@turn()` | The number of turns begun |
-| 126 | `@record-action(worked, what)` * | Notes that the list `what` was tried this turn, and whether it worked. The same list again updates the first |
-| 127 | `@search-history(which, since, variables, test)` | Whether the test is true of anything done, or tried if `which` is `tried`, since a turn. Each time, the variables at those pointers hold what was noted |
-| 128 | `@just-happened(test)` | Whether the test is true, and what is being done now is one of the things it says were done |
-| 129 | `@was-true-since(thing, memory, turn)` | Whether a memory is true of the thing, or has been since that turn |
-| 130 | `@past-of(action, word)` * | Makes `has` and the word another name of an action |
+Renders each operand and concatenates the results.
 
-### Output and the player program
+### list
 
-| Number | Call | What it does |
-| --- | --- | --- |
-| 131 | `@print-line(value)` | Says the value, and ends the line |
-| 132 | `@print(value)` | Says the value |
-| 133 | `@end-line()` | Ends the line, unless it is already ended or nothing has been said this turn |
-| 134 | `@begin-turn()` | Counts a turn, and makes this line one that can be undone |
-| 135 | `@fix-random-seed()` * | Has the story played with the same dice each time |
-| 136 | `@undo()` * | Asks for the last turn to be undone |
-| 137 | `@restart()` * | Asks for the story to begin again |
-| 138 | `@quit()` * | Asks for the story to end |
-| 139 | `@save()` * | Asks for the world to be saved |
-| 140 | `@restore()` * | Asks for a saved world |
+```
+40  list  value... -> (list)
+```
 
-Numbers 141 to 255 are free. A new host call can go anywhere in the list in `host.rs`, but every one after it then changes its number, and the format number has to go up.
+Returns a list of the operands.
 
-`@closure(hole)` looks like a host call in source and isn't one. It is read by the matcher, and becomes `held`.
+### current-tokens
+
+```
+41  current-tokens -> (stream)
+```
+
+Returns the stream now being executed. The library stores it in order to repeat a command.
+
+### 12.2 Arithmetic and comparison
+
+### add, subtract, multiply
+
+```
+42  add  a:number b:number -> (number)
+43  subtract  a:number b:number -> (number)
+44  multiply  a:number b:number -> (number)
+```
+
+Signed 64-bit arithmetic. Fault on overflow.
+
+### divide
+
+```
+45  divide  a:number b:number -> (number)
+```
+
+Signed integer division, truncating towards zero: -7 / 2 = -3. Faults if b is zero.
+
+### remainder
+
+```
+46  remainder  a:number b:number -> (number)
+```
+
+Remainder of that division, with the sign of a: -7 % 2 = -1. Faults if b is zero.
+
+### less
+
+```
+47  less  a:number b:number -> (bool)  [eval only]
+```
+
+Returns a < b. The other orderings are made from this and `not`.
+
+### equal
+
+```
+48  equal  a b -> (bool)  [eval only]
+```
+
+Tests equality. See 4.3.
+
+### not
+
+```
+49  not  x -> (bool)  [lazy]
+```
+
+* evaluate: logical negation of x.
+* assert: retracts x.
+* retract: asserts x.
+
+### type
+
+```
+50  type  value -> (text)
+```
+
+Returns the name of the value's type, as listed in 4.1.
+
+### 12.3 Control flow
+
+### if
+
+```
+51  if  test then else? -> (any)  [lazy]
+```
+
+Evaluates `test`, then executes `then` or `else` in the current mode and returns its value. Returns nothing if the test is false and there is no `else`.
+
+### while
+
+```
+52  while  test body  [lazy]
+```
+
+Repeats: evaluates `test`, stops if it is false, asserts `body`.
+
+### run
+
+```
+53  run  x -> (any)  [lazy]
+```
+
+Executes x in the current mode, forcing the result.
+
+### catch-stop
+
+```
+54  catch-stop  body -> (bool)  [lazy]
+```
+
+Asserts `body`. Returns true if it completes, or false if it was ended by `stop`. Faults and requests aren't caught.
+
+### stop
+
+```
+55  stop
+```
+
+Unwinds to the innermost `catch-stop`. If there is none, ends the turn.
+
+### panic
+
+```
+56  panic  message:text
+```
+
+Raises a fault with this message.
+
+### and
+
+```
+57  and  a b -> (any)  [lazy]
+```
+
+* evaluate: short-circuit conjunction. Returns false if a is false, otherwise the value of b.
+* assert: asserts a, then b.
+* retract: faults, since it isn't determined which should become false.
+
+### or
+
+```
+58  or  a b -> (any)  [lazy] [eval only]
+```
+
+Short-circuit disjunction. Returns true if a is true, otherwise the value of b. Faults when asserted or retracted, since it isn't determined which is meant.
+
+### fact
+
+```
+59  fact  test make? unmake? -> (any)  [lazy]
+```
+
+Defines what an expression does in each mode.
+
+* evaluate: evaluates `test` and returns the value.
+* assert: asserts `make`.
+* retract: asserts `unmake`.
+
+Faults if the operand for the mode is missing. For example, `x is locked`, for a property `locked`, is in effect:
+
+```
+fact(
+  peek(property-address(x, locked)),
+  poke(property-address(x, locked), true),
+  poke(property-address(x, locked), false))
+```
+
+### deed
+
+```
+60  deed  test perform? unmake? -> (any)  [lazy]
+```
+
+Executes identically to `fact`. It marks an action, which has an effect each time it is asserted, where a `fact` establishes a state. The compiler tells them apart.
+
+### tell
+
+```
+61  tell  x -> (any)  [lazy]
+```
+
+Asserts x, whatever the current mode.
+
+### 12.4 Pointers
+
+### address-of
+
+```
+62  address-of  x -> (pointer)  [lazy]
+```
+
+Returns a pointer to the storage that x denotes, without reading it. x must be an lvalue:
+
+* a global variable or a `let` variable
+* `peek(p)`, which gives p
+* a parameter bound to a closure or pointer: resolved through it
+* a call to a definition whose body is an lvalue
+
+Faults for anything else. `address-of(peek(property-address(lamp, weight)))` is a pointer to the lamp's weight.
+
+### variable-address
+
+```
+63  variable-address  v:variable -> (pointer)
+```
+
+Converts a variable ID to a pointer to that variable. For productions with a parameter of kind `variable`, whose value is the ID and not the contents. Also accepts a pointer to a cell, and returns it unchanged.
+
+### property-address
+
+```
+64  property-address  object:thing key:property -> (pointer)
+```
+
+Returns a pointer to a property of an object. `key` can also be a thing (5.3). `object` can be nothing if the property has an inverse; reading that gives nothing or an empty list.
+
+### peek
+
+```
+65  peek  pointer -> (any)  [retract]
+```
+
+Loads the value at the pointer. For a property, performs property lookup (5.1), including inheritance. Closures are forced in the current mode.
+
+### poke
+
+```
+66  poke  pointer value  [writes]
+```
+
+Stores the value at the pointer. A closure, or a parameter bound to one, is stored as a closure and not called. Triggers watches.
+
+### 12.5 Lists
+
+Indices start at 1. Except for the first four, these return new values and don't modify their operands.
+
+### append, prepend
+
+```
+67  append  pointer value  [writes]
+68  prepend  pointer value  [writes]
+```
+
+Add the value to the end or the front of the list at the pointer. O(1), plus a copy if the list is shared, for example with an undo snapshot.
+
+### pop-first
+
+```
+69  pop-first  pointer -> (any)  [writes]
+```
+
+Removes the first item of the list at the pointer, and returns it, forced. O(1), as above. Faults if the list is empty.
+
+### remove
+
+```
+70  remove  pointer value  [writes]
+```
+
+Removes the first item equal to the value from the list at the pointer. Does nothing if there is none. O(n).
+
+### flatten
+
+```
+71  flatten  lists:list -> (list)
+```
+
+Concatenates a list of lists. One level only. Items that are nothing are skipped, and any other non-list faults.
+
+### map
+
+```
+72  map  items:list name? body -> (list)  [retract]
+```
+
+Calls `body` for each item, in the current mode, and returns a list of the results. The item is bound to the parameter `name`, or to `it` if no name is given. `for each` compiles to this.
+
+`map([1, 2, 3], { it * 2 })` returns `[2, 4, 6]`.
+
+### filter
+
+```
+73  filter  items:list name? test -> (list)
+```
+
+Returns the items for which `test` is true. The item is bound as in `map`.
+
+### concat-lists
+
+```
+74  concat-lists  list... -> (list)
+```
+
+Concatenates its operands.
+
+### count
+
+```
+75  count  items:list -> (number)
+```
+
+Returns the length.
+
+### nth
+
+```
+76  nth  items:list index:number -> (any)
+```
+
+Returns the item at an index, or nothing if it is out of range.
+
+### contains
+
+```
+77  contains  items:list value -> (bool)  [eval only]
+```
+
+Tests whether any item equals the value. O(n).
+
+### slice-from
+
+```
+78  slice-from  items:list index:number -> (list)
+```
+
+Returns the items from an index to the end. An index below 1 is taken as 1.
+
+### range
+
+```
+79  range  low:number high:number -> (list)
+```
+
+Returns the integers from low to high, inclusive. Empty if high < low. Faults above 1,000,000 items.
+
+### without
+
+```
+80  without  items:list value -> (list)
+```
+
+Returns a copy without the first item equal to the value.
+
+### shuffle
+
+```
+81  shuffle  items:list -> (list)  [writes]
+```
+
+Returns a random permutation (Fisher-Yates). It writes only the random number generator's state.
+
+### sort
+
+```
+82  sort  items:list keys:list? -> (list)
+```
+
+Stable ascending sort. If `keys` is given, it must be the same length, and item i is sorted by key i. Keys must be all numbers or all texts. Texts are compared without regard to case.
+
+`sort(["pear", "fig"], [2, 1])` returns `["fig", "pear"]`.
+
+### reverse
+
+```
+83  reverse  items:list -> (list)
+```
+
+Returns the items in reverse order.
+
+### 12.6 English
+
+Exact behaviour is defined by `english.rs`.
+
+### indefinite
+
+```
+84  indefinite  noun:text -> (text)
+```
+
+Prefixes `a` or `an`: "apple" gives "an apple".
+
+### english-list
+
+```
+85  english-list  items:list conjunction:text? -> (text)
+```
+
+Renders the items as "a, b, and c". The conjunction is "and" by default.
+
+### possessive
+
+```
+86  possessive  name:text plural:bool -> (text)
+```
+
+Appends `'s`, or `'` if `plural` is true and the name ends in s: "guard" gives "guard's", and plural "guards" gives "guards'".
+
+### singular-verb, plural-verb
+
+```
+87  singular-verb  verb:text -> (text)
+88  plural-verb  verb:text -> (text)
+```
+
+Convert between third person singular and plural: "take" to "takes", and "takes" to "take".
+
+### mention
+
+```
+89  mention  object
+```
+
+Moves the object to the end of `mentioned`, from which pronouns are resolved. Does nothing during parsing, or if the operand isn't a thing.
+
+### mentioned
+
+```
+90  mentioned -> (list)
+```
+
+Returns the recently mentioned objects, latest first.
+
+### only-asking
+
+```
+91  only-asking -> (bool)
+```
+
+Returns true if writes are forbidden at present (8.4). Library code uses it to skip updating internal state, such as which `[one of]` text comes next.
+
+### 12.7 Declarations and objects
+
+### declare-variable
+
+```
+92  declare-variable  name:text initial  [writes]
+```
+
+Creates a global variable. Does nothing if it already exists. Faults if the name belongs to an object or property.
+
+### declare-property
+
+```
+93  declare-property  name:text -> (property)  [writes]
+```
+
+Creates a property, or finds the existing one, and returns it. Faults if the name belongs to something else.
+
+### declare-object
+
+```
+94  declare-object  name:text -> (thing)  [writes]
+```
+
+Creates an object, or finds the existing one, and returns it. A leading article is removed. If there was none, the object is marked `proper`. Returns nothing if the name belongs to a variable, and faults if it belongs to a property.
+
+### declare-if-set
+
+```
+95  declare-if-set  name:text  [writes]
+```
+
+Compiler use only. Proposes a global variable. It is created at the end of the declaration pass if the name is still unused and the statement parses as an assignment to it. Implements `gold is 5` at the top level.
+
+### declare-verb
+
+```
+96  declare-verb  name:text -> (thing)  [writes]
+```
+
+`declare-object`, and also registers the object in `verbs` under that name, so that the parser recognises it as an action or event.
+
+### declare-inverse
+
+```
+97  declare-inverse  list:property one:property  [writes]
+```
+
+Makes `list` the inverse of `one` (5.2). Faults if any object already has either property, or if either already has a different inverse.
+
+### instantiate
+
+```
+98  instantiate  class:thing -> (thing)  [writes]
+```
+
+Creates an object whose class is `class`, with the same name, and returns it.
+
+### set-class
+
+```
+99  set-class  object:thing class:thing -> (thing)  [writes]
+```
+
+Sets the object's class, and returns the object. Faults if this would create a cycle.
+
+### is-instance
+
+```
+100  is-instance  object class -> (bool)  [eval only]
+```
+
+Returns true if `object` is `class`, or inherits from it directly or indirectly. False if either operand isn't a thing.
+
+### instances
+
+```
+101  instances  class:thing -> (list)
+```
+
+Returns every object that inherits from `class`, directly or indirectly, except `class` itself. Subclasses are included, since they are objects.
+
+### it, set-it
+
+```
+102  it -> (any)
+103  set-it  object:thing -> (thing)  [writes]
+```
+
+Read and write the `it` register (5.4). `set-it` returns its operand.
+
+### name
+
+```
+104  name  object:thing -> (text)
+```
+
+Returns the object's display name, without an article.
+
+### proper
+
+```
+105  proper  object:thing -> (bool)
+```
+
+Returns whether the object has a proper name.
+
+### rename
+
+```
+106  rename  object:thing name:text proper:bool?  [writes]
+```
+
+Sets the display name, and the `proper` flag if given. The identifier used in source is unaffected.
+
+### alias
+
+```
+107  alias  object:thing name:text  [writes]
+```
+
+Adds a name by which the player can refer to the object.
+
+### random
+
+```
+108  random  low:number high:number -> (number)  [writes]
+```
+
+Returns a uniformly distributed integer from low to high, inclusive. Faults if high < low.
+
+### 12.8 Parsing
+
+### match
+
+```
+109  match  nonterminal:text pattern:text body  [writes]
+```
+
+Adds a production at run time, at precedence level `statement`. Parameters in the pattern are in square brackets. `match("command", "hug [x: visible]", { ... })` adds a command.
+
+### use
+
+```
+110  use  file:text  [writes]
+```
+
+Compiles and runs a source file. Does nothing if identical source has been loaded before.
+
+### tokenize
+
+```
+111  tokenize  text -> (stream)
+```
+
+Converts text to a stream, translating `#name` to a metacharacter as in source code. Typed input isn't given this treatment, so executing a tokenised input line gives the player access to whatever `root` allows source to do.
+
+### execute
+
+```
+112  execute  stream -> (any)
+```
+
+Parses the stream with `root` as the start symbol, and asserts the result.
+
+### retry
+
+```
+113  retry  report:list answer -> (any)
+```
+
+Takes a parse failure report (8.5), replaces tokens 5 to 6 of its stream with one token representing `answer`, and executes the result. After "Which do you mean?", this reruns the command with the chosen object.
+
+### split-command
+
+```
+114  split-command  command:closure -> (list)
+```
+
+Splits a parsed command that has several objects in one parameter, as `take lamp and coin` does. Returns a list of pairs `[object, closure]`, where the closure performs the command on that object alone. Returns nothing if there was only one object. For `all`, objects used elsewhere in the command are left out.
+
+### 12.9 Conditions and rules
+
+### with-it
+
+```
+115  with-it  value code -> (any)  [retract]
+```
+
+Calls `code` with `it` set to the value, in the current mode, then restores `it`.
+
+`with-it(4, { it + 1 })` returns 5.
+
+### bind-name
+
+```
+116  bind-name  name:text -> (bool)
+```
+
+Stores the current value of `it` under a name, for the `using` opcode to bind. Always returns true, so it can be placed in a condition without affecting the result. `someone (called thief)` compiles to a test that `it` is a person, joined by `and` to `bind-name("thief")`.
+
+### find
+
+```
+117  find  items:list test -> (any)  [eval only]
+```
+
+Returns the first item for which `test` is true, with `it` set to the item. Returns nothing if there is none.
+
+`find([1, 5, 9], { it > 3 })` returns 5.
+
+### find-triggers
+
+```
+118  find-triggers  test:closure variable:pointer -> (list)
+```
+
+Static analysis: finds which values of a variable could make a condition true, without calling it. The condition is inlined as in 7.8 and searched for comparisons of the variable with a constant. Returns a list of pairs `[value, tag]`, one for each alternative.
+
+* `value` is what the variable must equal, or nothing if it isn't constrained.
+* `tag` is the operand of a `trigger-tag` in that alternative, or nothing.
+
+```
+{ x is 1 or x is 2 }                       [[1, nothing], [2, nothing]]
+{ x is 1 and trigger-tag("late") }         [[1, "late"]]
+{ y > 5 }                                  [[nothing, nothing]]
+```
+
+An empty list means the condition can never be true. The library uses this to index each rule by the actions that could trigger it, so that only those rules are tested.
+
+### find-past-triggers
+
+```
+119  find-past-triggers  test:closure variable:pointer -> (list)
+```
+
+The same analysis inside a condition's `search-history` calls, for those that search the whole history of completed actions. Returns the values the variable is compared with there.
+
+### trigger-tag
+
+```
+120  trigger-tag  tag -> (bool)
+```
+
+Returns true. Its only purpose is to be found by `find-triggers`.
+
+### run-rules
+
+```
+121  run-rules  rules:list general-first:bool -> (bool)
+```
+
+Runs a rulebook. Each rule is a list `[test, body, instead]`: two closures and a bool.
+
+1. Evaluate every test. Discard the rules whose test is false.
+2. Sort the rest from most to least specific: A precedes B if A's test implies B's (7.8). Otherwise their order in the list is kept, and the library puts the newest first.
+3. If a rule has `instead` set, discard every rule after it.
+4. Assert the bodies in that order, or in reverse if `general-first` is true.
+
+Returns whether a rule with `instead` applied. No test is evaluated after a body has run.
+
+For example, with x = 1 and y = 1, and two rules:
+
+```
+A = [{ x > 0 },             { say "general" },  false]
+B = [{ x > 0 and y > 0 },   { say "specific" }, false]
+
+run-rules([A, B], false)    says "specific", then "general"
+run-rules([A, B], true)     says "general", then "specific"
+```
+
+If B had `instead` set, only "specific" would be said, and the result would be true.
+
+### watch
+
+```
+122  watch  test body  [writes]
+```
+
+Registers a watch (7.7): `body` is asserted each time `test` changes from false to true.
+
+After `watch({ x > 5 }, { say "Over." })`, setting x to 6, 7, 1 and 8 says "Over." twice, at 6 and at 8.
+
+### watch-each
+
+```
+123  watch-each  test body  [writes]
+```
+
+Registers a watch that is evaluated separately for every object, with `it` set to the object in both `test` and `body`.
+
+### begin-watching
+
+```
+124  begin-watching  [writes]
+```
+
+Activates watches and memories. Until this is executed, writes don't trigger them. The library calls it once the story has been initialised.
+
+### 12.10 History
+
+### turn
+
+```
+125  turn -> (number)
+```
+
+Returns the turn counter.
+
+### record-action
+
+```
+126  record-action  succeeded:bool action:list  [writes]
+```
+
+Adds an entry to the action history, or updates the entry with an equal list. Stores the current turn as the last attempt and, if `succeeded` is true, as the last success. The library's lists are `[action, actor, object, second object]`.
+
+### search-history
+
+```
+127  search-history  which:text since:number variables:list test -> (bool)  [eval only]
+```
+
+Tests whether any past action satisfies a condition. `variables` is a list of pointers to global variables, one for each element of the recorded lists. For each entry whose last success was on turn `since` or after:
+
+1. Store the entry's elements in the variables.
+2. Evaluate `test`.
+3. Restore the variables.
+
+Returns true at the first success. If `which` is "tried", the last attempt is used in place of the last success. An action equal to the variables' current values is tested first, then the rest from the latest.
+
+### just-happened
+
+```
+128  just-happened  test:closure -> (bool)  [eval only]
+```
+
+Evaluates `test`. Returns true if it is true and a `search-history` inside it was satisfied by the current action, the one the variables hold now. Distinguishes "the player has just taken the crown" from "took it at some time".
+
+### was-true-since
+
+```
+129  was-true-since  object:thing memory:number turn:number -> (bool)  [eval only]
+```
+
+Returns true if a memory's condition (7.7) is true of the object now, or was at any time since that turn. `memory` is an index assigned by the compiler. Implements `the lamp was lit`.
+
+### past-of
+
+```
+130  past-of  action:thing participle:text  [writes]
+```
+
+Registers an irregular past participle for an action, so that `has shewn` parses as `showing`.
+
+### 12.11 Output and host requests
+
+### print-line
+
+```
+131  print-line  value
+```
+
+Renders the value to the output, followed by a newline.
+
+### print
+
+```
+132  print  value
+```
+
+Renders the value to the output.
+
+### end-line
+
+```
+133  end-line
+```
+
+Outputs a newline, unless the output is empty or already ends with one.
+
+### begin-turn
+
+```
+134  begin-turn
+```
+
+Increments the turn counter, and marks the current line as a turn for undo. Permitted during parsing.
+
+### fix-random-seed
+
+```
+135  fix-random-seed  [writes]
+```
+
+Sets `fixed_dice`, so that play always starts with seed 1. For testing.
+
+### undo, restart, quit, save, restore
+
+```
+136  undo  [writes]
+137  restart  [writes]
+138  quit  [writes]
+139  save  [writes]
+140  restore  [writes]
+```
+
+End the turn, and request that operation from the host (section 9). Code after them isn't executed.
