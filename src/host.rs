@@ -50,7 +50,7 @@ host_calls! {
     SingularVerb "singular-verb", PluralVerb "plural-verb", Mention "mention", Mentioned "mentioned", OnlyAsking "only-asking",
     // The world
     DeclareVariable "declare-variable", DeclareProperty "declare-property", DeclareObject "declare-object",
-    DeclareIfSet "declare-if-set", DeclareVerb "declare-verb", DeclareInverse "declare-inverse", Instantiate "instantiate", SetClass "set-class",
+    DeclareIfSet "declare-if-set", DeclareVerb "declare-verb", DeclareRelation "declare-relation", Instantiate "instantiate", SetClass "set-class",
     IsInstance "is-instance", Instances "instances", It "it", SetIt "set-it", Name "name",
     Proper "proper", Rename "rename", Alias "alias", Random "random",
     // Patterns and streams
@@ -89,7 +89,7 @@ impl HostCall {
     pub fn writes(self) -> bool {
         matches!(
             self,
-            DeclareVariable | DeclareIfSet | DeclareProperty | DeclareObject | DeclareVerb | DeclareInverse | Instantiate | SetClass | Poke | Append
+            DeclareVariable | DeclareIfSet | DeclareProperty | DeclareObject | DeclareVerb | DeclareRelation | Instantiate | SetClass | Poke | Append
                 | Prepend | PopFirst | Remove | SetIt | Rename | Alias | Random | Shuffle | Match | Use | Watch | WatchEach
                 | BeginWatching | RecordAction | PastOf | FixRandomSeed | Undo | Restart | Quit | Save | Restore | Input | DeclareOwner
                 | DeclarePlural
@@ -114,7 +114,7 @@ impl HostCall {
 
     /// Whether it only does something, so there is nothing to ask.
     pub fn only_does(self) -> bool {
-        matches!(self, PrintLine | Print | EndLine | DeclareInverse | DeclareOwner | Alias | Rename | RecordAction | Match | Watch | WatchEach)
+        matches!(self, PrintLine | Print | EndLine | DeclareOwner | Alias | Rename | RecordAction | Match | Watch | WatchEach)
     }
 
     /// Whether it can be run in this way.
@@ -522,7 +522,7 @@ impl Vm {
                     Ok(Value::Place(Place::Property(object, key)))
                 }
                 Value::Nothing => match args.next()? {
-                    Value::Property(id) if self.world.side(id).is_some() => Ok(Value::Place(Place::Property(NOBODY, id))),
+                    Value::Property(id) if self.world.relation(id).is_some() => Ok(Value::Place(Place::Property(NOBODY, id))),
                     _ => fault("nothing has no properties"),
                 },
                 _ => fault("only things have properties"),
@@ -537,12 +537,18 @@ impl Vm {
                 // Nothing, since a packet would be taken for more to run
                 Ok(Value::Nothing)
             }
-            DeclareInverse => {
-                let (Value::Property(list), Value::Property(one)) = (args.next()?, args.next()?) else {
-                    return fault("only one property can be the inverse of another");
+            DeclareRelation => {
+                let one = args.next()?;
+                let (Value::Property(one), inverse @ (Value::Property(_) | Value::Nothing)) = (one, args.next()?) else {
+                    return fault("only a property can be a relation, or the inverse of one");
                 };
-                self.declare_inverse(list, one)?;
-                Ok(Value::Nothing)
+                let inverse = if let Value::Property(id) = inverse { Some(id) } else { None };
+                let mut flags = [false; 3];
+                for flag in &mut flags {
+                    let value = args.next()?;
+                    *flag = self.truth(&value);
+                }
+                self.declare_relation(one, inverse, [flags[0], flags[1]], flags[2])
             }
             DeclareOwner => {
                 let property = args.next()?;
@@ -867,102 +873,16 @@ impl Vm {
             Place::Property(object, key) => {
                 // Saying that something isn't so is true of anything
                 if object != NOBODY && !matches!(value, Value::Nothing | Value::Bool(false)) {
-                    if let Some(why) = self.world.misfit(object, key) {
-                        match &mut self.unfit {
-                            Some(unfit) => unfit.push((String::new(), 0, object, key)),
-                            None => return fault(why),
-                        }
-                    }
+                    self.fits(object, key)?;
                 }
-                if let Some(side) = self.world.side(key) {
-                    return self.set_inverse(object, key, side, value);
+                if self.world.relation(key).is_some() {
+                    return self.set_related(object, key, value);
                 }
                 self.before_change()?;
                 self.world.object_mut(object).props.insert(key, value);
                 self.changed(Read::Property(object, key))
             }
         }
-    }
-
-    /// Make one property the list of what holds each thing in another.
-    fn declare_inverse(&mut self, list: u32, one: u32) -> Result<(), Signal> {
-        if self.world.inverses.contains(&(one, list)) {
-            return Ok(());
-        }
-        let name = |id: u32| self.world.properties[id as usize].clone();
-        for id in [list, one] {
-            if self.world.side(id).is_some() {
-                return fault(format!("{} already has an inverse", name(id)));
-            }
-        }
-        if list == one {
-            return fault(format!("{} can't be its own inverse", name(list)));
-        }
-        if self.world.objects.iter().any(|o| o.props.contains_key(&one) || o.props.contains_key(&list)) {
-            return fault(format!("say that {} is the inverse of {} before giving either to anything", name(list), name(one)));
-        }
-        Rc::make_mut(&mut self.world.inverses).push((one, list));
-        Ok(())
-    }
-
-    /// Set a property that has an inverse, and bring that up to date.
-    fn set_inverse(&mut self, object: u32, key: u32, side: Side, value: Value) -> Result<(), Signal> {
-        let name = |id: u32| self.world.properties[id as usize].clone();
-        let list = match side {
-            Side::One { list } => list,
-            Side::List { one } => {
-                return fault(format!("{0} is the inverse of {1}, so it can't be changed itself; change the {1} of what should be in it", name(key), name(one)));
-            }
-        };
-        if object == NOBODY {
-            return fault("nothing has no properties");
-        }
-        let to = match value {
-            Value::Nothing => None,
-            Value::Object(id) => Some(id),
-            _ => return fault(format!("{} has an inverse, so it can only be a thing or nothing", name(key))),
-        };
-        let thing = Value::Object(object);
-        let from = match self.world.property(object, key) {
-            Some(Value::Object(id)) => Some(id),
-            _ => None,
-        };
-        if from == to {
-            return Ok(());
-        }
-        self.before_change()?;
-        let playing = self.world.watching;
-        if let Some(from) = from {
-            if let Some(Value::List(items)) = self.world.object_mut(from).props.get_mut(&list) {
-                let items = Rc::make_mut(items);
-                if let Some(at) = items.iter().position(|item| *item == thing) {
-                    items.remove(at);
-                }
-            }
-        }
-        match to {
-            None => self.world.object_mut(object).props.remove(&key),
-            Some(to) => self.world.object_mut(object).props.insert(key, Value::Object(to)),
-        };
-        if let Some(to) = to {
-            let held = self.world.object_mut(to).props.entry(list).or_insert_with(|| Value::List(Default::default()));
-            if let Value::List(items) = held {
-                let items = Rc::make_mut(items);
-                if playing {
-                    // The latest first
-                    items.push_front(thing);
-                } else {
-                    // Until play begins, in the order they were written
-                    let at = items.partition_point(|item| matches!(item, Value::Object(id) if *id < object));
-                    items.insert(at, thing);
-                }
-            }
-        }
-        self.changed(Read::Property(object, key))?;
-        for holder in [from, to].into_iter().flatten() {
-            self.changed(Read::Property(holder, list))?;
-        }
-        Ok(())
     }
 
     fn create(&mut self, name: &str, proper: bool) -> u32 {

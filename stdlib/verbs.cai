@@ -24,7 +24,7 @@ def describe (room) {
 }
 def mention (things) {
   if things, say "You can see [things listed] here."
-  for each one in things {
+  each of things as one {
     if one is a supporter and things to notice in one, say "On [the one] you can see [(things to notice in one) listed]."
   }
 }

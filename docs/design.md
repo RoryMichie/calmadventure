@@ -65,6 +65,7 @@ A hole in a `match` is `(name: kind)`. The kinds:
 * `naming`: words for `@bind-name` to name something by.
 * `verb`: words that begin with a verb as it is after a name, such as `takes` or `isn't`.
 * `memory`: no words. It holds a variable, a new one for each place in the source that uses the pattern, as each `[one of]` needs. Change it only if `@only-asking()` is false.
+* `class`: the name of a class or its plural, where nothing nearer has that name.
 * `block`, `declarations`, `variable`, `property`, `symbol`: as the kernel uses them.
 
 A `many` hole matches its group over and over, each straight after the last, until it doesn't match; none at all is allowed. Each time it takes the longest match, and it never goes back to try a shorter one. Its value is a list of theirs. It stops early at anything in the group with `-end` after its name, if there is one: `text-part-end` is how `[or]` ends a choice.
@@ -204,15 +205,19 @@ At the top level, `chips is 100` declares a variable if nothing else in the file
 A class can be called by its plural wherever its name could be, unless something else has that name: a variable, thing, routine or hole does. It is worked out from the name, and `the plural of octopus is octopodes` adds another.
 
 ```
-owner is a property
-belongings is the inverse of owner
+owner relates many items to one person, with inverse belongings
+friends relates many people to many people, undirected
 the ring's owner is the king
 if the king's belongings contains the ring, ...
+Bob's friends contains Ann
+add Zed to Bob's friends
 ```
 
-A property that holds a thing can have an inverse: the list of everything that has this one in it. The VM keeps the two in step, so `belongings` can be read and not changed. The latest to be added comes first. Say so before giving either to anything. Neither is inherited, since whatever is in the list has to be there itself. `nothing's owner` is nothing, and `nothing's belongings` is empty.
+A relation is a pair of properties, each saying the same from its own end. The VM keeps the two in step (`relation.rs`), and either can be changed. An end with `one` holds a thing or nothing, and an end with `many` holds a list, with nothing in it twice. A new link where there is only room for one takes the place of the old. In play, a new link goes at the front of a list, wherever it was added; before that, lists are in the order things were declared. Say what a property relates before giving it to anything. Neither end is inherited, and each belongs to the class it was declared with. `nothing's owner` is nothing, and `nothing's belongings` is empty.
 
-`contents is the inverse of location` is a line of `world.cai`. `x is in y` is `x's location is y`, and that goes through `move`, which won't put something inside itself. Other pairs can go in a circle.
+With no inverse, the VM makes one that can't be named. `undirected` makes the property its own inverse. `without loops` makes it an error to link something so that it leads back to itself. `belongings is the inverse of owner` is short for many to one, between things of any class.
+
+Where things are is `location relates many entities to one entity, with inverse contents, without loops`, a line of `world.cai`. `x is in y` is `x's location is y`.
 
 `let` names something for the rest of the block it is in. It can be changed as a variable can, with `is` and `+=`. Each time through a loop, and each call, has its own. It is a pattern like any other: a hole of the kind `local` makes the name, and what the body gives is its first value. It works only as a line of a block.
 
@@ -231,6 +236,8 @@ Pronouns are kept in the property `pronouns`, as the name of a set or a list of 
 ```
 [1, 2, 3]    [1 to 13]    []
 for each n in 1 to 13, ...    repeat 2 times, ...
+for each dog in the kennel (x), ...    for each lit lamp, ...
+all dogs in the kennel    all dogs within the kennel    all dogs in L
 add x to L    remove x from L    shuffle L    draw from L
 count of L    first of L    last of L    item 3 of L    random item of L
 total of L    highest of L    lowest of L
@@ -240,6 +247,10 @@ all lit lamps    lamps that are lit    each of L as x, ...
 every worth of L    total worth of L    highest worth of L    L sorted by worth
 if L contains x    if L contains a card whose worth is 1
 ```
+
+What follows `for each` is a class, with adjectives before it and conditions after, or else a new name. Only what the source has said is a class counts as one. `every` is the same as `each`. `in` takes a list, or a thing, which stands for its contents.
+
+A condition that puts something in one place begins from what is there, and not from everything of the class: `dogs that are in the kennel`, `dogs where big and in the kennel`. This goes by how it is written, never by which would be quicker, so that the order is always the same: that of the place. With two places it is the first. It can't be done for `in the kennel or big`, `not in the kennel` or `whose owner is Bob`, which go through every dog, in the order they were made. For the last, say `in Bob's belongings`. A list that is narrowed always keeps its own order.
 
 `draw from` takes the first off the list and gives it. `remove` and `without` take away one of what they are given and not all. Those with `worth` in them are for lists of things, by any property. A list is written on one line.
 

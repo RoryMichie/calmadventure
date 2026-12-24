@@ -165,10 +165,11 @@ fn a_property_can_have_an_inverse() {
     assert_eq!(said[4], "King: crown. Queen: ring. Orb: .");
     assert_eq!(said[6], "King: nothing. Queen: ring. Orb: .");
     assert_eq!(said[9], "King: orb and crown. Queen: ring. Orb: king.");
-    assert!(said[10].contains("belongings is the inverse of owner, so it can't be changed itself"), "{}", said[10]);
-    assert!(said[11].contains("owner has an inverse, so it can only be a thing or nothing"), "{}", said[11]);
-    assert!(error("owner is a property\nThe king is a person\nking's owner is king\nbelongings is the inverse of owner").contains("before giving either to anything"));
-    assert!(error(&format!("{pair}things is the inverse of owner")).contains("owner already has an inverse"));
+    // Either end can be changed
+    assert_eq!(said[10], "");
+    assert!(said[11].contains("owner is in a relation, so it can only be a thing or nothing"), "{}", said[11]);
+    assert!(error("owner is a property\nThe king is a person\nking's owner is king\nbelongings is the inverse of owner").contains("before giving it to anything"));
+    assert!(error(&format!("{pair}things is the inverse of owner")).contains("owner is already in a relation"));
     // It isn't inherited, and other pairs can go in a circle
     assert_eq!(says(&format!("{pair}dog is a subclass of item\nThe king is a person\ndog's owner is king\nRex is a dog\nking's owner is king\nsay type of Rex's owner\nsay king's owner")), "nothing\nking\n");
 }
@@ -181,8 +182,8 @@ fn location_is_a_property_like_any_other() {
         when typing \"stuff\", box's location is pea\nwhen typing \"stow\", move box to cup";
     let said = play(source, 1, &["where", "stuff", "stow", "grab", "where", "i"]);
     assert_eq!(said[0], "Cup, pea, , 0");
-    assert!(said[1].contains("the box can't be put inside itself"), "{}", said[1]);
-    assert!(said[2].contains("the box can't be put inside itself"), "{}", said[2]);
+    assert!(said[1].contains("the box's location can't lead back to itself"), "{}", said[1]);
+    assert!(said[2].contains("the box's location can't lead back to itself"), "{}", said[2]);
     assert_eq!(said[3], "Yours.");
     assert_eq!(said[5], "You are carrying a pea.");
 }
@@ -1265,6 +1266,95 @@ fn another_program_can_play_it() {
     assert_eq!(said[7]["content"][1]["text"][1]["content"][0]["text"], "You are carrying a cup.");
     assert_eq!(said[9]["content"][1]["text"][0]["content"][0]["text"], "Never mind.");
     assert!(said[10].get("input").is_none());
+}
+
+const PEOPLE: &str = "Ann is a person\nBob is a person\nCat is a person\nThe ring is an item\nThe orb is an item\n\
+    friends relates many people to many people, undirected\nspouse relates one person to one person, undirected\n\
+    owner relates many items to one person, with inverse belongings\nliking relates many people to many people\n\
+    desk relates one person to one item, with inverse sitter\nboss relates many people to one person, with inverse staff, without loops\n";
+
+#[test]
+fn things_can_be_related() {
+    for (told, asked, wanted) in [
+        // Undirected
+        ("Bob's friends contains Ann", "Ann's friends", "Bob"),
+        ("Bob's friends contains Ann\nBob's friends contains Ann\nCat's friends contains Bob", "Bob's friends", "Ann and Cat"),
+        ("Bob's friends is [Ann, Cat]\nremove Bob from Ann's friends", "Bob's friends", "Cat"),
+        ("Bob's friends is [Ann, Cat]\nnot (Bob's friends contains Ann)", "Bob's friends", "Cat"),
+        // Only one at each end: a new one takes the place of both the old
+        ("Ann's spouse is Bob\nAnn's spouse is Cat", "[Ann's spouse, Bob's spouse, Cat's spouse]", "Cat, , and Ann"),
+        ("Ann's spouse is Bob\nCat's spouse is Bob", "[Ann's spouse, Bob's spouse, Cat's spouse]", ", Cat, and Bob"),
+        ("Ann's desk is the ring\nBob's desk is the ring", "[Ann's desk, Bob's desk, the ring's sitter]", ", ring, and Bob"),
+        // From either end
+        ("Bob's belongings contains the ring\nAnn's belongings contains the ring", "[the ring's owner, count of Bob's belongings]", "Ann and 0"),
+        ("the ring's owner is Bob\nthe orb's owner is Bob\nBob's belongings is []", "the ring's owner", ""),
+        // Directed
+        ("Bob's liking contains Ann", "[count of Bob's liking, count of Ann's liking]", "1 and 0"),
+        ("Ann's boss is Bob\nBob's boss is Cat", "Bob's staff", "Ann"),
+    ] {
+        assert_eq!(says(&format!("{PEOPLE}{told}\nsay {asked}")), format!("{wanted}\n"), "{told}");
+    }
+    let wrong = |line: &str| error(&format!("{PEOPLE}{line}"));
+    assert!(wrong("Ann's boss is Bob\nBob's boss is Cat\nCat's boss is Ann").contains("Cat's boss can't lead back to itself"));
+    assert!(wrong("Ann's staff contains Ann").contains("can't lead back to itself"));
+    assert!(wrong("the ring's owner is the orb").contains("belongings\" belongs to people, and the orb isn't one"));
+    assert!(wrong("Bob's friends is Ann").contains("it can only be a list of things. To add one, say: add x to y's friends"));
+    assert!(wrong("Bob's friends contains 5").contains("it can only have things in it"));
+    assert!(wrong("pal relates many people to one person, undirected").contains("needs both ends to be the same"));
+    assert!(wrong("pal relates many people to many items, undirected").contains("both ends are the same class"));
+}
+
+#[test]
+fn relations_are_watched_and_undone() {
+    let source = format!("{PEOPLE}def (x) likes (y) = x's liking contains y\n\
+        when Ann's friends becomes empty, say \"Alone.\"\n\
+        when typing \"meet\", Bob's friends contains Ann\nwhen typing \"part\", remove Bob from Ann's friends\n\
+        when typing \"like\", Ann likes Bob\nwhen typing \"unlike\", not Ann likes Bob\n\
+        when typing \"who\", say \"[Ann's friends]/[Bob's friends]/[if Ann likes Bob, \"yes\" else \"no\"]\"");
+    let said = play(&source, 1, &["meet", "who", "part", "undo", "who", "like", "who", "unlike", "who"]);
+    assert_eq!(said, ["", "Bob/Ann/no", "Alone.", "Undone.","Bob/Ann/no", "", "Bob/Ann/yes", "", "Bob/Ann/no"]);
+}
+
+#[test]
+fn a_list_begins_where_its_place_is() {
+    let start = "dog is a subclass of item\nbig is an adjective\nThe kennel is a container in the den\nRex is a dog in the kennel\n\
+        The ball is an item in the kennel\nFido is a dog in the den\nSpot is a dog in the kennel\nRex is big\nFido is big\n\
+        L is [Spot, the ball, Rex]\n";
+    for (code, wanted) in [
+        ("for each dog in the kennel (x), say x", "Rex\nSpot"),
+        ("for every dog in the kennel, say it", "Rex\nSpot"),
+        ("for each big dog in the kennel (x), say x", "Rex"),
+        ("for each dog that is big (x), say x", "Rex\nFido"),
+        ("for each dog in L (x), say x", "Spot\nRex"),
+        ("for each x in L, say x", "Spot\nball\nRex"),
+        ("for each x in the kennel, say x", "Rex\nball\nSpot"),
+        ("for each n in 1 to 2, say n", "1\n2"),
+        ("say all dogs in the kennel", "Rex and Spot"),
+        ("say all dogs in L", "Spot and Rex"),
+        ("say all dogs in the den", "Fido"),
+        ("say all dogs within the den", "Fido, Rex, and Spot"),
+        ("say dogs that are in L", "Spot and Rex"),
+        ("say dogs where big and in the kennel", "Rex"),
+        ("say dogs that are in L and in the kennel", "Spot and Rex"),
+        ("say dogs that are in L and big and in the kennel", "Rex"),
+        ("say dogs that are not big and visible and in L", "Spot"),
+        ("say all dogs that are big and in the kennel", "Rex"),
+        ("for each dog that is not big and in the kennel (x), say x", "Spot"),
+        ("say dogs where it is not big and it is in L", "Spot"),
+        ("say dogs that are in the kennel and in L", "Rex and Spot"),
+        ("say dogs where in the kennel or big", "Rex, Fido, and Spot"),
+        ("say dogs that are not in the kennel", "Fido"),
+        ("say L where big or in the den", "Rex"),
+        ("say L where in the kennel", "Spot, ball, and Rex"),
+        ("say everything in the den", "player, kennel, and Fido"),
+    ] {
+        assert_eq!(says(&format!("{ROOM}{start}{code}")), format!("{wanted}\n"), "{code}");
+    }
+    assert!(error("for each item in [1, 2], say it").contains("1 isn't a thing, so it can't be of a class"));
+    // In play it is the latest to arrive first, however it is said
+    let source = format!("{start}when typing \"fetch\", move Fido to the kennel\n\
+        when typing \"list\", say \"[all dogs in the kennel]; [dogs that are in the kennel]; [dogs where big and in the kennel]\"");
+    assert_eq!(play(&source, 1, &["fetch", "list"])[1], "Fido, Rex, and Spot; Fido, Rex, and Spot; Fido and Rex");
 }
 
 #[test]

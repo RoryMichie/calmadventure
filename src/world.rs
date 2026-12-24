@@ -76,8 +76,8 @@ impl Value {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum Place {
     Variable(u32),
-    /// A thing's property. The thing is `NOBODY` for one that has an
-    /// inverse, asked of nothing: nothing is nowhere, and holds nothing.
+    /// A thing's property. The thing is `NOBODY` for one in a relation,
+    /// asked of nothing: nothing is nowhere, and holds nothing.
     Property(u32, u32),
     Cell(u64),
 }
@@ -283,6 +283,8 @@ pub enum Kind {
     Declarations,
     Variable,
     Property,
+    /// The name of a class, or its plural.
+    Class,
     /// A value standing in the stream as one symbol.
     Symbol,
     /// Words up to what the pattern has next, beginning with a verb as it
@@ -415,9 +417,9 @@ pub struct World {
     /// unless there is still something that could ask for it.
     pub cells: Rc<BTreeMap<u64, Value>>,
     pub properties: Rc<Vec<String>>,
-    /// Properties that are each other's inverse, as location and contents
-    /// are: one that holds a thing, and the list of all that hold this one.
-    pub inverses: Rc<Vec<(u32, u32)>>,
+    /// Pairs of properties that are kept in step, as location and contents
+    /// are.
+    pub relations: Rc<Vec<Relation>>,
     /// The classes a property is only for. One that isn't here is for
     /// anything.
     pub owners: Rc<BTreeMap<u32, Vec<u32>>>,
@@ -457,13 +459,16 @@ pub const OBJECT_KEYS: u32 = 1 << 30;
 /// The number of no object.
 pub const NOBODY: u32 = u32::MAX;
 
-/// Which of a pair of inverses a property is, with the other.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Side {
-    /// It holds a thing, as location does.
-    One { list: u32 },
-    /// It is the list of what holds this in the other, as contents is.
-    List { one: u32 },
+/// Two properties, each saying from its own end which things are related. If
+/// a thing has another in the first, that has it in the second.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Relation {
+    /// The same one twice if it is undirected.
+    pub ends: [u32; 2],
+    /// Whether each of those holds a list of things, or only one.
+    pub many: [bool; 2],
+    /// Whether following the first can lead back to where it began.
+    pub loops: bool,
 }
 
 impl World {
@@ -532,20 +537,27 @@ impl World {
         self.names.get(name).copied().or_else(|| self.plurals.get(name).map(|class| Entity::Object(*class)))
     }
 
-    pub fn side(&self, property: u32) -> Option<Side> {
-        self.inverses.iter().find_map(|&(one, list)| match property {
-            p if p == one => Some(Side::One { list }),
-            p if p == list => Some(Side::List { one }),
-            _ => None,
-        })
+    /// The relation a property is in, if it is in one, and which end it is.
+    pub fn relation(&self, property: u32) -> Option<(&Relation, usize)> {
+        self.relations.iter().find_map(|relation| relation.ends.iter().position(|end| *end == property).map(|end| (relation, end)))
     }
 
-    /// A property of an object or of the nearest class that has it. One with
-    /// an inverse is each thing's own.
+    /// What a thing is related to, from the end that is this property.
+    pub fn related(&self, object: u32, property: u32) -> Vec<u32> {
+        let thing = |value: &Value| if let Value::Object(id) = value { Some(*id) } else { None };
+        match self.objects.get(object as usize).and_then(|o| o.props.get(&property)) {
+            Some(Value::List(items)) => items.iter().filter_map(thing).collect(),
+            Some(value) => thing(value).into_iter().collect(),
+            None => Vec::new(),
+        }
+    }
+
+    /// A property of an object or of the nearest class that has it. One in a
+    /// relation is each thing's own.
     pub fn property(&self, object: u32, property: u32) -> Option<Value> {
-        if let Some(side) = self.side(property) {
+        if let Some((relation, end)) = self.relation(property) {
             let own = self.objects.get(object as usize).and_then(|o| o.props.get(&property)).cloned();
-            return own.or_else(|| matches!(side, Side::List { .. }).then(|| Value::List(Default::default())));
+            return own.or_else(|| relation.many[end].then(|| Value::List(Default::default())));
         }
         let mut at = Some(object);
         while let Some(id) = at {

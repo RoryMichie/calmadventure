@@ -312,6 +312,46 @@ A class there means everything of that class. `that are` and `whose` do the same
 
 The condition goes on as far as it can, so put brackets round the whole if something comes after: `count of (cards where flipped) > 2`.
 
+### Going through a list
+
+`for each` takes a description of what you want, and then a name for it in brackets:
+
+```cas
+dog is a subclass of item
+big is an adjective
+The kennel is a container in the den
+Rex is a dog in the kennel
+Spot is a dog in the kennel
+Fido is a dog in the den
+The bone is an item in the kennel
+Rex is big
+
+for each dog in the kennel (x), say "[x] wags."
+for each big dog, say "[it] barks."
+say all dogs in the kennel
+for each x in the kennel, say x
+for each n in 1 to 2, say n
+```
+```says
+Rex wags.
+Spot wags.
+Rex barks.
+Rex and Spot
+Rex
+Spot
+bone
+1
+2
+```
+
+Without a name, each is `it`. `every` means the same as `each`, and `all` gives the things as a list.
+
+If what follows `for each` isn't a class, it is a new name, and you get everything in the list. A thing after `in` stands for what is in it.
+
+`in the kennel` is what is straight inside it. `within the kennel` is also what can be seen inside those things.
+
+When you say that something is in one place, only what is in that place is looked at, so `dogs that are in the kennel` is quick even if there are a thousand dogs elsewhere. They come in the order they are in there, which in play is the latest to arrive first.
+
 ### Making things in play
 
 ```cas
@@ -362,13 +402,14 @@ Dropped.
 
 The player can use the name at once, but the source can't, since code only knows what is declared in it. Keep the thing in a variable, a property or a list.
 
-### Inverses
+### Relations
 
-A property that holds a thing can have an inverse, which lists everything that has this one in it:
+A relation is a property that holds other things, and that can be asked about from either end. Say how many there can be at each:
 
 ```cas
-owner is a property
-belongings is the inverse of owner
+owner relates many items to one person, with inverse belongings
+friends relates many people to many people, undirected
+spouse relates one person to one person, undirected
 The king is a person
 The crown is an item
 The ring is an item
@@ -377,13 +418,43 @@ ring's owner is king
 say king's belongings
 ring's owner is nothing
 say king's belongings
+
+Ann is a person
+Bob is a person
+Bob's friends contains Ann
+say Ann's friends
+Ann's spouse is Bob
+king's spouse is Ann
+if Bob's spouse is nothing, say "Poor Bob."
 ```
 ```says
 crown and ring
 crown
+Bob
+Poor Bob.
 ```
 
-You change the first, and the second follows. The library says `contents is the inverse of location` in the same way.
+An end that can have one is a thing, or nothing. An end that can have many is a list. You can change either, and the other follows. Giving something a second where there is only room for one takes the first away.
+
+* `with inverse belongings` names the other end. Leave it out if you'll only use one.
+* `undirected` is for a relation that is the same from both ends, so there is one name for both. The rest are directed, and you can say so.
+* `without loops`, which goes last, is for one that can't lead back to where it began. The box can't be in the bag if the bag is in the box.
+
+Where things are is a relation too: `location relates many entities to one entity, with inverse contents, without loops`.
+
+If you'd like a verb for one, write a routine. It can be told as well as asked:
+
+```cas
+liking relates many people to many people
+def (x) likes (y) = x's liking contains y
+Ann is a person
+Bob is a person
+Ann likes Bob
+if Ann likes Bob and not Bob likes Ann, say "Oh dear."
+```
+```says
+Oh dear.
+```
 
 ### Descriptions
 
@@ -970,7 +1041,7 @@ The library is made of routines too, and your game can have its own in place of 
 def status line = "Score: 0"
 ```
 ```fails
-"status line" is already defined at world.cai:137; write "replace def" to take its place
+"status line" is already defined at world.cai:135; write "replace def" to take its place
 ```
 
 `replace def` says that you mean to. The old routine is gone, and everything that called it calls yours, the library included. It is like overriding a method, except that there is no calling the old one. The heading has to be the same as the old one's, and if there is no such routine, that is an error too.

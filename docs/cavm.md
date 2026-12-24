@@ -74,30 +74,30 @@ Built with `--release`.
 
 | Story | Source lines | File | Uncompressed | Bytecode | Instructions |
 | --- | --- | --- | --- | --- | --- |
-| `guess.cas`, with `ministdlib.cai` | 28 | 3.0 KB | 14.0 KB | 2.6 KB | 1,196 |
-| `bedroom.cas` | 13 | 6.4 KB | 33.4 KB | 10.5 KB | 4,706 |
-| `house.cas` | 70 | 7.2 KB | 35.7 KB | 11.6 KB | 5,193 |
-| `blackjack.cas` | 98 | 8.2 KB | 37.7 KB | 11.9 KB | 5,355 |
-| Generated, 100 rooms, 576 objects | 1,504 | 10 KB | | | |
+| `guess.cas`, with `ministdlib.cai` | 28 | 3.1 KB | 14.7 KB | 2.7 KB | 1,271 |
+| `bedroom.cas` | 13 | 6.4 KB | 34.4 KB | 10.6 KB | 4,774 |
+| `house.cas` | 70 | 7.2 KB | 36.8 KB | 11.7 KB | 5,261 |
+| `blackjack.cas` | 98 | 8.3 KB | 39.1 KB | 12.1 KB | 5,490 |
+| Generated, 100 rooms, 576 objects | 1,504 | 11 KB | | | |
 
 The standard library accounts for about 6 KB, and the small one for about 2.5 KB. The generated story is repetitive, so it compresses unusually well. A save contains the whole state, code included: 7.5 KB for `house.cas`.
 
 ### Instruction frequency
 
-Static counts in `house.cas`. Core opcodes are 59% of the total, and 83 of the 133 opcodes occur.
+Static counts in `house.cas`. Core opcodes are 58% of the total, and 82 of them all occur.
 
 | Opcode | Share |
 | --- | --- |
-| `variable` | 9.4% |
-| `value` | 8.3% |
-| `thing` | 7.3% |
-| `hole` | 6.8% |
-| `fact` | 5.4% |
-| `call` | 5.4% |
-| `once` | 4.3% |
-| `later` | 4.1% |
-| `equal` | 3.5% |
-| `closure` | 3.4% |
+| `variable` | 9.3% |
+| `value` | 8.4% |
+| `thing` | 7.2% |
+| `hole` | 6.6% |
+| `fact` | 5.5% |
+| `call` | 5.2% |
+| `once` | 4.2% |
+| `later` | 4.2% |
+| `poke` | 3.5% |
+| `equal` | 3.4% |
 
 ### Speed
 
@@ -113,13 +113,13 @@ One Windows desktop, December 2026.
 
 | Operation | 1 room, 48 objects | 100 rooms, 576 objects |
 | --- | --- | --- |
-| Load a story file | 0.55 ms | 1.23 ms |
-| `look` | 0.043 ms | 0.044 ms |
-| `take lamp0` | 0.050 ms | 0.240 ms |
-| `north` | 0.031 ms | 0.064 ms |
-| Input that fails to parse | 0.017 ms | 0.023 ms |
-| Undo snapshot | 0.001 ms | 0.001 ms |
-| Compile | 288 ms | 856 ms |
+| Load a story file | 0.50 ms | 1.37 ms |
+| `look` | 0.049 ms | 0.050 ms |
+| `take lamp0` | 0.051 ms | 0.247 ms |
+| `north` | 0.034 ms | 0.070 ms |
+| Input that fails to parse | 0.019 ms | 0.025 ms |
+| Undo snapshot | 0.001 ms | 0.002 ms |
+| Compile | 375 ms | 1,043 ms |
 
 `take` scales with the number of rules on that action, since every condition is evaluated. The generated story has some for each room.
 
@@ -146,7 +146,7 @@ The others were not benchmarked. Their entries come from their specifications, e
 | Undo | persistent snapshots | state copy | state copy | change log | state copy |
 | Implementations | one | many | several | few | several |
 
-**Z-machine.** A conventional 16-bit processor with a built-in object tree, dictionary and text compression. Grammar, rules and the world model are compiled code in each story. The CAVM implements these in the machine, which makes stories smaller and the machine far harder to reimplement. The Z-machine's object tree is fixed; the CAVM's containment is an ordinary pair of inverse properties, declared by the library.
+**Z-machine.** A conventional 16-bit processor with a built-in object tree, dictionary and text compression. Grammar, rules and the world model are compiled code in each story. The CAVM implements these in the machine, which makes stories smaller and the machine far harder to reimplement. The Z-machine's object tree is fixed; the CAVM's containment is an ordinary relation (5.2), declared by the library.
 
 **Glulx.** A 32-bit version of the same idea, with I/O delegated to Glk. It is a general compilation target, which the CAVM isn't. Glulx is versioned for backward compatibility and has feature queries. The CAVM rejects any file whose format number differs from its own.
 
@@ -236,7 +236,7 @@ struct World {
   variables: [value]
   cells: {u64: value}
   properties: [text]              // property names
-  inverses: [(property, property)]
+  relations: [Relation]           // see 5.2
   owners: {property: [thing]}     // classes a property is restricted to
   plurals: {text: thing}          // second names for classes, used if `names` has none
   it: value?                      // the implicit subject, see 5.4
@@ -273,13 +273,25 @@ Reading property `p` of object `o`:
 
 Writing always sets the property on `o` itself. If `owners` has an entry for `p`, writing a value other than nothing or false faults unless `o` is an instance of one of the classes in it, or is one of them.
 
-### 5.2 Inverse properties
+### 5.2 Relations
 
-A pair `(one, list)` in `inverses` is kept consistent by the machine. If `a.one = b`, then `b.list` contains `a`.
+```
+struct Relation {
+  ends: [property; 2]             // the same one twice if undirected
+  many: [bool; 2]                 // whether each holds a list, or one object
+  loops: bool                     // whether following ends[0] can lead back to its start
+}
+```
 
-* Writing `a.one` removes `a` from the old target's list and inserts it in the new target's: at the front during play, or in order of object ID before play.
-* `a.one` must be an object or nothing. Writing `b.list` faults.
-* Neither is inherited.
+The machine keeps the two ends consistent: `b` is in `a.ends[0]` exactly when `a` is in `b.ends[1]`.
+
+* An end with `many` false holds an object or nothing. One with `many` true holds a list of objects without duplicates. Writing anything else faults.
+* Writing an end removes the links that aren't in the new value and adds those that are missing, updating the other end of each. If the other end of a new link has `many` false, its previous link is removed first.
+* A new link is inserted at the front of a list during play, or in order of object ID before play. When several are added at once, they are added from last to first.
+* If `loops` is false, a write that would create a cycle faults, and changes nothing.
+* The object at each end must satisfy `owners` for its property.
+* Watches are notified once for each property that changed, after all of them have.
+* Neither end is inherited.
 
 The standard library declares `location` and `contents` this way.
 
@@ -539,7 +551,7 @@ Cloning copies only references. Objects and tables are copied when first written
 
 Story files (`.cax`) and saves are the same:
 
-1. The bytes `CalmAdventure 17`, then a newline. The number is the format. Readers must reject any other.
+1. The bytes `CalmAdventure 18`, then a newline. The number is the format. Readers must reject any other.
 2. A Brotli stream.
 
 The decompressed data is a [postcard](https://postcard.jamesmunns.com/wire-format) tuple:
@@ -1652,7 +1664,7 @@ say score
 64  property-address  object:thing key:property -> (pointer)
 ```
 
-Returns a pointer to a property of an object. `key` can also be a thing (5.3). `object` can be nothing if the property has an inverse; reading that gives nothing or an empty list.
+Returns a pointer to a property of an object. `key` can also be a thing (5.3). `object` can be nothing if the property is in a relation; reading that gives nothing or an empty list.
 
 ```cas
 weight is a property
@@ -2171,17 +2183,17 @@ say @declare-verb("singing")
 singing
 ```
 
-### declare-inverse
+### declare-relation
 
 ```
-97  declare-inverse  list:property one:property  [writes]
+97  declare-relation  name:property inverse name-many:bool inverse-many:bool loops:bool -> (property)  [writes]
 ```
 
-Makes `list` the inverse of `one` (5.2). Faults if any object already has either property, or if either already has a different inverse.
+Makes two properties a relation (5.2), and returns the inverse. `inverse` is a property, the same property for an undirected relation, or nothing, which creates one with no entry in `names`. Does nothing if the same relation exists. Faults if any object already has either property, if either is in another relation, or if an undirected relation has different ends or has `loops` false.
 
 ```cas
 holder and held are properties
-@declare-inverse(held, holder)
+@declare-relation(holder, held, false, true, true)
 The box is an item
 The coin is an item
 the coin's holder is the box

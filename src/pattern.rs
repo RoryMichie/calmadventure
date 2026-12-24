@@ -117,6 +117,7 @@ pub fn parse_kind(text: &str, levels: &Levels) -> Result<Kind, String> {
         "declarations" => Kind::Declarations,
         "variable" => Kind::Variable,
         "property" => Kind::Property,
+        "class" => Kind::Class,
         "symbol" => Kind::Symbol,
         "verb" => Kind::Verb,
         "memory" => Kind::Memory,

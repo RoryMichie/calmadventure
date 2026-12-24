@@ -138,7 +138,7 @@ def sort (rule) by (moments) {
     keep done rule for @find-past-triggers(@nth(rule, 1), @address-of(happening))
   } else {
     if vague > 0, needs a moment
-    for each moment in moments, keep rule with @nth(moment, 1) at @nth(moment, 2)
+    each of moments as moment, keep rule with @nth(moment, 1) at @nth(moment, 2)
   }
 }
 def needs a moment = @panic("this needs something that happens, such as taking the lamp. For something that is so, say becomes: when the lamp becomes lit. Each side of an [']or['] needs its own")
@@ -156,16 +156,16 @@ def keep (rule) with (act) at (stage) {
 // "has" is the moment it comes true
 def keep done (rule) for (actions) {
   if actions is empty, needs a moment
-  for each act in actions, put freshly rule at the front of act's done-rules
+  each of actions as act, put freshly rule at the front of act's done-rules
 }
 def freshly (rule) = @list({@just-happened(@nth(rule, 1))}, @nth(rule, 2), @nth(rule, 3))
 def keep trying (rule) {
-  for each act in actions in @nth(rule, 1), put rule at the front of act's trying-rules
+  each of (actions in @nth(rule, 1)) as act, put rule at the front of act's trying-rules
 }
 // After taking the lamp is made the same as when the player has taken it,
 // so that the two can be compared
 def keep after (rule) {
-  for each act in actions in @nth(rule, 1), put freshly after rule at the front of act's done-rules
+  each of (actions in @nth(rule, 1)) as act, put freshly after rule at the front of act's done-rules
 }
 def after (rule) = @list(having done @nth(rule, 1), @nth(rule, 2), @nth(rule, 3))
 def having done (test) = {@search-history("done", 0, the deed, test)}
@@ -196,7 +196,7 @@ match in change at and: (change: change) and (test: closure using change) = each
 match in change at and: (test: private closure) and (change: change) = each of change as one, @list(@nth(one, 1), @nth(one, 2), {@run(@nth(one, 3)) and test})
 match in change at or: (x: private change) or (y: private change) = x joined to y
 match when (change: change) (body: tail using change) {
-  for each one in change {
+  each of change as one {
     if @nth(one, 2) {
       @watch-each(@nth(one, 1), {if @run(@nth(one, 3)), body})
     } else {
@@ -297,7 +297,7 @@ def happen (what) = perform what by player on nothing and nothing
 replace def end of turn = happen every turn
 
 replace def begin play {
-  for each one in all instances of entity, set up one
+  each of all instances of entity as one, set up one
   @begin-watching()
   happen play begins
   say the title

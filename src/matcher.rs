@@ -905,6 +905,24 @@ impl Matcher {
                 }
                 found
             }
+            // Only those said to be classes, so that a list can be gone
+            // through by a name that isn't one
+            Kind::Class => {
+                let mut found = Vec::new();
+                for from in [Some(pos), self.past_article(pos, ARTICLES)].into_iter().flatten() {
+                    for (end, words) in self.words(from).iter() {
+                        let Some(Entity::Object(id)) = vm.world.named(words) else { continue };
+                        let hidden = self.locals[locals].iter().any(|l| **l == *words || *l == changeable(words));
+                        if !hidden && vm.world.plurals.values().any(|class| *class == id) {
+                            found.push((*end, Arg::Run(Rc::new(Node::Object(id))), Score::literal(words.len())));
+                        }
+                    }
+                }
+                if found.is_empty() {
+                    self.note(pos, || "a class".into(), None);
+                }
+                found
+            }
             Kind::Symbol => match self.at(pos).and_then(|s| vm.world.meta_of(s)) {
                 Some(Meta::Value(value)) => vec![(pos + 1, Arg::Run(Rc::new(Node::Literal(value.clone()))), Score::literal(1))],
                 _ => Vec::new(),

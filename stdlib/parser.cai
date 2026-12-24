@@ -23,7 +23,7 @@ replace def obey (line) {
 // has the thing, and a closure that does it to that one.
 
 def do each of (several) {
-  for each one in several {
+  each of several as one {
     unless game over {
       say "[@name(first of one)]: " without a new line
       @catch-stop({@run(last of one)})

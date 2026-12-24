@@ -60,7 +60,7 @@ impl Vm {
         if self.reads.is_none() {
             return;
         }
-        if let Some(property) = property.filter(|p| self.world.side(*p).is_some()) {
+        if let Some(property) = property.filter(|p| self.world.relation(*p).is_some()) {
             return self.looked_at(Read::Property(object, property));
         }
         let mut at = Some(object);

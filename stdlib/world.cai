@@ -5,8 +5,7 @@
 
 // Where things are
 
-location is a property
-contents is the inverse of location
+location relates many entities to one entity, with inverse contents, without loops
 
 def location of (thing) = thing's location
 def contents of (holder) = holder's contents
@@ -20,15 +19,7 @@ match at comparison: (x) is (article: a-or-an) (class) in (holder) = @fact(@is-i
   move x to holder
   @set-it(x)
 })
-def move (thing) to (holder) = @fact(no answer, {
-  // Nothing can be inside itself, however far in
-  let around be holder
-  while around is not nothing {
-    if around is thing, @panic("the [@name(thing)] can't be put inside itself")
-    around is around's location
-  }
-  @poke(@property-address(thing, location), holder)
-})
+def move (thing) to (holder) = @fact(no answer, @poke(@property-address(thing, location), holder))
 def no answer = @panic("this does something, and gives no answer")
 def remove (thing) from play = move thing to nothing
 
@@ -36,8 +27,13 @@ def remove (thing) from play = move thing to nothing
 
 match in trait at clause: in (place: phrase up to postfix) = its location suits place
 match in trait at clause: on (place: phrase up to postfix) = its location suits place
-match in test at primary: in (place: phrase up to postfix) = its location suits place
-match in test at primary: on (place: phrase up to postfix) = its location suits place
+// A thing stands for what is in it: all dogs in the kennel
+replace def those in (place) = if place is nothing or (place is a thing and place is not a class) {place's contents} else {members of place}
+match in in-place: on (place: phrase up to call) = it is among place
+match in placed at primary: on (place: phrase up to call) = those in place
+match in placed at comparison: it is on (place: phrase up to call) = those in place
+match in each-of: (what: closure sort-of) on (place: phrase up to call) = @filter(only things of those in place, what)
+match in each-of: (what: closure sort-of) within (place: phrase up to call) = @filter(everything within place, what)
 match at comparison: (x) has (what: closure indefinite) = there is one of x's contents where @closure(what)
 match at comparison: (x) is in (what: closure indefinite) = @fact(@with-it(x's location, what))
 match at comparison: (x) is on (what: closure indefinite) = @fact(@with-it(x's location, what))
@@ -99,23 +95,25 @@ match at comparison: (there) is (direction) of (here) = @fact(@equal(the way dir
 })
 def play begins here = move player to it
 
-// What can be reached from where. A shut container keeps its contents to
-// itself.
+// What can be reached from where. "In" is straight inside something, and
+// "within" is that and whatever can be seen inside those. A shut container
+// keeps its contents to itself.
 
 def (x) is see-through = x is not openable or x is open
-replace def everything visible = everything in player's location joined to everything in player
-def everything in (holder) {
-  holder's contents joined to everything inside each of holder's contents
+replace def everything visible = everything within player's location joined to everything within player
+def everything in (place) = those in place
+def everything within (holder) {
+  holder's contents joined to everything within each of holder's contents
 }
-def everything inside each of (holders) = @flatten(each of holders as one, everything showing in one)
-def everything showing in (one) = if one is see-through and one is not a person {everything in one} else empty list
-def (x) is held by (who) = @contains(everything in who, x)
+def everything within each of (holders) = @flatten(each of holders as one, everything showing in one)
+def everything showing in (one) = if one is see-through and one is not a person {everything within one} else empty list
+def (x) is held by (who) = @contains(everything within who, x)
 
 // Where the things a command names are looked for, besides "visible"
 
 def things held = player's contents
 def things reachable = everything visible
-def things ground = everything in player's location
+def things ground = everything within player's location
 def things directions = all instances of direction
 // All that could be taken leaves out what is in something else that will be
 replace def things all-visible = everything visible where it is not player and it is not scenery

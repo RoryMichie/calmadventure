@@ -35,16 +35,53 @@ match in declaration: (names: new-properties) are adjectives of (class: rest)
 match (name: property) is an adjective of (class) = @declare-owner(name, class)
 match (name: property) is a property of (class) = @declare-owner(name, class)
 match (names: properties) are properties of (class) {
-  for each one in names, @declare-owner(one, class)
+  each of names as one, @declare-owner(one, class)
 }
 match (names: properties) are adjectives of (class) {
-  for each one in names, @declare-owner(one, class)
+  each of names as one, @declare-owner(one, class)
 }
 
-// A property that holds a thing can have an inverse, which is the list of
-// all the things that hold this one in it. Changing the first changes the
-// second. Neither is inherited.
-match (list: property) is the inverse of (one: property) = @declare-inverse(list, one)
+// Relations. One is a property that holds things, and its inverse, which
+// says the same from the other end. Changing either changes the other, and
+// neither is inherited. The counts are how many there can be at each end:
+//
+//   owner relates many items to one person, with inverse belongings
+//   friends relates many people to many people, undirected
+//   spouse relates one person to one person, undirected
+//
+// An end with one holds a thing, and an end with many holds a list. Giving
+// something a second where there can only be one takes away the first.
+
+match in declaration: (name: fresh) relates (ends: rest) = @declare-property(name)
+match in declaration: (name: fresh) relates (ends: raw except ,), with inverse (other: fresh) = @list(@declare-property(name), @declare-property(other))
+match in declaration: (name: fresh) relates (ends: raw except ,), with inverse (other: fresh), without loops = @list(@declare-property(name), @declare-property(other))
+
+match in quantity: one = false
+match in quantity: many = true
+match in ends: (from-many: quantity) (from: class) to (to-many: quantity) (to: class) = @list(from-many, from, to-many, to)
+
+match (name: property) relates (ends: ends) = relate name and nothing by ends, true
+match (name: property) relates (ends: ends), directed = relate name and nothing by ends, true
+match (name: property) relates (ends: ends), without loops = relate name and nothing by ends, false
+match (name: property) relates (ends: ends), with inverse (other: property) = relate name and other by ends, true
+match (name: property) relates (ends: ends), with inverse (other: property), without loops = relate name and other by ends, false
+match (name: property) relates (ends: ends), undirected {
+  if @nth(ends, 2) is not @nth(ends, 4), @panic("a relation can only be undirected if both ends are the same class")
+  relate name and name by ends, true
+}
+def relate (name) and (other) by (ends), (loops) {
+  let inverse be @declare-relation(name, other, @nth(ends, 3), @nth(ends, 1), loops)
+  @declare-owner(name, @nth(ends, 2))
+  @declare-owner(inverse, @nth(ends, 4))
+}
+
+// Short for one to many, between things of any class
+match (list: property) is the inverse of (one: property) = @declare-relation(one, list, false, true, true)
+
+// On a line of its own, Bob's friends contains Ann makes her one
+match at comparison: (owner)'s (list: property) contains (x) = @fact(@contains(@peek(@property-address(owner, list)), x), {
+  unless @contains(@peek(@property-address(owner, list)), x), @append(@property-address(owner, list), x)
+}, @remove(@property-address(owner, list), x))
 
 // Properties. "it" is the thing last introduced, or the one whose property
 // is being read.
@@ -85,8 +122,19 @@ def all instances of (class) = @instances(class) where it is not abstract
 replace def members of (items) = if items is a thing and items is a class {all instances of items} else {items}
 match in test at primary: (quality: property) = @peek(@property-address(it, quality))
 match in test at comparison: (fact: closure whose phrase) = @run(fact)
-match at clause: (items) that are (test: closure test question) = @filter(members of items, test)
-match at clause: (items) whose (test: closure test question) = @filter(members of items, test)
+match at clause: (items) that are (how: selection question) = chosen items by how
+match at clause: (items) whose (how: selection question) = chosen items by how
+// Of a class, those from where the selection begins, in that order. A list
+// keeps its own order.
+replace def chosen (items) by (how) {
+  if @nth(how, 1) is nothing {
+    @filter(members of items, {@run(@nth(how, 2))})
+  } else if items is a thing and items is a class {
+    @filter(@nth(how, 1), {@is-instance(it, items) and it is not abstract})
+  } else {
+    @filter(items, {@contains(@nth(how, 1), it)})
+  }
+}
 
 // Making things in play. A routine called initialize is run for each thing
 // as it is made, and by actions.cai for the rest as play begins. A story
@@ -110,7 +158,7 @@ match at clause: a new (class) with (settings: settings) = made ready @instantia
 match at clause: a new (class) called (name) with (settings: settings) = made ready (new class known as name, false) given settings
 match at clause: a new (class) named (name) with (settings: settings) = made ready (new class known as name, true) given settings
 def made ready (made) given (settings) {
-  for each setting in settings, @poke(@property-address(made, first of setting), last of setting)
+  each of settings as setting, @poke(@property-address(made, first of setting), last of setting)
   made ready made
 }
 match in settings: (name: property) (value) = @list(@list(name, @closure(value)))

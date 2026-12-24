@@ -754,7 +754,7 @@ impl Vm {
         let held = match place {
             Place::Variable(id) => self.world.variables.get_mut(id as usize),
             Place::Cell(id) => Rc::make_mut(&mut self.world.cells).get_mut(&id),
-            Place::Property(_, key) if self.world.side(key).is_some() => None,
+            Place::Property(_, key) if self.world.relation(key).is_some() => None,
             Place::Property(object, key) => {
                 let held = self.world.objects[object as usize].props.get(&key);
                 if matches!(held, Some(Value::List(_))) { self.world.object_mut(object).props.get_mut(&key) } else { None }

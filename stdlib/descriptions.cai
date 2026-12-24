@@ -25,14 +25,58 @@ match in trait at postfix: whose (fact: whose phrase) = fact
 match in trait at postfix: other than (x: phrase up to postfix) = not (it suits x)
 match in trait at postfix: (called (name: naming)) = @bind-name(name)
 
-// The same as conditions on a list, and in front of a class: cards that are
-// visible, all visible flipped cards
+// The same as conditions on a list: cards that are visible, cards in the deck
 
 match in test at primary: (quality: quality) = quality
-match in all-of: (class: phrase up to primary) = all instances of class
+match in test at primary: (place: closure place-test) = @run(place)
+match in place-test: (place: closure in-place) = @run(place)
+match in in-place: in (place: phrase up to call) = it is among place
+def (x) is among (place) = @contains(those in place, x)
+
+// Where a condition says that something is in one place, only what is there
+// is gone through, however many there are of what is wanted, and that is the
+// order they come in. With two places it is the first. The reading
+// with the fewest patterns wins, so "test" gets to its own "in" by two more
+// than it needs, and "test-before" is one more than there might be.
+
+match in selection: (found: placed question) = @list(found, nothing)
+match in placed at primary: in (place: phrase up to call) = those in place
+match in placed at comparison: it is in (place: phrase up to call) = those in place
+match in placed at and: (found: placed) and (test: closure test up to not) = @filter(found, test)
+match in placed at and: (test: closure test-before) and (found: placed) = @filter(found, test)
+match in test-before: (test: closure test up to and) = @run(test)
+
+// Classes in front of which there can be qualities: all visible lit lamps,
+// for each lit lamp in the den. The first is a test, and the second a list.
+
+match in sort-of: (class: class) = @is-instance(it, class) and it is not abstract
+match in sort-of: (quality: property) (rest: sort-of) = rest and @peek(@property-address(it, quality))
+match in sort-of: (quality: quality) (rest: sort-of) = rest and quality
+match in all-of: (class: class) = all instances of class
 match in all-of: (quality: property) (rest: all-of) = @filter(rest, {@peek(@property-address(it, quality))})
 match in all-of: (quality: quality) (rest: all-of) = @filter(rest, {quality})
-match at call: all (what: all-of) = what
+
+match in that-is: where
+match in that-is: that is
+match in that-is: that are
+match in that-is: whose
+
+match in each-of: (all: all-of) = all
+match in each-of: (what: closure sort-of) in (place: phrase up to call) = @filter(only things of those in place, what)
+match in each-of: (what: closure sort-of) in (place: phrase up to call) (joined: that-is) (test: closure test question) = @filter(@filter(only things of those in place, what), test)
+match in each-of: (all: all-of) (joined: that-is) (test: closure test question) = @filter(all, test)
+match in each-of: (what: closure sort-of) (joined: that-is) (found: placed question) = @filter(found, what)
+
+match at call: all (what: each-of question) = what
+match for each/every (what: each-of) (body: tail) = @map(what, body)
+match for each/every (what: each-of) ((name: fresh)) (body: tail using name) = @map(what, name, body)
+
+def only things of (items) {
+  unless items is empty or first of items is a thing {
+    @panic("[first of items] isn't a thing, so it can't be of a class. To go through a list of anything else, use a name that isn't a class: for each x in L")
+  }
+  items
+}
 
 // Those that don't say which thing. World.cai has traits that end in a place,
 // which are clauses, so that in "putting an item in the box" the box is the

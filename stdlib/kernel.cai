@@ -220,10 +220,13 @@ match if (test: question) (body: tail using test) = @if(test, body)
 match if (test: question) (body: tail using test) else (other: branch) = @if(test, body, other)
 match unless (test: question) (body: tail) = @if(@not(test), body)
 match while (test: closure question) (body: tail using test) = @while(test, body)
-match for each (item: fresh) in (items) (body: tail using item) = @map(items, item, body)
 def stop = @stop()
 
-match for each (item: fresh) in (low) to (high) (body: tail using item) = @map(@range(low, high), item, body)
+// Going through a list. Descriptions.cai adds: for each dog in the kennel (x).
+// The library itself uses "each of" further down, since the names it gives
+// things could be classes in a story.
+match for each/every (item: fresh) in (items) (body: tail using item) = @map(those in items, item, body)
+match for each/every (item: fresh) in (low) to (high) (body: tail using item) = @map(@range(low, high), item, body)
 match repeat (n) times (body: tail) = @map(@range(1, n), "", body)
 
 // A name for the rest of the block. It can be told to be something else,
@@ -244,7 +247,7 @@ def last of (items) = @nth(items, @count(items))
 def item (n) of (items) = @nth(items, n)
 def total of (items) {
   let sum be 0
-  for each one in items, sum += one
+  each of items as one, sum += one
   sum
 }
 def highest of (items) = last of (items sorted)
@@ -259,9 +262,16 @@ def (items) joined to (more) = @concat-lists(items, more)
 match at call: each of (items) as (item: fresh) (body: tail using item) = @map(items, item, body)
 // Each item is "it" to the test. The longer form gives it a name, for when
 // one test is inside another.
-match at clause: (items) where (test: closure test question) = @filter(members of items, test)
-// Objects.cai makes this the things of a class, given one
+match at clause: (items) where (how: selection question) = chosen items by how
+// What a word stands for as a list. Objects.cai has all those of a class, and
+// world.cai has what is in a thing.
 def members of (items) = items
+def those in (items) = members of items
+
+// A selection is a list of where to begin, if it says, and the test. Only
+// descriptions.cai has any that do say: those in the kennel.
+match in selection: (test: closure test) = @list(nothing, @closure(test))
+def chosen (items) by (how) = @filter(members of items, {@run(@nth(how, 2))})
 
 // What a list is narrowed by: anything that can be asked, joined up. This is
 // a group of its own so that objects.cai can add what is short for a question

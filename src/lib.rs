@@ -16,6 +16,7 @@ pub mod name;
 pub mod pack;
 pub mod pattern;
 pub mod play;
+mod relation;
 mod run;
 pub mod source;
 pub mod vm;
