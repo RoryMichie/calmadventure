@@ -1,12 +1,13 @@
-// The language, made from match, def and host calls. Boot.cai has been read
-// before this, and says where comments, blocks and quotes end. This says what
-// they mean, and everything else.
+// The language, made from def and host calls. Boot.cai has been read before
+// this, and says where comments, blocks and quotes end. This says what they
+// mean, and everything else.
 //
-// A match says how words are read. A def makes a routine, which only has to
-// say what it is given. Most of this file is matches, since it is where the
-// words come from. Most of a story is defs.
+// A def adds a pattern to a group, which is ordinary code if it doesn't say
+// "in". Each hole says what it takes: (x) is a value, worked out first, and
+// anything else has a kind, as in (x: closure). What comes after = is what
+// the pattern means.
 //
-// "at" gives a match its precedence. These are the levels, from the one
+// "at" gives a pattern its precedence. These are the levels, from the one
 // that binds tightest:
 //
 //   primary         names, literals, brackets; anything closed at both ends
@@ -19,38 +20,41 @@
 //   comparison      facts: is, <, contains, the guard takes the lamp
 //   not, and, or
 //   assignment      += and the like
-//   statement       say, if and the like; anything with a phrase at an edge
+//   statement       say, if and the like
 //
-// A match that doesn't say is primary or statement. A story can add one:
-// level power is before multiplicative
+// If a pattern for code doesn't say, it is primary with no hole at either
+// end, call with one only at the end, and infix with one at the beginning, or
+// comparison if it also has "is" or "are" in it. A pattern in any other group
+// is statement with a hole at either end, and primary if not. A story can add
+// a level: level power is before multiplicative
 //
 // A hole can say how loose a phrase it takes: (place: phrase up to postfix)
 
 // Code to be run by the compiler. The top level is already, so this only
 // marks it.
 
-match in declaration: compile {(inside: declarations)}
-match compile {(inside: block)} = inside
+def in declaration: compile {(inside: declarations)}
+def compile {(inside: block)} = inside
 
 // Closures. What follows the head of a phrase like if or when is a tail: a
 // comma and one phrase, or a block.
 
-match at call: {(body: block)} = @closure(body)
-match in tail: {(body: block)} = @closure(body)
-match in tail: , (body: closure) = @closure(body)
-match in branch: {(body: block)} = @closure(body)
-match in branch: (body: closure) = @closure(body)
+def at call: {(body: block)} = @closure(body)
+def in tail: {(body: block)} = @closure(body)
+def in tail: , (body: closure) = @closure(body)
+def in branch: {(body: block)} = @closure(body)
+def in branch: (body: closure) = @closure(body)
 def run (what) = @run(what)
 
 // Quotes. One is a template: each hole in it is a closure, run when it is
 // rendered, as by saying it.
 
-match in text-part: (text: raw except "[) = text
-match in text-part: [(inside: closure)] = @closure(inside)
-match in text-part: ['] = @char-from-code(34)
-match "(parts: many text-part)" = @template(parts)
-match say (text) = @print-line(text)
-match say (text) without a new line = @print(text)
+def in text-part: (text: raw except "[) = text
+def in text-part: [(inside: closure)] = @closure(inside)
+def in text-part: ['] = @char-from-code(34)
+def "(parts: many text-part)" = @template(parts)
+def at statement: say (text) = @print-line(text)
+def say (text) without a new line = @print(text)
 def text of (quote) = @render(quote)
 
 // To change what is in a text, take it apart, work on the list, and join it
@@ -64,24 +68,24 @@ def lowercase (text) = @lowercase(text)
 // Text that isn't the same each time: "[one of]Drip.[or]Drop.[at random]",
 // and "[first time]You must be new here. [only]". Each of these in the
 // source remembers for itself what it has said. A story can add an order:
-// a match in order, and a version of "next choice".
+// a def in order, and a version of "next choice".
 
-match in order: [stopping] = "stopping" // each in turn, and then the last
-match in order: [cycling] = "cycling" // each in turn, and round again
-match in order: [at random] = "at random" // never the same twice running
-match in order: [purely at random] = "purely at random"
-match in order: [in random order] = "in random order" // all before any again
-match in order: [then at random] = "then at random" // each in turn, and then any
-match in order: [sticky random] = "sticky random" // any, and then always that
+def in order: [stopping] = "stopping" // each in turn, and then the last
+def in order: [cycling] = "cycling" // each in turn, and round again
+def in order: [at random] = "at random" // never the same twice running
+def in order: [purely at random] = "purely at random"
+def in order: [in random order] = "in random order" // all before any again
+def in order: [then at random] = "then at random" // each in turn, and then any
+def in order: [sticky random] = "sticky random" // any, and then always that
 
 // What ends a run of text, where it would otherwise be read as code
-match in text-part-end: [or]
-match in text-part-end: [only]
-match in text-part-end: (order: order)
-match in choices: (parts: many text-part) = @list(@template(parts))
-match in choices: (parts: many text-part)[or](rest: choices) = @concat-lists(@list(@template(parts)), rest)
-match in text-part: [one of](memory: memory)(choices: choices)(order: order) = {chosen from choices, order, memory}
-match in text-part: [first time](memory: memory)(parts: many text-part)[only] = {if nothing said by memory, @template(parts)}
+def in text-part-end: [or]
+def in text-part-end: [only]
+def in text-part-end: (order: order)
+def in choices: (parts: many text-part) = @list(@template(parts))
+def in choices: (parts: many text-part)[or](rest: choices) = @concat-lists(@list(@template(parts)), rest)
+def in text-part: [one of](memory: memory)(choices: choices)(order: order) = {chosen from choices, order, memory}
+def in text-part: [first time](memory: memory)(parts: many text-part)[only] = {if nothing said by memory, @template(parts)}
 
 // What is remembered is a list. The first in it is which was said last, and
 // the rest is for the order to use.
@@ -127,8 +131,8 @@ def another choice than (last) of (n) {
 
 // Values
 
-match (digits: digits) = @parse-number(digits)
-match ((inside: closure)) = @run(inside)
+def (digits: digits) = @parse-number(digits)
+def ((inside: closure)) = @run(inside)
 def nothing = @nothing()
 def true = @true()
 def false = @false()
@@ -136,12 +140,12 @@ def empty list = @list()
 
 // Arithmetic
 
-match at additive: (x) + (y) = @add(x, y)
-match at additive: (x) - (y) = @subtract(x, y)
-match at multiplicative: (x) * (y) = @multiply(x, y)
-match at multiplicative: (x) / (y) = @divide(x, y)
-match at multiplicative: (x) mod (y) = @remainder(x, y)
-match at call: -(x) = @subtract(0, x)
+def at additive: (x) + (y) = @add(x, y)
+def at additive: (x) - (y) = @subtract(x, y)
+def at multiplicative: (x) * (y) = @multiply(x, y)
+def at multiplicative: (x) / (y) = @divide(x, y)
+def at multiplicative: (x) mod (y) = @remainder(x, y)
+def at call: -(x) = @subtract(0, x)
 def a random number from (low) to (high) = @random(low, high)
 def random item of (items) = @nth(items, @random(1, @count(items)))
 
@@ -154,12 +158,12 @@ def the dice are fixed = @fix-random-seed()
 // each: what to ask, what to do to make it so, and what to do to make it
 // not so. One that leaves out either of the last two can't be told.
 
-match at comparison: (where: closure) is (value) = @fact(@equal(where, value), @poke(@address-of(where), value))
-match at comparison: (x) < (y) = @less(x, y)
-match at comparison: (x) > (y) = @less(y, x)
-match at comparison: (x) <= (y) = @not(@less(y, x))
-match at comparison: (x) >= (y) = @not(@less(x, y))
-match at comparison: (items) contains (x) = @contains(items, x)
+def at comparison: (where: closure) is (value) = @fact(@equal(where, value), @poke(@address-of(where), value))
+def at comparison: (x) < (y) = @less(x, y)
+def at comparison: (x) > (y) = @less(y, x)
+def at comparison: (x) <= (y) = @not(@less(y, x))
+def at comparison: (x) >= (y) = @not(@less(x, y))
+def at comparison: (items) contains (x) = @contains(items, x)
 def (items) is empty = @equal(@count(items), 0)
 
 // Facts joined up. Told, "and" makes both so, and "not" makes one not so.
@@ -168,38 +172,38 @@ def (items) is empty = @equal(@count(items), 0)
 // anything with "not", keep such names to themselves, as they may not have
 // found anything.
 
-match at and: (x: closure) and (y: closure using x) = @and(x, y)
-match at or: (x: private closure) or (y: private closure) = @or(x, y)
-match at not: not (x: private closure) = @not(x)
+def at and: (x: closure) and (y: closure using x) = @and(x, y)
+def at or: (x: private closure) or (y: private closure) = @or(x, y)
+def at not: not (x: private closure) = @not(x)
 // Anything with is not, was not or has not is read without the not
-match at comparison: (fact: private denied closure) = @not(fact)
+def at comparison: (fact: private denied closure) = @not(fact)
 
 // Control
 
-match if (test: question) (body: tail using test) = @if(test, body)
-match if (test: question) (body: tail using test) else (other: branch) = @if(test, body, other)
-match unless (test: question) (body: tail) = @if(@not(test), body)
-match while (test: closure question) (body: tail using test) = @while(test, body)
+def at statement: if (test: question) (body: tail using test) = @if(test, body)
+def at statement: if (test: question) (body: tail using test) else (other: branch) = @if(test, body, other)
+def at statement: unless (test: question) (body: tail) = @if(@not(test), body)
+def at statement: while (test: closure question) (body: tail using test) = @while(test, body)
 def stop = @stop()
 
 // Going through a list. Descriptions.cai adds: for each dog in the kennel (x).
 // The library itself uses "each of" further down, since the names it gives
 // things could be classes in a story.
-match for each/every (item: fresh) in (items) (body: tail using item) = @map(those in items, item, body)
-match for each/every (item: fresh) in (low) to (high) (body: tail using item) = @map(@range(low, high), item, body)
-match repeat (n) times (body: tail) = @map(@range(1, n), "", body)
+def at statement: for each/every (item: fresh) in (items) (body: tail using item) = @map(those in items, item, body)
+def at statement: for each/every (item: fresh) in (low) to (high) (body: tail using item) = @map(@range(low, high), item, body)
+def at statement: repeat (n) times (body: tail) = @map(@range(1, n), "", body)
 
 // A name for the rest of the block. It can be told to be something else,
 // as a variable can. What this gives is what it begins as.
-match let (name: local) be (value) = @closure(value)
+def at statement: let (name: local) be (value) = @closure(value)
 
 // Lists
 
-match [] = @list()
-match [(items: listed)] = items
-match [(low) to (high)] = @range(low, high)
-match in listed: (item) = @list(item)
-match in listed: (item), (rest: listed) = @concat-lists(@list(item), rest)
+def [] = @list()
+def [(items: listed)] = items
+def [(low) to (high)] = @range(low, high)
+def in listed: (item) = @list(item)
+def in listed: (item), (rest: listed) = @concat-lists(@list(item), rest)
 
 def count of (items) = @count(items)
 def first of (items) = @nth(items, 1)
@@ -219,10 +223,10 @@ def (items) sorted = @sort(items)
 def (items) reversed = @reverse(items)
 def (items) without (x) = @without(items, x)
 def (items) joined to (more) = @concat-lists(items, more)
-match at call: each of (items) as (item: fresh) (body: tail using item) = @map(items, item, body)
+def at call: each of (items) as (item: fresh) (body: tail using item) = @map(items, item, body)
 // Each item is "it" to the test. The longer form gives it a name, for when
 // one test is inside another.
-match at clause: (items) where (how: selection question) = chosen items by how
+def at clause: (items) where (how: selection question) = chosen items by how
 // What a word stands for as a list. Objects.cai has all those of a class, and
 // world.cai has what is in a thing.
 def members of (items) = items
@@ -230,62 +234,62 @@ def those in (items) = members of items
 
 // A selection is a list of where to begin, if it says, and the test. Only
 // descriptions.cai has any that do say: those in the kennel.
-match in selection: (test: closure test) = @list(nothing, @closure(test))
+def in selection: (test: closure test) = @list(nothing, @closure(test))
 def chosen (items) by (how) = @filter(members of items, {@run(@nth(how, 2))})
 
 // What a list is narrowed by: anything that can be asked, joined up. This is
 // a group of its own so that objects.cai can add what is short for a question
 // about it: flipped, or worth > 3.
-match in test at and: (x: closure test) and (y: closure test using x) = @and(x, y)
-match in test at or: (x: closure private test) or (y: closure private test) = @or(x, y)
-match in test at not: not (x: closure private test) = @not(x)
-match in test at comparison: (fact: closure plain-test) = @run(fact)
-match in plain-test at comparison: (fact: closure phrase up to comparison) = @run(fact)
+def in test at and: (x: closure test) and (y: closure test using x) = @and(x, y)
+def in test at or: (x: closure private test) or (y: closure private test) = @or(x, y)
+def in test at not: not (x: closure private test) = @not(x)
+def in test at comparison: (fact: closure plain-test) = @run(fact)
+def in plain-test at comparison: (fact: closure phrase up to comparison) = @run(fact)
 
-match at call: those of (items) where (item: fresh) (test: tail using item) = @filter(items, item, test)
+def at call: those of (items) where (item: fresh) (test: tail using item) = @filter(items, item, test)
 
 // Variables
 
-match in variable-type: number = 0
-match in variable-type: text = ""
-match in variable-type: list = empty list
-match in variable-type: bool = false
-match in variable-type: variable = nothing
-match in declaration: (name: fresh) is a (type: variable-type) = @declare-variable(name, type)
+def in variable-type: number = 0
+def in variable-type: text = ""
+def in variable-type: list = empty list
+def in variable-type: bool = false
+def in variable-type: variable = nothing
+def in declaration: (name: fresh) is a (type: variable-type) = @declare-variable(name, type)
 // Chips is 100: at the top level, this declares it if nothing else has. The
 // second is so that "a random number" isn't taken for a class.
-match in declaration: (name: fresh) is (value: rest) = @declare-if-set(name)
-match in declaration: (name: fresh) is a random (value: rest) = @declare-if-set(name)
+def in declaration: (name: fresh) is (value: rest) = @declare-if-set(name)
+def in declaration: (name: fresh) is a random (value: rest) = @declare-if-set(name)
 
 // Types of value. A template is a text that hasn't been rendered, so it
 // counts as one. These give the names @type uses.
 
-match in a-or-an: a/an
-match in value-type: number = @list("number")
-match in value-type: text = @list("text", "template")
-match in value-type: template = @list("template")
-match in value-type: bool = @list("bool")
-match in value-type: list = @list("list")
-match in value-type: thing = @list("thing")
-match in value-type: closure = @list("closure")
-match in value-type: property = @list("property")
-match in value-type: variable = @list("variable")
-match in value-type: pointer = @list("pointer")
-match in value-type: stream = @list("stream")
+def in a-or-an: a/an
+def in value-type: number = @list("number")
+def in value-type: text = @list("text", "template")
+def in value-type: template = @list("template")
+def in value-type: bool = @list("bool")
+def in value-type: list = @list("list")
+def in value-type: thing = @list("thing")
+def in value-type: closure = @list("closure")
+def in value-type: property = @list("property")
+def in value-type: variable = @list("variable")
+def in value-type: pointer = @list("pointer")
+def in value-type: stream = @list("stream")
 def type of (x) = @type(x)
-match at comparison: (x) is (article: a-or-an) (type: value-type) = @contains(type, @type(x))
+def at comparison: (x) is (article: a-or-an) (type: value-type) = @contains(type, @type(x))
 // On a line of its own this declares one, which has been done by the time
 // the line is told
-match at comparison: (name: variable) is a (type: value-type) = @fact(@contains(type, @type(@peek(@variable-address(name)))), nothing)
+def at comparison: (name: variable) is a (type: value-type) = @fact(@contains(type, @type(@peek(@variable-address(name)))), nothing)
 
 // Changing what a variable or a property is
 
-match at assignment: (where: closure) += (amount) = @poke(@address-of(where), @add(where, amount))
-match at assignment: (where: closure) -= (amount) = @poke(@address-of(where), @subtract(where, amount))
-match put (value) at the front of (where: closure) = @prepend(@address-of(where), value)
-match put (value) at the end of (where: closure) = @append(@address-of(where), value)
-match add (value) to (where: closure) = @append(@address-of(where), value)
-match remove (value) from (where: closure) = @remove(@address-of(where), value)
-match shuffle (where: closure) = @poke(@address-of(where), @shuffle(where))
+def at assignment: (where: closure) += (amount) = @poke(@address-of(where), @add(where, amount))
+def at assignment: (where: closure) -= (amount) = @poke(@address-of(where), @subtract(where, amount))
+def at statement: put (value) at the front of (where: closure) = @prepend(@address-of(where), value)
+def at statement: put (value) at the end of (where: closure) = @append(@address-of(where), value)
+def at statement: add (value) to (where: closure) = @append(@address-of(where), value)
+def at statement: remove (value) from (where: closure) = @remove(@address-of(where), value)
+def at statement: shuffle (where: closure) = @poke(@address-of(where), @shuffle(where))
 // The first of a list, which is no longer in it
-match at call: draw from (where: closure) = @pop-first(@address-of(where))
+def at call: draw from (where: closure) = @pop-first(@address-of(where))

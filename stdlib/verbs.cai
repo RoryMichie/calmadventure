@@ -120,9 +120,9 @@ when typing "inventory/inv/i", player.inventory
 // the one in the box. The second can say what is wrong with anything else.
 // Plain taking comes after, since the last that didn't fit is what a line
 // that can't be read is answered by.
-match in command: take/get/remove (item: each removable) from/off (holder: reachable) provided item is in holder = player.take item from holder
+def in command: take/get/remove (item: each removable) from/off (holder: reachable) provided item is in holder = player.take item from holder
 when typing "take/get/remove [item: each removable] from/off [holder: reachable]", player.take item from holder
-match in command: take/get/remove all/everything from/off (holder: reachable) provided nothing to take from holder = player.take from holder
+def in command: take/get/remove all/everything from/off (holder: reachable) provided nothing to take from holder = player.take from holder
 def nothing to take from (holder) = (things all-removable where it is in holder) is empty
 when typing "take/get [item: each ground]", player.take item
 when typing "pick up [item: each ground]", player.take item

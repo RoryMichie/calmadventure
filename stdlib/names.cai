@@ -9,20 +9,20 @@ person is a subclass of gen-actor
 the player is a person
 
 description is a property
-match description (text) = @poke(@property-address(@it(), description), text)
-match at comparison: (thing) is also called (word) = @alias(thing, word)
+def at statement: description (text) = @poke(@property-address(@it(), description), text)
+def at comparison: (thing) is also called (word) = @alias(thing, word)
 
 // Names in text: [the lamp], [the lamp's], [a lamp]. One declared with no
 // article, as Bob is, is given none. A verb in the brackets goes with the
 // name: [the actor takes] is "you take" or "the guard takes".
 
-match in text-part: [the (thing: closure)] = {definite name of thing}
-match in text-part: [the (thing: closure)'s] = {possessive name of thing}
-match in text-part: [the (thing: closure) (verb: verb)] = {definite name of thing with verb}
-match in text-part: [a (thing: closure)] = {indefinite name of thing}
-match in text-part: [a (thing: closure) (verb: verb)] = {indefinite name of thing with verb}
-match in text-part: [an (thing: closure)] = {indefinite name of thing}
-match in text-part: [an (thing: closure) (verb: verb)] = {indefinite name of thing with verb}
+def in text-part: [the (thing: closure)] = {definite name of thing}
+def in text-part: [the (thing: closure)'s] = {possessive name of thing}
+def in text-part: [the (thing: closure) (verb: verb)] = {definite name of thing with verb}
+def in text-part: [a (thing: closure)] = {indefinite name of thing}
+def in text-part: [a (thing: closure) (verb: verb)] = {indefinite name of thing with verb}
+def in text-part: [an (thing: closure)] = {indefinite name of thing}
+def in text-part: [an (thing: closure) (verb: verb)] = {indefinite name of thing with verb}
 
 // What comes before its name instead of a or an, such as "some" or "the".
 // Declaring some milk sets it.
@@ -55,16 +55,16 @@ def (things) listed = @english-list(each of things as one, indefinite name of on
 
 pronouns is a property // the name of a set, or a list of five
 
-match in pronoun-form: they = 1
-match in pronoun-form: them = 2
-match in pronoun-form: their = 3
-match in pronoun-form: theirs = 4
-match in pronoun-form: themself = 5
-match in pronoun-form: themselves = 5
-match in text-part: [(form: pronoun-form)] = {pronoun form for whoever was mentioned}
-match in text-part: [(who: closure).(form: pronoun-form)] = {pronoun form for who}
-match in text-part: [they (verb: raw except ])] = {pronoun for whoever was mentioned with verb}
-match in text-part: [(who: closure).they (verb: raw except ])] = {pronoun for who with verb}
+def in pronoun-form: they = 1
+def in pronoun-form: them = 2
+def in pronoun-form: their = 3
+def in pronoun-form: theirs = 4
+def in pronoun-form: themself = 5
+def in pronoun-form: themselves = 5
+def in text-part: [(form: pronoun-form)] = {pronoun form for whoever was mentioned}
+def in text-part: [(who: closure).(form: pronoun-form)] = {pronoun form for who}
+def in text-part: [they (verb: raw except ])] = {pronoun for whoever was mentioned with verb}
+def in text-part: [(who: closure).they (verb: raw except ])] = {pronoun for who with verb}
 
 def whoever was mentioned {
   if @mentioned() is empty, @panic("nobody has been named yet, so there is nobody for a pronoun to be about")
@@ -86,16 +86,16 @@ def pronoun for (x) with (verb) {
 last subject is a variable
 last agreement is a variable // true if the verb was as it is with they
 
-match in text-part: [, (verb: verb)] = {@concat-text(", ", another verb verb)}
-match in text-part: [, (joining: conjunction) (verb: verb)] = {@concat-text(", ", joining, " ", another verb verb)}
-match in text-part: [(joining: conjunction) (verb: verb)] = {@concat-text(joining, " ", another verb verb)}
+def in text-part: [, (verb: verb)] = {@concat-text(", ", another verb verb)}
+def in text-part: [, (joining: conjunction) (verb: verb)] = {@concat-text(", ", joining, " ", another verb verb)}
+def in text-part: [(joining: conjunction) (verb: verb)] = {@concat-text(joining, " ", another verb verb)}
 
 // "Then" needs no line here, being an adverb: [, then gets], [and then gets]
-match in conjunction: and = "and"
-match in conjunction: but = "but"
-match in conjunction: or = "or"
-match in conjunction: nor = "nor"
-match in conjunction: yet = "yet"
+def in conjunction: and = "and"
+def in conjunction: but = "but"
+def in conjunction: or = "or"
+def in conjunction: nor = "nor"
+def in conjunction: yet = "yet"
 
 def agreement of (verb) with (x), (plural) {
   unless @only-asking() {
@@ -113,7 +113,7 @@ def another verb (verb) {
 // Says nothing, and makes the pronouns after it about someone:
 // "[about the guard]As [they turn] round, [the guard sees] you."
 
-match in text-part: [about (thing: closure)] = {silent mention of thing}
+def in text-part: [about (thing: closure)] = {silent mention of thing}
 def silent mention of (x) {
   @mention(x)
   ""
@@ -132,17 +132,17 @@ def forms of (set) when set is "they" = ["they", "them", "their", "theirs", "the
 def forms of (set) when set is "plural" = ["they", "them", "their", "theirs", "themselves"]
 
 // Vox's pronouns are she
-match in pronoun-set: it = "it"
-match in pronoun-set: it\/its = "it"
-match in pronoun-set: he = "he"
-match in pronoun-set: he\/him = "he"
-match in pronoun-set: she = "she"
-match in pronoun-set: she\/her = "she"
-match in pronoun-set: they = "they"
-match in pronoun-set: they\/them = "they"
-match in pronoun-set: plural = "plural"
-match in pronoun-set: [(forms: listed)] = forms
-match at comparison: (x)'s pronouns are (set: pronoun-set) = @fact(@equal(x's pronouns, set), @poke(@property-address(x, pronouns), set))
+def in pronoun-set: it = "it"
+def in pronoun-set: it\/its = "it"
+def in pronoun-set: he = "he"
+def in pronoun-set: he\/him = "he"
+def in pronoun-set: she = "she"
+def in pronoun-set: she\/her = "she"
+def in pronoun-set: they = "they"
+def in pronoun-set: they\/them = "they"
+def in pronoun-set: plural = "plural"
+def in pronoun-set: [(forms: listed)] = forms
+def at comparison: (x)'s pronouns are (set: pronoun-set) = @fact(@equal(x's pronouns, set), @poke(@property-address(x, pronouns), set))
 
 entity's pronouns are it
 person's pronouns are they

@@ -458,12 +458,7 @@ impl Game {
             Key::Pile => "pattern pile".into(),
             Key::Group(name) if world.scopes.contains_key(name.as_str()) => format!("{name}, scope"),
             Key::Group(name) => name.clone(),
-            // What made it goes after it, so that it is found by its own
-            // first letter
-            Key::Pattern(index) => {
-                let made = world.defs.get(*index).map_or("", |def| if def.routine { ", def" } else { ", match" });
-                describer.pattern(*index) + made + &describer.whence(*index)
-            }
+            Key::Pattern(index) => describer.pattern(*index) + &describer.whence(*index),
             Key::Hole(index, hole) => {
                 let name = holes(world, *index).nth(*hole).map_or("", |(name, _)| name);
                 format!("{name}, hole, {}", kind(world, *index, *hole).map_or(String::new(), |kind| describer.kind(kind)))

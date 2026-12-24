@@ -9,11 +9,11 @@ location relates many entities to one entity, with inverse contents, without loo
 
 def location of (thing) = thing's location
 def contents of (holder) = holder's contents
-match at comparison: (x)'s location is (holder) = @fact(@equal(@peek(@property-address(x, location)), holder), move x to holder)
-match at comparison: (x) is in (holder) = x's location is holder
-match at comparison: (x) is on (holder) = x's location is holder
-match at comparison: (x) has (y) = y's location is x
-match at comparison: (x) is (article: a-or-an) (class) in (holder) = @fact(@is-instance(x, class) and x is in holder, {
+def at comparison: (x)'s location is (holder) = @fact(@equal(@peek(@property-address(x, location)), holder), move x to holder)
+def at comparison: (x) is in (holder) = x's location is holder
+def at comparison: (x) is on (holder) = x's location is holder
+def at comparison: (x) has (y) = y's location is x
+def at comparison: (x) is (article: a-or-an) (class) in (holder) = @fact(@is-instance(x, class) and x is in holder, {
   @set-class(x, class)
   x is not abstract
   move x to holder
@@ -25,18 +25,18 @@ def remove (thing) from play = move thing to nothing
 
 // Descriptions with a place in them: someone in the den, a coin on the table
 
-match in trait at clause: in (place: phrase up to postfix) = its location suits place
-match in trait at clause: on (place: phrase up to postfix) = its location suits place
+def in trait at clause: in (place: phrase up to postfix) = its location suits place
+def in trait at clause: on (place: phrase up to postfix) = its location suits place
 // A thing stands for what is in it: all dogs in the kennel
 replace def those in (place) = if place is nothing or (place is a thing and place is not a class) {place's contents} else {members of place}
-match in in-place: on (place: phrase up to call) = it is among place
-match in placed at primary: on (place: phrase up to call) = those in place
-match in placed at comparison: it is on (place: phrase up to call) = those in place
-match in each-of: (what: closure sort-of) on (place: phrase up to call) = @filter(only things of those in place, what)
-match in each-of: (what: closure sort-of) within (place: phrase up to call) = @filter(everything within place, what)
-match at comparison: (x) has (what: closure indefinite) = there is one of x's contents where @closure(what)
-match at comparison: (x) is in (what: closure indefinite) = @fact(@with-it(x's location, what))
-match at comparison: (x) is on (what: closure indefinite) = @fact(@with-it(x's location, what))
+def in in-place: on (place: phrase up to call) = it is among place
+def in placed at primary: on (place: phrase up to call) = those in place
+def in placed at comparison: it is on (place: phrase up to call) = those in place
+def in each-of: (what: closure sort-of) on (place: phrase up to call) = @filter(only things of those in place, what)
+def in each-of: (what: closure sort-of) within (place: phrase up to call) = @filter(everything within place, what)
+def at comparison: (x) has (what: closure indefinite) = there is one of x's contents where @closure(what)
+def at comparison: (x) is in (what: closure indefinite) = @fact(@with-it(x's location, what))
+def at comparison: (x) is on (what: closure indefinite) = @fact(@with-it(x's location, what))
 
 // The classes of a world
 
@@ -57,7 +57,7 @@ the player is scenery
 // under the direction itself: many to one, since two rooms can both be south
 // of the same one.
 
-match at comparison: (x) is a direction = @fact(@is-instance(x, direction), {
+def at comparison: (x) is a direction = @fact(@is-instance(x, direction), {
   @set-class(x, direction)
   x is not abstract
   @declare-relation(x, nothing, false, true, true)
@@ -98,7 +98,7 @@ inside is also called "in"
 outside is also called "out"
 
 def the way (direction) from (room) = @peek(@property-address(room, direction))
-match at comparison: (there) is (direction) of (here) = @fact(@equal(the way direction from here, there), {
+def at comparison: (there) is (direction) of (here) = @fact(@equal(the way direction from here, there), {
   @poke(@property-address(here, direction), there)
   @poke(@property-address(there, direction's opposite), here)
 })
@@ -116,14 +116,14 @@ a door is fixed
 
 def doors of (room) = @link-values(room) where it is a door
 def ways from (a) to (b) = all instances of direction where (the way it from a) is b
-match at comparison: (door) is between (a) and (b) = @fact(@contains(doors of a, door) and @contains(doors of b, door), put door between a and b)
-match at comparison: (x) is (article: a-or-an) (class) between (a) and (b) = @fact(@is-instance(x, class) and x is between a and b, {
+def at comparison: (door) is between (a) and (b) = @fact(@contains(doors of a, door) and @contains(doors of b, door), put door between a and b)
+def at comparison: (x) is (article: a-or-an) (class) between (a) and (b) = @fact(@is-instance(x, class) and x is between a and b, {
   @set-class(x, class)
   x is not abstract
   put x between a and b
   @set-it(x)
 })
-match at comparison: (there) is (direction) of (here) through (door) = @fact(there is direction of here and the link from here to there by direction is door, {
+def at comparison: (there) is (direction) of (here) through (door) = @fact(there is direction of here and the link from here to there by direction is door, {
   there is direction of here
   the link from here to there by direction is door
   the link from there to here by (direction's opposite) is door
@@ -140,11 +140,11 @@ def put (door) between (a) and (b) {
 // rooms: the route from the hall to the cellar for the guard. A locked door
 // stops anyone without its key.
 
-match in journey: from (a: phrase up to call) to (b: phrase up to call) = journey a to b by (all instances of direction) for nothing
-match in journey: from (a: phrase up to call) to (b: phrase up to call) for (who: phrase up to call) = journey a to b by (all instances of direction) for who
-match at call: the route (found: journey) = if found is nothing {nothing} else {each of @nth(found, 2) as step, @nth(step, 1)}
-match at comparison: there is a route (found: journey) = found is not nothing
-match at comparison: there is no route (found: journey) = found is nothing
+def in journey: from (a: phrase up to call) to (b: phrase up to call) = journey a to b by (all instances of direction) for nothing
+def in journey: from (a: phrase up to call) to (b: phrase up to call) for (who: phrase up to call) = journey a to b by (all instances of direction) for who
+def at call: the route (found: journey) = if found is nothing {nothing} else {each of @nth(found, 2) as step, @nth(step, 1)}
+def at comparison: there is a route (found: journey) = found is not nothing
+def at comparison: there is no route (found: journey) = found is nothing
 def cost of (how) from (here) to (there) for (who) when the link from here to there by how is a door {
   let barrier be the link from here to there by how
   if barrier is not locked or (barrier's matching key is held by who) {1} else {nothing}

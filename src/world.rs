@@ -181,7 +181,7 @@ pub type Level = i16;
 const STEP: Level = 1000;
 
 /// The names of the levels every story has, the tightest first. They are
-/// known here because `def`s, and matches that don't say, are given one.
+/// known here because a `def` that doesn't say is given one.
 pub const LEVELS: [&str; 13] = [
     "primary", "postfix", "call", "infix", "multiplicative", "additive", "clause", "comparison", "not", "and", "or", "assignment", "statement",
 ];
@@ -335,7 +335,8 @@ pub struct Def {
     /// The definition of what comes after `provided`: a test of what the
     /// holes hold, without which this isn't a reading.
     pub guard: Option<usize>,
-    /// Whether it was made by `def`, and not `match`.
+    /// Whether it is ordinary code whose holes all take values, with no
+    /// guard. Only these can have versions.
     pub routine: bool,
     /// For a version of a routine, the definition of what comes after
     /// `when`, and whether it takes the place of those less close.

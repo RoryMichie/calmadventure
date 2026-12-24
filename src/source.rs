@@ -1,10 +1,11 @@
-//! Reading source: turning a file into a stream, `match` and `def`, and the two
+//! Reading source: turning a file into a stream, `def`, and the two
 //! passes. The first pass takes in every definition and declared name, so
 //! that ordinary patterns and names can be used before the line that makes
 //! them. The second runs the statements in order. A definition that
 //! changes how text is divided up (`whitespace`, `delimited`) counts from the next
 //! line, since finding the lines depends on it.
 
+use crate::heads::phrase;
 use crate::host::HostCall;
 use crate::library::hash;
 use crate::matcher::*;
@@ -37,13 +38,11 @@ pub const LIBRARY:&[(&str, &str)] = &[
 const FILE_LIMIT: usize = 20;
 
 fn already(new: &Def, old: &Def) -> String {
-    let what = if new.routine { "def" } else { "match" };
-    format!("\"{}\" is already defined at {}:{}; write \"replace {what}\" to take its place", new.head, old.file, old.line)
+    format!("\"{}\" is already defined at {}:{}; write \"replace def\" to take its place", new.head, old.file, old.line)
 }
 
 fn nothing_to_replace(new: &Def) -> String {
-    let what = if new.routine { "def" } else { "match" };
-    format!("there is no \"{}\" to replace; write \"{what}\" without \"replace\" to make a new one", new.head)
+    format!("there is no \"{}\" to replace; write \"def\" without \"replace\" to make a new one", new.head)
 }
 
 /// Whether a file, by name, is one of the standard library's.
@@ -382,9 +381,9 @@ impl Vm {
         hash
     }
 
-    // match, def and level
+    // def and level
 
-    /// Take in the `match`, `def` or `level` at `pos`, if there is one.
+    /// Take in the `def` or `level` at `pos`, if there is one.
     /// Gives where it ends.
     fn definition(&mut self, matcher: &mut Matcher, pos: usize, file: &str, line: usize) -> Option<Result<usize, String>> {
         let input = matcher.input.clone();
@@ -401,19 +400,18 @@ impl Vm {
             input.len() >= at + text.len() && text.iter().zip(&input[at..]).all(|(a, b)| *a == lower(*b))
         };
         let mut at = pos;
-        let replace = starts(at, "replace def ") || starts(at, "replace match ");
+        let replace = starts(at, "replace def ");
         if replace {
             at += "replace ".len();
         }
-        let routine = starts(at, "def ");
-        if !routine && !starts(at, "match ") {
+        if !starts(at, "def ") {
             return None;
         }
-        at += if routine { "def ".len() } else { "match ".len() };
-        Some(self.define(matcher, at, routine, replace, file, line))
+        at += "def ".len();
+        Some(self.define(matcher, at, replace, file, line))
     }
 
-    fn define(&mut self, matcher: &mut Matcher, mut at: usize, routine: bool, replace: bool, file: &str, line: usize) -> Result<usize, String> {
+    fn define(&mut self, matcher: &mut Matcher, mut at: usize, replace: bool, file: &str, line: usize) -> Result<usize, String> {
         let input = matcher.input.clone();
         let line_end = (at..input.len()).find(|p| input[*p] == '\n' as Sym).unwrap_or(input.len());
         let mut group: Name = "phrase".into();
@@ -440,9 +438,6 @@ impl Vm {
                 }
                 _ => false,
             };
-            if known && routine {
-                return Err("a def makes a routine, which has no group or level; what says how words are read is a match".into());
-            }
             if known {
                 at = intro_end.unwrap_or(at) + 1;
             }
@@ -451,10 +446,9 @@ impl Vm {
             at += 1;
         }
 
-        // The head runs to ` = `, or to a brace that isn't part of it. A
-        // match can have a guard after it, and a def can say when it is for
-        let what = if routine { "def" } else { "match" };
-        let before_test = if routine { " when " } else { " provided " };
+        // The head runs to ` = `, or to a brace that isn't part of it. After
+        // it can be a guard, or in ordinary code, when this version is for
+        let is_code = group == *phrase();
         let mut p = at;
         let mut test = None;
         // One in a group can be only a pattern, where that is all that
@@ -470,7 +464,7 @@ impl Vm {
                 }
             }
             if p >= line_end {
-                return Err(format!("a {what} needs = and what it means, or a block"));
+                return Err("a def needs = and what it means, or a block".into());
             }
             if let Some((_, _, end)) = hole_at(&input, p, '(', ')') {
                 p = end;
@@ -479,16 +473,22 @@ impl Vm {
             } else if input[p] == '{' as Sym && hole_at(&input, p + 1, '(', ')').is_none() && p > at {
                 break (p, p, true);
             } else {
-                if test.is_none() && input[p..].starts_with(&chars(before_test)) {
-                    test = Some(p);
+                for word in [" provided ", " when "] {
+                    if test.is_none() && (is_code || word == " provided ") && input[p..].starts_with(&chars(word)) {
+                        test = Some((p, word));
+                    }
                 }
                 p += 1;
             }
         };
         // In `def things when = ...` there is nothing for it to test
-        let test = test.filter(|t| t + before_test.len() <= head_end);
+        let test = test.filter(|(t, word)| t + word.len() <= head_end);
+        let is_version = test.is_some_and(|(_, word)| word == " when ");
         let end = only_head.unwrap_or_else(|| matcher.statement_end(self, body_start, None));
-        let elems = parse_pattern(&input[at..test.unwrap_or(head_end)], false, &self.world.levels)?;
+        let elems = parse_pattern(&input[at..test.map_or(head_end, |(t, _)| t)], false, &self.world.levels)?;
+        // One whose holes are all values can have versions, since which of
+        // them to run is chosen by value
+        let mut routine = is_code && (is_version || test.is_none());
         let mut names: Vec<&Name> = Vec::new();
         for elem in &elems {
             let Elem::Hole { name, kind } = elem else { continue };
@@ -496,8 +496,11 @@ impl Vm {
                 return Err(format!("two holes are called {name}"));
             }
             names.push(name);
-            if routine && parse_kind("", &self.world.levels).as_ref() != Ok(kind) {
-                return Err(format!("({name}) in a def is a value, and has no more to it than its name; what says how words are read is a match"));
+            if parse_kind("", &self.world.levels).as_ref() != Ok(kind) {
+                if is_version {
+                    return Err(format!("which version to use is chosen by value, so a def with \"when\" can only have holes that take values, and ({name}) has a kind; \"provided\" can test what was read"));
+                }
+                routine = false;
             }
         }
         // What comes after `when` can end in `instead`
@@ -506,7 +509,7 @@ impl Vm {
             test_end -= 1;
         }
         let instead = chars(" instead");
-        let is_instead = routine && test.is_some() && input[at..test_end].ends_with(&instead);
+        let is_instead = is_version && input[at..test_end].ends_with(&instead);
         if is_instead {
             test_end -= instead.len();
         }
@@ -515,7 +518,7 @@ impl Vm {
         let body = |from: usize, to: usize, group: &str| Body::Source { text: Rc::new(input[from..to].to_vec()), line, group: group.into() };
         let mut def = Def {
             group,
-            level: level.unwrap_or_else(|| if routine { routine_level(&elems) } else { default_level(&elems) }),
+            level: level.unwrap_or_else(|| if is_code { code_level(&elems) } else { group_level(&elems) }),
             head: show(&self.world, &input[at..head_end]).split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase(),
             params: params(&elems),
             elems,
@@ -532,12 +535,16 @@ impl Vm {
             compiled: Default::default(),
             code: Default::default(),
         };
-        if let Some(from) = test {
+        // What replaces another groups as it did, unless it says
+        if let (None, true, Some(old)) = (level, replace, self.known_def(&def)) {
+            def.level = self.world.defs[old].level;
+        }
+        if let Some((from, word)) = test {
             // One in braces could be anything's, so it is a phrase
             let tested = Def {
                 group: "guard".into(),
                 head: format!("in {}: {}", def.group, def.head),
-                body: body(from + before_test.len(), test_end, "phrase"),
+                body: body(from + word.len(), test_end, "phrase"),
                 compiled: Default::default(),
                 ..def.clone()
             };
@@ -568,7 +575,7 @@ impl Vm {
                 return Err(format!("there are already patterns in \"{name}\", so a hole couldn't look in \"things {name}\"; call it something else"));
             }
         }
-        let index = self.add_routine(def, replace)?;
+        let index = self.add_routine(def, level, replace)?;
         if let Some(name) = scope {
             self.adding_scope(&name);
             Rc::make_mut(&mut self.world.scopes).insert(name.as_str().into(), index);
@@ -583,8 +590,9 @@ impl Vm {
     }
 
     /// Add a routine, or another version of one already made. It is the
-    /// same routine if only its holes are called something else.
-    fn add_routine(&mut self, def: Def, replace: bool) -> Result<usize, String> {
+    /// same routine if only its holes are called something else. `level` is
+    /// the one it says, if it does.
+    fn add_routine(&mut self, mut def: Def, level: Option<Level>, replace: bool) -> Result<usize, String> {
         let form = shape(&def.elems);
         let group = self.world.groups.get("phrase").cloned().unwrap_or_default();
         let known = group.iter().copied().find(|i| {
@@ -606,6 +614,12 @@ impl Vm {
         self.heads.clear();
         self.ordered.clear();
         let old = self.world.defs[index].clone();
+        // Every version is read in the same way, so it groups as the first
+        let is_whole = replace && def.when.is_none() && !matches!(old.body, Body::Versions(_));
+        if level.is_some_and(|level| level != old.level) && !is_whole {
+            return Err(format!("\"{}\" is at another level at {}:{}, and all its versions have to be at the same one", def.head, old.file, old.line));
+        }
+        def.level = level.unwrap_or(old.level);
         let mut versions = match &old.body {
             Body::Versions(versions) => versions.clone(),
             // Its only version so far, and this is to be instead of it

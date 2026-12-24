@@ -247,19 +247,22 @@ pub fn new_level(line: &str, added: &Levels) -> Option<Result<(String, Level), S
     Some(Ok((name.to_string(), between)))
 }
 
-/// When a pattern groups if it doesn't say: late with a phrase at either
-/// edge, and as soon as a name when closed at both.
-pub fn default_level(elems: &[Elem]) -> Level {
-    let open = |e: Option<&Elem>| matches!(e, Some(Elem::Hole { kind: Kind::Group { .. }, .. }));
-    if open(elems.first()) || open(elems.last()) { STATEMENT } else { PRIMARY }
+/// Whether there is a hole at an edge that could go on taking more.
+fn is_open(edge: Option<&Elem>) -> bool {
+    matches!(edge, Some(Elem::Hole { kind: Kind::Group { .. }, .. }))
 }
 
-/// When a routine groups, which it can't say: tightly, so that `twice 5 - 1`
-/// is 9. One like `(x) is heavy` goes where any `is` does.
-pub fn routine_level(elems: &[Elem]) -> Level {
-    let hole = |e: Option<&Elem>| matches!(e, Some(Elem::Hole { .. }));
+/// When a pattern in a group other than `phrase` groups, if it doesn't say:
+/// late if it is open at either edge, and as soon as a name if not.
+pub fn group_level(elems: &[Elem]) -> Level {
+    if is_open(elems.first()) || is_open(elems.last()) { STATEMENT } else { PRIMARY }
+}
+
+/// When a pattern for code groups, if it doesn't say: tightly, so that
+/// `twice 5 - 1` is 9. One like `(x) is heavy` goes where any `is` does.
+pub fn code_level(elems: &[Elem]) -> Level {
     let is = |e: &Elem| matches!(e, Elem::Literal(text) if [chars("is"), chars("are")].contains(text));
-    match (hole(elems.first()), hole(elems.last())) {
+    match (is_open(elems.first()), is_open(elems.last())) {
         (true, _) if elems.iter().any(is) => COMPARISON,
         (true, _) => INFIX,
         (false, true) => CALL_LEVEL,

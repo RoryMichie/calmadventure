@@ -32,19 +32,19 @@ when-rules is a property
 done-rules is a property
 failing-rules is a property
 
-match in declaration: (name: fresh) is an event = @declare-verb(name)
-match in declaration: (name: fresh) is an action of (who: rest) = @declare-verb(name)
-match at comparison: (what) is an action of (who) = what is an action and what's performer is who
+def in declaration: (name: fresh) is an event = @declare-verb(name)
+def in declaration: (name: fresh) is an action of (who: rest) = @declare-verb(name)
+def at comparison: (what) is an action of (who) = what is an action and what's performer is who
 // "Act is taking" asks whether act is doing it, so an action is put in a
 // variable with: act is the action taking
 def the action (act) = act
 // An action's words can't be a verb for a relation as well, since "Bob takes
 // the lamp" couldn't mean both. See relations, in objects.cai
-match in relation-verb: to (act: do) = taken by act
-match in relation-verb: to be (act: doing) = taken by act
+def in relation-verb: to (act: do) = taken by act
+def in relation-verb: to be (act: doing) = taken by act
 def taken by (act) = @panic("[act] is an action, so its verb can't mean a relation too")
 // For a verb whose past the library doesn't know: "shewn" is the past of showing
-match at comparison: (word) is the past of (action) = @past-of(action, word)
+def at comparison: (word) is the past of (action) = @past-of(action, word)
 
 actor is a variable
 noun is a variable
@@ -64,76 +64,76 @@ replaced is a bool // whether a rule did it instead of the usual ones
 // What is being done, in the four forms it comes in. Told, one of these is
 // a list of the action and what it is done to and with.
 
-match in preposition: to/with/in/on/into/onto/from/about
+def in preposition: to/with/in/on/into/onto/from/about
 
-match in objects: (what: closure description up to postfix) = @fact(@with-it(done to, what), @list(@tell(what), nothing))
-match in objects: (between: preposition) (other: closure description up to postfix) = @fact(@with-it(done with, other), @list(nothing, @tell(other)))
-match in objects: (what: closure description up to postfix) (between: preposition) (other: closure description up to postfix using what) = @fact(@and(@with-it(done to, what), @with-it(done with, other)), @list(@tell(what), @tell(other)))
+def in objects: (what: closure description up to postfix) = @fact(@with-it(done to, what), @list(@tell(what), nothing))
+def in objects: (between: preposition) (other: closure description up to postfix) = @fact(@with-it(done with, other), @list(nothing, @tell(other)))
+def in objects: (what: closure description up to postfix) (between: preposition) (other: closure description up to postfix using what) = @fact(@and(@with-it(done to, what), @with-it(done with, other)), @list(@tell(what), @tell(other)))
 
-match in doing-it: (act: doing) = @equal(happening, act)
-match in doing-it: (act: doing) (objects: closure objects) = @and(@equal(happening, act), objects)
-match in does-it: (act: does) = @fact(@equal(happening, act), @list(act, nothing, nothing))
-match in does-it: (act: does) (objects: closure objects) = @fact(@and(@equal(happening, act), objects), @concat-lists(@list(act), @tell(objects)))
-match in do-it: (act: do) = @fact(@equal(happening, act), @list(act, nothing, nothing))
-match in do-it: (act: do) (objects: closure objects) = @fact(@and(@equal(happening, act), objects), @concat-lists(@list(act), @tell(objects)))
-match in done-it: (act: done) = @equal(happening, act)
-match in done-it: (act: done) (objects: closure objects) = @and(@equal(happening, act), objects)
+def in doing-it: (act: doing) = @equal(happening, act)
+def in doing-it: (act: doing) (objects: closure objects) = @and(@equal(happening, act), objects)
+def in does-it: (act: does) = @fact(@equal(happening, act), @list(act, nothing, nothing))
+def in does-it: (act: does) (objects: closure objects) = @fact(@and(@equal(happening, act), objects), @concat-lists(@list(act), @tell(objects)))
+def in do-it: (act: do) = @fact(@equal(happening, act), @list(act, nothing, nothing))
+def in do-it: (act: do) (objects: closure objects) = @fact(@and(@equal(happening, act), objects), @concat-lists(@list(act), @tell(objects)))
+def in done-it: (act: done) = @equal(happening, act)
+def in done-it: (act: done) (objects: closure objects) = @and(@equal(happening, act), objects)
 
 // Doing it, and asking whether it is being done
 
-match at call: asked (who: closure) about (what: closure) = @and(@with-it(doer, who), what)
-match at call: asked trying (who: closure) about (what: closure) = @and(@trigger-tag("trying"), asked who about what)
-match at call: asked failing (who: closure) about (what: closure) = @and(@trigger-tag("failing"), @and(@equal(stage, "failing"), asked who about what))
+def at call: asked (who: closure) about (what: closure) = @and(@with-it(doer, who), what)
+def at call: asked trying (who: closure) about (what: closure) = @and(@trigger-tag("trying"), asked who about what)
+def at call: asked failing (who: closure) about (what: closure) = @and(@trigger-tag("failing"), @and(@equal(stage, "failing"), asked who about what))
 
-match at comparison: (who: closure description) (what: closure does-it using who) = @deed(asked who about what, perform @tell(what) by @tell(who))
-match at postfix: (who).(what: closure do-it) = perform @tell(what) by who
+def at comparison: (who: closure description) (what: closure does-it using who) = @deed(asked who about what, perform @tell(what) by @tell(who))
+def at postfix: (who).(what: closure do-it) = perform @tell(what) by who
 // This is looser than "is", so that "taking is an action" is about the
 // action
-match at not: (what: closure doing-it) = asked (it is player) about what
-match at comparison: (who: closure description) is (what: closure doing-it using who) = asked who about what
+def at not: (what: closure doing-it) = asked (it is player) about what
+def at comparison: (who: closure description) is (what: closure doing-it using who) = asked who about what
 
-match at comparison: trying to (what: closure do-it) = asked trying (it is player) about what
-match at comparison: (who: closure description) is trying to (what: closure do-it using who) = asked trying who about what
-match at comparison: (who: closure description) tries/try to (what: closure do-it using who) = asked trying who about what
+def at comparison: trying to (what: closure do-it) = asked trying (it is player) about what
+def at comparison: (who: closure description) is trying to (what: closure do-it using who) = asked trying who about what
+def at comparison: (who: closure description) tries/try to (what: closure do-it using who) = asked trying who about what
 
-match at comparison: failing to (what: closure do-it) = asked failing (it is player) about what
-match at comparison: (who: closure description) is failing to (what: closure do-it using who) = asked failing who about what
-match at comparison: (who: closure description) fails/fail to (what: closure do-it using who) = asked failing who about what
+def at comparison: failing to (what: closure do-it) = asked failing (it is player) about what
+def at comparison: (who: closure description) is failing to (what: closure do-it using who) = asked failing who about what
+def at comparison: (who: closure description) fails/fail to (what: closure do-it using who) = asked failing who about what
 
 // Asking about the past. "Was" is about this turn, unless it says how far
 // back to go, and "has" is about any time so far.
 
-match in window: ever = 0
-match in window: in the last (n: phrase up to postfix) turns = @turn() - n + 1
+def in window: ever = 0
+def in window: in the last (n: phrase up to postfix) turns = @turn() - n + 1
 
 def the deed = @list(@address-of(happening), @address-of(doer), @address-of(done to), @address-of(done with))
-match at call: recalled (which) since (turn) (who: closure) about (what: closure) = @search-history(which, turn, the deed, {asked who about what})
+def at call: recalled (which) since (turn) (who: closure) about (what: closure) = @search-history(which, turn, the deed, {asked who about what})
 
-match at comparison: (who: closure description) has (what: closure done-it using who) = recalled "done" since 0 who about what
-match at comparison: (who: closure description) has (what: closure done-it using who) (since: window) = recalled "done" since since who about what
-match at comparison: (who: closure description) was (what: closure doing-it using who) = recalled "done" since @turn() who about what
-match at comparison: (who: closure description) was (what: closure doing-it using who) (since: window) = recalled "done" since since who about what
-match at comparison: (who: closure description) was trying to (what: closure do-it using who) = recalled "tried" since @turn() who about what
-match at comparison: (who: closure description) was trying to (what: closure do-it using who) (since: window) = recalled "tried" since since who about what
+def at comparison: (who: closure description) has (what: closure done-it using who) = recalled "done" since 0 who about what
+def at comparison: (who: closure description) has (what: closure done-it using who) (since: window) = recalled "done" since since who about what
+def at comparison: (who: closure description) was (what: closure doing-it using who) = recalled "done" since @turn() who about what
+def at comparison: (who: closure description) was (what: closure doing-it using who) (since: window) = recalled "done" since since who about what
+def at comparison: (who: closure description) was trying to (what: closure do-it using who) = recalled "tried" since @turn() who about what
+def at comparison: (who: closure description) was trying to (what: closure do-it using who) (since: window) = recalled "tried" since since who about what
 
 // The past of anything else that can be asked with "is"
 
-match at comparison: (x) was (fact: closure kept past phrase) = @was-true-since(x, fact, @turn())
-match at comparison: (x) was (fact: closure kept past phrase) (since: window) = @was-true-since(x, fact, since)
-match at comparison: (x) was ever (fact: closure kept past phrase) = @was-true-since(x, fact, 0)
-match at comparison: (x) was never (fact: closure kept past phrase) = @not(@was-true-since(x, fact, 0))
-match at comparison: (x) has been (fact: closure kept past phrase) = @was-true-since(x, fact, 0)
-match at comparison: (x) has been (fact: closure kept past phrase) (since: window) = @was-true-since(x, fact, since)
+def at comparison: (x) was (fact: closure kept past phrase) = @was-true-since(x, fact, @turn())
+def at comparison: (x) was (fact: closure kept past phrase) (since: window) = @was-true-since(x, fact, since)
+def at comparison: (x) was ever (fact: closure kept past phrase) = @was-true-since(x, fact, 0)
+def at comparison: (x) was never (fact: closure kept past phrase) = @not(@was-true-since(x, fact, 0))
+def at comparison: (x) has been (fact: closure kept past phrase) = @was-true-since(x, fact, 0)
+def at comparison: (x) has been (fact: closure kept past phrase) (since: window) = @was-true-since(x, fact, since)
 
 // Rules. One is a list of its test, its body, and whether it is instead of
 // others.
 
-match when (test: closure question) (body: tail using test) = sort @closure(test) into @list(@closure(test), @closure(body), false)
-match when (test: closure question) (body: tail using test) instead = sort @closure(test) into @list(@closure(test), @closure(body), true)
-match before (test: closure question) (body: tail using test) = keep trying @list(@closure(test), @closure(body), false)
-match before (test: closure question) (body: tail using test) instead = keep trying @list(@closure(test), @closure(body), true)
-match after (test: closure question) (body: tail using test) = keep after @list(@closure(test), @closure(body), false)
-match after (test: closure question) (body: tail using test) instead = keep after @list(@closure(test), @closure(body), true)
+def at statement: when (test: closure question) (body: tail using test) = sort @closure(test) into @list(@closure(test), @closure(body), false)
+def when (test: closure question) (body: tail using test) instead = sort @closure(test) into @list(@closure(test), @closure(body), true)
+def at statement: before (test: closure question) (body: tail using test) = keep trying @list(@closure(test), @closure(body), false)
+def before (test: closure question) (body: tail using test) instead = keep trying @list(@closure(test), @closure(body), true)
+def at statement: after (test: closure question) (body: tail using test) = keep after @list(@closure(test), @closure(body), false)
+def after (test: closure question) (body: tail using test) instead = keep after @list(@closure(test), @closure(body), true)
 
 def sort (test) into (rule) = sort rule by @find-triggers(test, @address-of(happening))
 def sort (rule) by (moments) {
@@ -183,11 +183,11 @@ def checked (actions) {
 // Each turn unless the player was waiting
 
 level exception is after or
-match at exception: (x: closure) unless (y: private closure) = @and(x, @not(y))
-match in each-turn: each/every turn
-match (when: each-turn) (body: tail) = when every turn, body
-match (when: each-turn) if (test: closure question) (body: tail using test) = when every turn {@if(test, body)}
-match (when: each-turn) unless (test: closure private question) (body: tail) = when every turn {@if(@not(test), body)}
+def at exception: (x: closure) unless (y: private closure) = @and(x, @not(y))
+def in each-turn: each/every turn
+def at statement: (when: each-turn) (body: tail) = when every turn, body
+def at statement: (when: each-turn) if (test: closure question) (body: tail using test) = when every turn {@if(test, body)}
+def at statement: (when: each-turn) unless (test: closure private question) (body: tail) = when every turn {@if(@not(test), body)}
 
 // Becoming. This is a moment too, but the library does nothing at it for a
 // rule to be instead of. All of them run, each time, straight after the
@@ -195,12 +195,12 @@ match (when: each-turn) unless (test: closure private question) (body: tail) = w
 // A change is a list of what to watch: the fact, whether to ask it of each
 // thing, and what else has to be true at the time.
 
-match in change at comparison: (fact: closure becoming phrase) = @list(@list(@closure(fact), false, true))
-match in change at comparison: (what: closure indefinite) (fact: closure becoming its phrase using what) = @list(@list({it is not abstract and what and fact}, true, true))
-match in change at and: (change: change) and (test: closure using change) = each of change as one, @list(@nth(one, 1), @nth(one, 2), {@run(@nth(one, 3)) and test})
-match in change at and: (test: private closure) and (change: change) = each of change as one, @list(@nth(one, 1), @nth(one, 2), {@run(@nth(one, 3)) and test})
-match in change at or: (x: private change) or (y: private change) = x joined to y
-match when (change: change) (body: tail using change) {
+def in change at comparison: (fact: closure becoming phrase) = @list(@list(@closure(fact), false, true))
+def in change at comparison: (what: closure indefinite) (fact: closure becoming its phrase using what) = @list(@list({it is not abstract and what and fact}, true, true))
+def in change at and: (change: change) and (test: closure using change) = each of change as one, @list(@nth(one, 1), @nth(one, 2), {@run(@nth(one, 3)) and test})
+def in change at and: (test: private closure) and (change: change) = each of change as one, @list(@nth(one, 1), @nth(one, 2), {@run(@nth(one, 3)) and test})
+def in change at or: (x: private change) or (y: private change) = x joined to y
+def at statement: when (change: change) (body: tail using change) {
   each of change as one {
     if @nth(one, 2) {
       @watch-each(@nth(one, 1), {if @run(@nth(one, 3)), body})
@@ -215,14 +215,14 @@ match when (change: change) (body: tail using change) {
 // lamp and Bob uses the ring". These go before reading it as a condition since
 // that takes one more pattern.
 
-match when (x: closure phrase up to clause) (how: relating) (y: closure phrase up to clause) (body: tail) = @watch({link of x to y by how}, body)
-match when (x: closure phrase up to clause) (how: unrelating) (y: closure phrase up to clause) (body: tail) = @watch({not (link of x to y by how)}, body)
-match when (what: closure indefinite) (how: relating) (y: closure phrase up to clause) (body: tail using what) = @watch-each({it is not abstract and what and link of it to y by how}, body)
-match when (what: closure indefinite) (how: unrelating) (y: closure phrase up to clause) (body: tail using what) = @watch-each({it is not abstract and what and not (link of it to y by how)}, body)
-match when (x: closure phrase up to clause) (how: relating) (what: closure indefinite) (body: tail using what) = @watch-each({it is not abstract and what and link of x to it by how}, body)
-match when (x: closure phrase up to clause) (how: unrelating) (what: closure indefinite) (body: tail) = @watch({not (there is one of (linked to x by how) where @closure(what))}, body)
-match when (who: closure indefinite) (how: relating) (what: closure indefinite) (body: tail) = one end needs a name
-match when (who: closure indefinite) (how: unrelating) (what: closure indefinite) (body: tail) = one end needs a name
+def at statement: when (x: closure phrase up to clause) (how: relating) (y: closure phrase up to clause) (body: tail) = @watch({link of x to y by how}, body)
+def at statement: when (x: closure phrase up to clause) (how: unrelating) (y: closure phrase up to clause) (body: tail) = @watch({not (link of x to y by how)}, body)
+def at statement: when (what: closure indefinite) (how: relating) (y: closure phrase up to clause) (body: tail using what) = @watch-each({it is not abstract and what and link of it to y by how}, body)
+def at statement: when (what: closure indefinite) (how: unrelating) (y: closure phrase up to clause) (body: tail using what) = @watch-each({it is not abstract and what and not (link of it to y by how)}, body)
+def at statement: when (x: closure phrase up to clause) (how: relating) (what: closure indefinite) (body: tail using what) = @watch-each({it is not abstract and what and link of x to it by how}, body)
+def at statement: when (x: closure phrase up to clause) (how: unrelating) (what: closure indefinite) (body: tail) = @watch({not (there is one of (linked to x by how) where @closure(what))}, body)
+def at statement: when (who: closure indefinite) (how: relating) (what: closure indefinite) (body: tail) = one end needs a name
+def at statement: when (who: closure indefinite) (how: unrelating) (what: closure indefinite) (body: tail) = one end needs a name
 def one end needs a name = @panic("a rule for when this starts has to say which thing is at one end or the other: when someone uses the ring, or when Bob uses something")
 
 // Performing. A deed is a list, as above. The answer is whether it worked:

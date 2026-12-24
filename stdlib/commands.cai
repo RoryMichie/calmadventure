@@ -17,11 +17,11 @@ game over is a bool
 turns is a number
 last command is a variable // a stream
 
-match when typing "(pattern: raw except ")" (body: tail using pattern) = @match("command", pattern, body)
+def at statement: when typing "(pattern: raw except ")" (body: tail using pattern) = @define("command", pattern, body)
 
 // Beginning
 
-match in root: #play-start = begin play
+def in root: #play-start = begin play
 def begin play {
   @begin-watching()
   say the title
@@ -35,12 +35,12 @@ def introduction = nothing
 
 // The line that is always in view, where there is one: runs of spaces lay it
 // out
-match in root: #status = say status line without a new line
+def in root: #status = say status line without a new line
 def status line = story title
 
 // A command takes a turn. Actions.cai and parser.cai add to this.
 
-match in root: #command-start (line: closure command) #command-end = obey @closure(line)
+def in root: #command-start (line: closure command) #command-end = obey @closure(line)
 def obey (line) = take a turn to @closure(line)
 def take a turn to (doing) {
   if game over {
@@ -57,13 +57,13 @@ def end of turn = nothing
 
 // These don't take a turn, and work when the story is over
 
-match in root: #command-start (line: closure always) #command-end = line
-match in always: undo = @undo()
-match in always: restart = @restart()
-match in always: quit/q = @quit()
-match in always: save = @save()
-match in always: restore = @restore()
-match in always: again/g = repeat last command
+def in root: #command-start (line: closure always) #command-end = line
+def in always: undo = @undo()
+def in always: restart = @restart()
+def in always: quit/q = @quit()
+def in always: save = @save()
+def in always: restore = @restore()
+def in always: again/g = repeat last command
 def repeat (what) = if what is nothing, say "There is nothing to repeat." else @execute(what)
 
 // A question answered there and then: let name be ask "What's your name?"
@@ -74,7 +74,7 @@ def ask (question) {
 
 // A line that couldn't be read
 
-match in root: #misunderstood (report: symbol) = misunderstand report
+def in root: #misunderstood (report: symbol) = misunderstand report
 def misunderstand (report) = say complaint about report
 def complaint about (report) = "I don't understand that."
 def complaint about (report) when reason of report is "empty" = "I beg your pardon?"

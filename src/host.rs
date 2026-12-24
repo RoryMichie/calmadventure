@@ -55,7 +55,7 @@ host_calls! {
     IsInstance "is-instance", Instances "instances", It "it", SetIt "set-it", Name "name",
     Proper "proper", Rename "rename", Alias "alias", Random "random",
     // Patterns and streams
-    Match "match", Use "use", Tokenize "tokenize", Execute "execute", Retry "retry", SplitCommand "split-command",
+    Define "define", Use "use", Tokenize "tokenize", Execute "execute", Retry "retry", SplitCommand "split-command",
     // Conditions, looked into as well as run
     WithIt "with-it", BindName "bind-name", Find "find", FindTriggers "find-triggers",
     FindPastTriggers "find-past-triggers", TriggerTag "trigger-tag", RunRules "run-rules", Watch "watch",
@@ -93,7 +93,7 @@ impl HostCall {
         matches!(
             self,
             DeclareVariable | DeclareIfSet | DeclareProperty | DeclareObject | DeclareVerb | DeclareRelation | Instantiate | SetClass | Poke | Append
-                | Prepend | PopFirst | Remove | SetIt | Rename | Alias | Random | Shuffle | Match | Use | Watch | WatchEach
+                | Prepend | PopFirst | Remove | SetIt | Rename | Alias | Random | Shuffle | Define | Use | Watch | WatchEach
                 | BeginWatching | RecordAction | PastOf | FixRandomSeed | Undo | Restart | Quit | Save | Restore | Input | DeclareOwner
                 | DeclarePlural
         )
@@ -117,7 +117,7 @@ impl HostCall {
 
     /// Whether it only does something, so there is nothing to ask.
     pub fn only_does(self) -> bool {
-        matches!(self, PrintLine | Print | EndLine | DeclareOwner | Alias | Rename | RecordAction | Match | Watch | WatchEach)
+        matches!(self, PrintLine | Print | EndLine | DeclareOwner | Alias | Rename | RecordAction | Define | Watch | WatchEach)
     }
 
     /// Whether it can be run in this way.
@@ -137,7 +137,7 @@ pub fn takes_code(call: HostCall, index: usize, count: usize) -> bool {
     match call {
         Map | Filter => index + 1 == count,
         Poke | WithIt | Find => index == 1,
-        Match => index == 2,
+        Define => index == 2,
         Type | FindTriggers | FindPastTriggers | JustHappened | SplitCommand => index == 0,
         Watch | WatchEach => true,
         SearchHistory | Path => index == 3,
@@ -665,7 +665,7 @@ impl Vm {
 
             // A `match in` whose pattern is a text, so its holes are in
             // square brackets
-            Match => {
+            Define => {
                 let group = args.text(self)?;
                 let pattern = args.text(self)?;
                 let body = args.next()?;

@@ -855,7 +855,7 @@ Nearly everything is said with `say`, so replacing it changes how the whole game
 
 ```cas
 drunk is false
-replace match say (text) = @print-line(if drunk {"[text] *hic*"} else {text})
+replace def say (text) = @print-line(if drunk {"[text] *hic*"} else {text})
 when typing "drink", drunk is true
 when typing "sing", say "La la la."
 ```
@@ -900,7 +900,7 @@ The game makes the first letter of a sentence a capital as it is said, where it 
 
 ```cas+
 drunk is false
-replace match say (text) = @print-line(if drunk {"[text with "s" as "sh"]"} else {text})
+replace def say (text) = @print-line(if drunk {"[text with "s" as "sh"]"} else {text})
 when typing "drink", drunk is true
 The stool is an item in the den
 when typing "sit", say "[the stool] is soft."
@@ -1291,23 +1291,22 @@ A library of your own is compiled again with every game, which takes about a ten
 
 Most stories never need this part.
 
-Both `def` and `match` make a pattern: a shape of words, with holes in it. The holes of a `def` are filled with values, and it works on them as the game runs. The holes of a `match` are filled with words, and it says how they are read. Use one for what a routine can't do:
+Every `def` makes a pattern: a shape of words, with holes in it. So far, each hole has been only a name, such as `(x)`, and has held a value. A hole can also have a kind after its name, as in `(body: closure)`, which says what else it can hold. With kinds, a `def` can do what an ordinary routine can't:
 
-* change what fills a hole
-* take code, and run it when it likes, or several times
+* change a variable that it is given
+* take code, and run it later, several times, or not at all
 * make a new name
 * take words that mean nothing elsewhere
-* group differently
 
-`if` and `for each` are matches, in `kernel.cai`.
+`if` and `for each` are made in this way, in `kernel.cai`. A `def` can also begin with `in` and the name of a group, which is a set of patterns that can fill a hole, and with `at` and a level, which is its precedence.
 
 ```cas
-match double up (where: closure) = @poke(@address-of(where), where * 2)
+def double up (where: closure) = @poke(@address-of(where), where * 2)
 gold is 5
 double up gold
 say gold
 
-match repeat (body: tail) until (test: closure question) {
+def at statement: repeat (body: tail) until (test: closure question) {
 	body
 	while not test, body
 }
@@ -1316,13 +1315,13 @@ repeat {
 } until gold > 12
 say gold
 
-match in speeds: slowly/carefully = 1
-match in speeds: at full speed = 10
-match distance walked (speed: speeds) = speed * 3
+def in speeds: slowly/carefully = 1
+def in speeds: at full speed = 10
+def distance walked (speed: speeds) = speed * 3
 say distance walked at full speed
 
 level power is before multiplicative
-match at power: (x) to the power (n) {
+def at power: (x) to the power (n) {
 	let result be 1
 	repeat n times, result is result * x
 	result
@@ -1345,13 +1344,15 @@ What a hole can take:
 * `fresh`: a new name. `tail using item` on a later hole puts the name `item` in scope there.
 * `property`, `variable`: the name of one
 * `word`, `digits`, `rest`: text
-* the name of a group, like `speeds` above, which `match in` adds to
+* the name of a group, like `speeds` above, which `def in` adds to
 
-A command can be written this way too: `when typing "hug [x: visible]"` is `match in command: hug (x: visible)`.
+A command can be written this way too: `when typing "hug [x: visible]"` is `def in command: hug (x: visible)`.
 
-`at` gives its precedence, by the name of a level. The list is at the top of `kernel.cai`, and `level` adds one, before the matches that use it.
+A pattern's level is its precedence. The list of levels is at the top of `kernel.cai`, and `level` adds one, before the patterns that use it. An ordinary `def` groups tightly, so that `twice 5 - 1` is 9. Something that is a whole statement, like `repeat` above, should be `at statement`.
 
-`design.md` has the rest, including how to say what can be told as well as asked.
+`when` chooses between versions by value, so it can only be used if every hole is a plain name. To choose by what was written, use `provided` in the same place: if the test after it fails, the words are read in some other way.
+
+`design.md` has the rest, including how to define something that can be both a question and a change.
 
 ### New quotes, brackets and comments
 
@@ -1363,9 +1364,9 @@ These take two more groups, which are about finding where things end and not wha
 This adds a quote that can go over several lines, and a comment that can go in the middle of one:
 
 ```cas
-match in delimited: <<(text: raw except >)>>
-match <<(text: raw except >)>> = text
-match in whitespace: ~(text: raw except ~)~
+def in delimited: <<(text: raw except >)>>
+def <<(text: raw except >)>> = text
+def in whitespace: ~(text: raw except ~)~
 
 say ~ twice, for luck ~ <<Two
 lines>>
@@ -1375,7 +1376,7 @@ Two
 lines
 ```
 
-`raw except >` is a run of characters up to a `>`, whatever they are. The first match only says that `<<` to `>>` stays together. The second says what it means. Without the first, the statement would be `say <<Two`. The first and last have no `=`, since only the pattern matters. Any `match in` a group of your own can leave it out too.
+`raw except >` is a run of characters up to a `>`, whatever they are. The first `def` only says that `<<` to `>>` stays together. The second says what it means. Without the first, the statement would be `say <<Two`. The first and last have no `=`, since only the pattern matters. Any `def in` a group of your own can leave it out too.
 
 "Dividing up a file" in `design.md` has the details.
 
@@ -1384,8 +1385,8 @@ lines
 A command can have a hole that takes code, which is all that an eval command needs. This makes two: `eval` runs something, and `print` says what something is.
 
 ```cas
-match in always: eval (code: closure) = @run(code)
-match in always: print (value: phrase) = say value
+def in always: eval (code: closure) = @run(code)
+def in always: print (value: phrase) = say value
 
 The coin is an item in the den
 gold is 5
@@ -1413,4 +1414,4 @@ Nothing else lets the player run code, so leave these out of the game you give p
 * It is something a thing can be: an adjective, or a `def` with `is` if it follows from something else.
 * Someone does it, and it could be refused or noticed: an action.
 * It happens because something else did: a rule, `becomes`, or an event.
-* It takes a block, a new name or a variable to change: a `match`.
+* It takes a block, a new name or a variable to change: a `def` whose holes have kinds.

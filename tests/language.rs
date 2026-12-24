@@ -71,12 +71,12 @@ fn a_scope_and_a_group_cant_share_a_name() {
     for name in ["description", "number", "chosen", "command"] {
         assert!(error(&format!("def things {name} = everything visible")).contains(&format!("there are already patterns in \"{name}\"")));
     }
-    assert!(error("def things tasty = everything visible\nmatch in tasty: very").contains("already what \"things tasty\" gives"));
+    assert!(error("def things tasty = everything visible\ndef in tasty: very").contains("already what \"things tasty\" gives"));
 }
 
 #[test]
 fn a_scope_can_be_wanted_while_it_is_read() {
-    let first = "match first (x: tasty) = x\nwhen typing \"nibble [x: tasty]\", say \"Yum, [x].\"\nThe bun is an item in the den\n";
+    let first = "def first (x: tasty) = x\nwhen typing \"nibble [x: tasty]\", say \"Yum, [x].\"\nThe bun is an item in the den\n";
     let tasty = "def things tasty = everything within the den where it is the bun";
     assert_eq!(play(&format!("{first}{tasty}"), 1, &["nibble bun"]), ["Yum, bun."]);
     // It would have to be known to know it
@@ -85,7 +85,7 @@ fn a_scope_can_be_wanted_while_it_is_read() {
 
 #[test]
 fn a_pattern_can_use_itself() {
-    let down = "match down from (n) = if n < 1, 0 else down from (n - 1)\nmatch ping (x) = pong x\nmatch pong (x) = ping x\n";
+    let down = "def down from (n) = if n < 1, 0 else down from (n - 1)\ndef ping (x) = pong x\ndef pong (x) = ping x\n";
     let answers = play(&format!("{down}when typing \"count\", say down from 5\nwhen typing \"serve\", say ping 5"), 1, &["count", "serve"]);
     assert_eq!(answers[0], "0");
     assert!(answers[1].contains("too deep"), "{}", answers[1]);
@@ -169,7 +169,7 @@ fn several_things_can_be_given() {
 
 #[test]
 fn a_guard_is_tried_on_each_of_several() {
-    let source = format!("{THINGS}the red coin is edible\nthe pearl is edible\nmatch in command: munch (x: each visible) provided x is edible = say \"Yum.\"\nmatch in command: munch (x: each visible) = say \"No.\"\n");
+    let source = format!("{THINGS}the red coin is edible\nthe pearl is edible\ndef in command: munch (x: each visible) provided x is edible = say \"Yum.\"\ndef in command: munch (x: each visible) = say \"No.\"\n");
     let said = play(&source, 1, &["munch all", "munch all but pearl", "munch coin", "munch coin and pearl", "munch pearl and lamp"]);
     assert_eq!(said, ["Red coin: Yum.\nPearl: Yum.", "Red coin: Yum.", "Yum.", "Red coin: Yum.\nPearl: Yum.", "Pearl: No.\nBrass lamp: No."]);
 }
@@ -193,15 +193,15 @@ fn every_way_to_write_a_pattern_can_do_the_same() {
     // The same command three ways
     let ways = [
         "when typing \"lick/taste [x: each visible]\", say \"Yum.\"",
-        "match in command: lick/taste (x: each visible) = say \"Yum.\"",
-        "match add \"(pattern: raw except \")\" to (group: word) (body: tail using pattern) = @match(group, pattern, body)\nadd \"lick/taste [x: each visible]\" to command, say \"Yum.\"",
+        "def in command: lick/taste (x: each visible) = say \"Yum.\"",
+        "def add \"(pattern: raw except \")\" to (group: word) (body: tail using pattern) = @define(group, pattern, body)\nadd \"lick/taste [x: each visible]\" to command, say \"Yum.\"",
     ];
     for source in ways {
         let said = play(&format!("{THINGS}{source}"), 1, &["lick rug", "taste rug and box"]);
         assert_eq!(said, ["Yum.", "Rug: Yum.\nBox: Yum."], "{source}");
     }
-    assert_eq!(says("match in size: big/large = 2\nmatch in size: and\\/or = 3\nmatch size (n: size) = n\nsay size big\nsay size large\nsay size and/or"), "2\n2\n3\n");
-    assert!(error("match in size: and\\/or = 3\nmatch size (n: size) = n\nsay size or").contains("can't read this"));
+    assert_eq!(says("def in size: big/large = 2\ndef in size: and\\/or = 3\ndef size (n: size) = n\nsay size big\nsay size large\nsay size and/or"), "2\n2\n3\n");
+    assert!(error("def in size: and\\/or = 3\ndef size (n: size) = n\nsay size or").contains("can't read this"));
 }
 
 #[test]
@@ -212,16 +212,16 @@ fn putting_code_where_it_is_used_changes_nothing() {
     assert_eq!(zap(&format!("{list}when typing \"zap\", say (draw from L) - (draw from L) * (draw from L)")), "-2");
     // What a routine is given is worked out once, however often it is used
     assert_eq!(zap(&format!("{list}def thrice (x) = x + x + x\nwhen typing \"zap\", say \"[thrice (draw from L)], [draw from L]\"")), "30, 3");
-    assert_eq!(zap(&format!("{list}match at call:doubled (x) = x + x\nwhen typing \"zap\", say \"[doubled (draw from L)], [draw from L]\"")), "20, 3");
+    assert_eq!(zap(&format!("{list}def at call:doubled (x) = x + x\nwhen typing \"zap\", say \"[doubled (draw from L)], [draw from L]\"")), "20, 3");
     // And even if it isn't used at all
-    assert_eq!(zap(&format!("{list}match at call:ignoring (x) = 7\nwhen typing \"zap\", say \"[ignoring (draw from L)], [draw from L]\"")), "7, 3");
-    assert_eq!(zap(&format!("{list}match at call:if-so (x) or-else (y) = @if(x, x, y)\nwhen typing \"zap\", say \"[if-so 0 or-else (draw from L)], [draw from L]\"")), "10, 3");
+    assert_eq!(zap(&format!("{list}def at call:ignoring (x) = 7\nwhen typing \"zap\", say \"[ignoring (draw from L)], [draw from L]\"")), "7, 3");
+    assert_eq!(zap(&format!("{list}def at call:if-so (x) or-else (y) = @if(x, x, y)\nwhen typing \"zap\", say \"[if-so 0 or-else (draw from L)], [draw from L]\"")), "10, 3");
     // It is worked out before the body changes anything
-    assert_eq!(zap("n is 1\nmatch bump by (x) {\n  n is 5\n  say x\n}\nwhen typing \"zap\", bump by (n + 1)"), "2");
+    assert_eq!(zap("n is 1\ndef bump by (x) {\n  n is 5\n  say x\n}\nwhen typing \"zap\", bump by (n + 1)"), "2");
     // A loop in a pattern keeps its name to itself
-    assert_eq!(zap("match at call:tripled (x: closure) = @map([1, 2, 3], \"i\", {x})\nwhen typing \"zap\" {\n  for each i in [8, 9], say tripled i\n}"), "8, 8, and 8\n9, 9, and 9");
+    assert_eq!(zap("def at call:tripled (x: closure) = @map([1, 2, 3], \"i\", {x})\nwhen typing \"zap\" {\n  for each i in [8, 9], say tripled i\n}"), "8, 8, and 8\n9, 9, and 9");
     // A closure that gives a closure is run only as often as it was
-    let held = "match at call:held (x: closure) = @closure(x)\nmatch at call:value of (x) = x\n";
+    let held = "def at call:held (x: closure) = @closure(x)\ndef at call:value of (x) = x\n";
     assert_eq!(zap(&format!("{held}when typing \"zap\", say \"[@type(held 5)], [@type(value of held 5)], [@type(@run(held held 5))]\"")), "Closure, number, closure");
 }
 
@@ -276,17 +276,17 @@ fn location_is_a_property_like_any_other() {
 fn a_story_can_add_levels() {
     // Just before *, just after it, and just before +, which are in order
     let defs = "level power is before multiplicative\nlevel digits is after multiplicative // like this\nlevel sum is before additive\n\
-        match at power: (x) pow (y) = x * x\nmatch at digits: (x) then (y) = x * 10 + y\nmatch at sum: (x) plus (y) = x + y\n";
+        def at power: (x) pow (y) = x * x\ndef at digits: (x) then (y) = x * 10 + y\ndef at sum: (x) plus (y) = x + y\n";
     assert_eq!(says(&format!("{defs}say 2 * 3 pow 2")), "18\n");
     assert_eq!(says(&format!("{defs}say 1 then 2 * 3")), "16\n");
     assert_eq!(says(&format!("{defs}say 1 plus 2 then 3")), "24\n");
     // One between a story's own
-    assert_eq!(says(&format!("{defs}level close is before power\nmatch at close: (x) up (y) = x + y\nsay 3 up 1 pow 2")), "16\n");
+    assert_eq!(says(&format!("{defs}level close is before power\ndef at close: (x) up (y) = x + y\nsay 3 up 1 pow 2")), "16\n");
     for wrong in ["40", "b", "tight"] {
-        let message = error(&format!("match at {wrong}: (x) plus (y) = x"));
+        let message = error(&format!("def at {wrong}: (x) plus (y) = x"));
         assert!(message.contains("is not a level; from the tightest, they are primary, postfix, call,"), "{message}");
     }
-    assert!(error("match go (x: phrase up to 5) = x").contains("is not a level"));
+    assert!(error("def go (x: phrase up to 5) = x").contains("is not a level"));
     assert!(error("level power is before powder").contains("\"powder\" is not a level"));
     assert!(error("level call is before additive").contains("there is already a level called call"));
     assert!(error("level name is before primary").contains("nothing can group before primary"));
@@ -346,7 +346,7 @@ fn what_let_made_lasts_as_long_as_it_can_be_asked_for() {
 
 #[test]
 fn let_can_be_undone_and_used_while_matching() {
-    let source = "note is a variable\nwhen typing \"start\" {\n  let n be 1\n  note is {\n    n += 1\n    n\n  }\n}\nwhen typing \"more\", say note\ndef doubled (n) {\n  let sum be n\n  sum += n\n  sum\n}\nmatch in big: (n: number) provided doubled n > 10 = n\nwhen typing \"big [n: big]\", say \"big\"";
+    let source = "note is a variable\nwhen typing \"start\" {\n  let n be 1\n  note is {\n    n += 1\n    n\n  }\n}\nwhen typing \"more\", say note\ndef doubled (n) {\n  let sum be n\n  sum += n\n  sum\n}\ndef in big: (n: number) provided doubled n > 10 = n\nwhen typing \"big [n: big]\", say \"big\"";
     assert_eq!(play(source, 1, &["start", "more", "more", "undo", "more", "big 6", "big 5"]), ["", "2", "3", "Undone.", "3", "big", "I don't understand that sentence."]);
 }
 
@@ -495,8 +495,25 @@ fn what_only_does_something_is_not_asked() {
 #[test]
 fn a_routine_groups_tightly() {
     assert_eq!(says("def twice (n) = n * 2\nsay twice 5 - 1\nsay 3 * twice 5\nsay twice twice 2"), "9\n30\n8\n");
-    assert!(error("def at postfix: twice (n) = n * 2").contains("is a match"));
-    assert!(error("def twice (n: phrase up to postfix) = n * 2").contains("is a match"));
+    // unless it says otherwise, and what replaces it groups as it did
+    let loose = "def at statement: twice (n) = n * 2\n";
+    assert_eq!(says(&format!("{loose}say twice 5 - 1")), "8\n");
+    assert_eq!(says(&format!("{loose}replace def twice (n) = n * 3\nsay twice 5 - 1")), "12\n");
+    assert_eq!(says(&format!("{loose}replace def at call: twice (n) = n * 3\nsay twice 5 - 1")), "14\n");
+    assert_eq!(says("def twice (n: phrase up to postfix) = n * 2\nsay twice 5 - 1"), "9\n");
+}
+
+#[test]
+fn versions_are_chosen_by_value() {
+    let source = "def at statement: size (n) = \"small\"\ndef size (n) when n > 5 = \"big\"\nsay size 3\nsay size 5 + 1";
+    assert_eq!(says(source), "small\nbig\n");
+    let message = error("def at call: size (n) = \"small\"\ndef at statement: size (n) when n > 5 = \"big\"");
+    assert!(message.contains("is at another level at test.cas:"), "{message}");
+    let message = error("def size (n: closure) when n > 5 = \"big\"");
+    assert!(message.contains("(n) has a kind"), "{message}");
+    // A guard is about how it is read, and works in ordinary code too
+    let source = "def half (n) provided n mod 2 is 0 = n / 2\ndef half (n) provided n mod 2 is 1 = \"none\"\nsay half 4\nsay half 5";
+    assert_eq!(says(source), "2\nnone\n");
 }
 
 const BEASTS: &str = "dog is a subclass of item\npuppy is a subclass of dog\nRex is a dog\nSpot is a puppy\nThe cat is an item\n";
@@ -608,7 +625,7 @@ fn another_verb_goes_with_whoever_had_the_last() {
 
 #[test]
 fn verbs_can_be_joined_by_any_conjunction() {
-    let source = format!("{CREW}match in conjunction: and\\/or = \"and/or\"\nwhen typing \"all\" {{\n  for each who in [Vox, player] {{\n    say \"[The who neither bows] [nor smiles][, yet waves][, then sits] [and then either sleeps] [or reads] [and/or hums].\"\n    say \"[one of][The who nods] [or blinks].[or]No.[stopping]\"\n  }}\n}}");
+    let source = format!("{CREW}def in conjunction: and\\/or = \"and/or\"\nwhen typing \"all\" {{\n  for each who in [Vox, player] {{\n    say \"[The who neither bows] [nor smiles][, yet waves][, then sits] [and then either sleeps] [or reads] [and/or hums].\"\n    say \"[one of][The who nods] [or blinks].[or]No.[stopping]\"\n  }}\n}}");
     assert_eq!(play(&source, 1, &["all"]), ["Vox neither bows nor smiles, yet waves, then sits and then either sleeps or reads and/or hums.\nVox nods or blinks.\n\
         You neither bow nor smile, yet wave, then sit and then either sleep or read and/or hum.\nNo."]);
 }
@@ -727,7 +744,7 @@ fn a_mistyped_action_is_found_before_play() {
 
 #[test]
 fn a_control_word_can_be_made_in_the_language() {
-    let source = "n is a number\nmatch repeat (body: tail) until (test: closure question) {\n  body\n  while not test, body\n}\nrepeat {n += 1} until n > 3\nsay n";
+    let source = "n is a number\ndef repeat (body: tail) until (test: closure question) {\n  body\n  while not test, body\n}\nrepeat {n += 1} until n > 3\nsay n";
     assert_eq!(says(source), "4\n");
 }
 
@@ -759,33 +776,33 @@ fn quotes_and_brackets_go_inside_each_other() {
 
 #[test]
 fn new_punctuation_can_be_defined() {
-    let source = "match in delimited: <<(text: raw except <>)>>\nmatch <<(text: raw except <>)>> = @concat-text(\"*\", text, \"*\")\nsay <<one, two { three>>";
+    let source = "def in delimited: <<(text: raw except <>)>>\ndef <<(text: raw except <>)>> = @concat-text(\"*\", text, \"*\")\nsay <<one, two { three>>";
     assert_eq!(says(source), "*one, two { three*\n");
 }
 
 #[test]
 fn a_guard_can_have_in_it_what_its_pattern_matches() {
     // Reading the 2 tries the pattern, which needs the guard
-    let source = "match in even: (n: digits) provided @parse-number(n) mod 2 is 0 = n\nmatch (x: even) ok = say \"Even.\"\n4 ok";
+    let source = "def in even: (n: digits) provided @parse-number(n) mod 2 is 0 = n\ndef (x: even) ok = say \"Even.\"\n4 ok";
     assert_eq!(says(source), "Even.\n");
     // The same by way of a routine
-    let source = "match in even: (n: digits) provided is-even of n = n\ndef is-even of (n) = @parse-number(n) mod 2 is 0\nmatch (x: even) ok = say \"Even.\"\n4 ok";
+    let source = "def in even: (n: digits) provided is-even of n = n\ndef is-even of (n) = @parse-number(n) mod 2 is 0\ndef (x: even) ok = say \"Even.\"\n4 ok";
     assert_eq!(says(source), "Even.\n");
-    let source = "match in even: (n: digits) provided @parse-number(n) mod 2 is 0 = n\nmatch (x: even) ok = say \"Even.\"\nwhen typing \"count [n: even]\", say \"[n] it is.\"";
+    let source = "def in even: (n: digits) provided @parse-number(n) mod 2 is 0 = n\ndef (x: even) ok = say \"Even.\"\nwhen typing \"count [n: even]\", say \"[n] it is.\"";
     assert_eq!(play(source, 1, &["count 6"]), ["6 it is."]);
     // A mistake in one is still told
-    let message = error("match in even: (n: digits) provided glorp 2 = n\nmatch (x: even) ok = say \"Even.\"\n4 ok");
+    let message = error("def in even: (n: digits) provided glorp 2 = n\ndef (x: even) ok = say \"Even.\"\n4 ok");
     assert!(message.contains("glorp"), "{message}");
 }
 
 #[test]
-fn a_match_in_a_group_can_be_only_a_pattern() {
-    let source = "match in please: please/kindly // = not this\nmatch in please: if you would\nmatch in braced: {(inside: many please)}  \nmatch (x: please) wave = say \"[@type(x)]\"\nmatch (x: braced) nod = say \"Nod.\"\nkindly wave\nif you would wave\n{please} nod";
+fn a_def_in_a_group_can_be_only_a_pattern() {
+    let source = "def in please: please/kindly // = not this\ndef in please: if you would\ndef in braced: {(inside: many please)}  \ndef (x: please) wave = say \"[@type(x)]\"\ndef (x: braced) nod = say \"Nod.\"\nkindly wave\nif you would wave\n{please} nod";
     assert_eq!(says(source), "Nothing\nNothing\nNod.\n");
     // With a guard, and replacing one
-    let source = "match in even: (n: digits) provided @parse-number(n) mod 2 is 0\nmatch (x: even) ok = say \"Even.\"\nmatch (n: digits) ok = say \"Odd.\"\n4 ok\n3 ok\nmatch in w: a\nreplace match in w: a = \"b\"\nmatch show (x: w) = say x\nshow a";
+    let source = "def in even: (n: digits) provided @parse-number(n) mod 2 is 0\ndef (x: even) ok = say \"Even.\"\ndef (n: digits) ok = say \"Odd.\"\n4 ok\n3 ok\ndef in w: a\nreplace def in w: a = \"b\"\ndef show (x: w) = say x\nshow a";
     assert_eq!(says(source), "Even.\nOdd.\nb\n");
-    for source in ["match wave", "match in command: wave", "match in root: #status", "match at call: wave (x)", "def wave", "match in please:"] {
+    for source in ["def wave", "def in command: wave", "def in root: #status", "def at call: wave (x)","def in please:"] {
         let message = error(source);
         assert!(message.contains("needs = and what it means"), "{source}: {message}");
     }
@@ -806,7 +823,7 @@ fn what_is_replaced_has_to_be_there() {
     };
     missing("replace def wave = say \"a\"", "wave");
     missing("def wave = say \"a\"\nreplace def wav = say \"b\"", "wav");
-    missing("replace match wave = say \"a\"", "wave");
+    missing("replace def in command: wave = say \"a\"", "wave");
     let sizes = "def size of (n) = \"small\"\ndef size of (n) when n > 5 = \"big\"\n";
     missing(&format!("{sizes}replace def size of (n) when n > 9 = \"huge\""), "size of (n) when n > 9");
     missing("def size of (n) = \"small\"\nreplace def size of (n) when n > 9 = \"huge\"", "size of (n) when n > 9");
@@ -857,14 +874,14 @@ fn where_picks_from_a_list_by_it() {
 
 #[test]
 fn a_guard_decides_whether_a_pattern_fits() {
-    let source = "The brass key is an item in the den\nThe iron key is an item in the den\nthe iron key is edible\nmatch in amount: (n: digits) = @parse-number(n)\nmatch in size: (n: amount) provided n mod 2 is 0 = \"even\"\nmatch in size: (n: amount) provided n mod 2 is not 0 = \"odd\"\nmatch in small: (n: amount) provided n < 10 = n\nmatch in snack: (thing: visible) provided thing is edible = thing\nwhen typing \"judge [s: size]\", say s\nwhen typing \"count [n: small]\", say n + 1\nwhen typing \"nibble [x: snack]\", say \"You nibble [the x].\"";
+    let source = "The brass key is an item in the den\nThe iron key is an item in the den\nthe iron key is edible\ndef in amount: (n: digits) = @parse-number(n)\ndef in size: (n: amount) provided n mod 2 is 0 = \"even\"\ndef in size: (n: amount) provided n mod 2 is not 0 = \"odd\"\ndef in small: (n: amount) provided n < 10 = n\ndef in snack: (thing: visible) provided thing is edible = thing\nwhen typing \"judge [s: size]\", say s\nwhen typing \"count [n: small]\", say n + 1\nwhen typing \"nibble [x: snack]\", say \"You nibble [the x].\"";
     let answers = play(source, 1, &["judge 6", "judge 7", "count 9", "count 10", "nibble key", "nibble brass"]);
     assert_eq!(answers, ["even", "odd", "10", "I don't understand that sentence.", "You nibble the iron key.", "I don't understand that sentence."]);
 }
 
 #[test]
 fn numbers_can_be_typed_in_digits_or_words() {
-    let source = "match in even: (n: number) provided n mod 2 is 0 = n\nwhen typing \"split [n: even]\", say n / 2\nwhen typing \"split [n: number]\", say \"Odd.\"\nwhen typing \"say [n: number]\", say n";
+    let source = "def in even: (n: number) provided n mod 2 is 0 = n\nwhen typing \"split [n: even]\", say n / 2\nwhen typing \"split [n: number]\", say \"Odd.\"\nwhen typing \"say [n: number]\", say n";
     let cases = [
         ("say 42", "42"), ("say -7", "-7"), ("say zero", "0"), ("say six", "6"), ("say sixteen", "16"), ("say sixty", "60"),
         ("say Twenty-One", "21"), ("say twenty one", "21"), ("say a hundred", "100"), ("say one hundred and five", "105"),
@@ -879,14 +896,14 @@ fn numbers_can_be_typed_in_digits_or_words() {
 
 #[test]
 fn a_general_command_answers_what_a_guarded_one_refuses() {
-    let source = "The apple is an item in the den\nthe apple is edible\nThe fence is an item in the den\nmatch in amount: (n: digits) = @parse-number(n)\nmatch in even: (n: amount) provided n mod 2 is 0 = n\nmatch in snack: (x: visible) provided x is edible = x\nwhen typing \"split [n: amount]\", say \"That's not even.\"\nwhen typing \"split [n: even]\", say n / 2\nwhen typing \"nibble [x: snack]\", say \"Yum.\"\nwhen typing \"nibble [x: visible]\", say \"[the x] would break your teeth.\"";
+    let source = "The apple is an item in the den\nthe apple is edible\nThe fence is an item in the den\ndef in amount: (n: digits) = @parse-number(n)\ndef in even: (n: amount) provided n mod 2 is 0 = n\ndef in snack: (x: visible) provided x is edible = x\nwhen typing \"split [n: amount]\", say \"That's not even.\"\nwhen typing \"split [n: even]\", say n / 2\nwhen typing \"nibble [x: snack]\", say \"Yum.\"\nwhen typing \"nibble [x: visible]\", say \"[the x] would break your teeth.\"";
     let answers = play(source, 1, &["split 6", "split 7", "split hairs", "nibble apple", "nibble fence", "nibble moon"]);
     assert_eq!(answers, ["3", "That's not even.", "I don't understand that sentence.", "Yum.", "The fence would break your teeth.", "You can't see any such thing."]);
 }
 
 #[test]
 fn a_guard_in_source_tests_only_what_cannot_change() {
-    let defs = "match in even: (n: phrase) provided n mod 2 is 0 = n\nmatch halve (n: even) = n / 2\ngold is a number\ngold is 4\n";
+    let defs = "def in even: (n: phrase) provided n mod 2 is 0 = n\ndef at statement: halve (n: even) = n / 2\ngold is a number\ngold is 4\n";
     assert_eq!(says(&format!("{defs}say (halve 6)\nsay (halve 2 + 2)")), "3\n2\n");
     assert!(error(&format!("{defs}halve 7")).starts_with("test.cas:6:"));
     let message = error(&format!("{defs}halve gold"));
@@ -1209,7 +1226,7 @@ fn a_line_that_took_no_turn_is_not_undone() {
 #[test]
 fn text_can_be_compiled_and_executed_on_purpose() {
     // A door to the programmer's language, left open for debugging
-    let source = "match in root: #debug (line: phrase) #debug-end = say line\nwhen typing \"debug [words: rest]\", @execute(@tokenize(@concat-text(\"\\#debug \", words, \" \\#debug-end\")))";
+    let source = "def in root: #debug (line: phrase) #debug-end = say line\nwhen typing \"debug [words: rest]\", @execute(@tokenize(@concat-text(\"\\#debug \", words, \" \\#debug-end\")))";
     assert_eq!(play(source, 1, &["debug 2 + 2"]), ["4"]);
 }
 
@@ -1276,7 +1293,7 @@ fn a_story_file_has_only_what_play_can_reach() {
     assert!(small < length("", false));
     assert!(small < 12_000, "{small}");
     // Compiling what is typed needs every pattern there is
-    let typed = "match #x (code: phrase) = code\nwhen typing \"do [words: rest]\", @execute(@tokenize(\"\\#x [words]\"))";
+    let typed = "def #x (code: phrase) = code\nwhen typing \"do [words: rest]\", @execute(@tokenize(\"\\#x [words]\"))";
     assert!(length(typed, true) > small * 3 / 2);
 }
 
@@ -1884,7 +1901,7 @@ fn fixed_dice_fall_the_same_way() {
 
 #[test]
 fn things_need_no_rooms() {
-    let source = "use kernel.cai\nuse objects.cai\ncard is a class\nface is a subclass of card\nsuit and worth are properties\nmarked is an adjective\na card's worth is 1\na face's worth is 10\nowner is a property\nhand is the inverse of owner\nBob is a card\nthe joker is a face\nthe joker is marked\ndef initialize (x) when x is a face = x's suit is \"none\"\nmatch in root: #play-start {\n  let c be a new card with suit \"clubs\", worth 5\n  let k be a new face called \"king\"\n  let cards be [c, k, the joker]\n  say \"[every worth of cards], [total worth of cards]\"\n  say @name(first of (cards sorted by worth))\n  say k's suit\n  if the joker is marked and k is not marked, say \"marked\"\n  if k is a card and c is not a face, say \"classes\"\n  c's owner is Bob\n  say count of Bob's hand\n  say count of all instances of face\n}";
+    let source = "use kernel.cai\nuse objects.cai\ncard is a class\nface is a subclass of card\nsuit and worth are properties\nmarked is an adjective\na card's worth is 1\na face's worth is 10\nowner is a property\nhand is the inverse of owner\nBob is a card\nthe joker is a face\nthe joker is marked\ndef initialize (x) when x is a face = x's suit is \"none\"\ndef in root: #play-start {\n  let c be a new card with suit \"clubs\", worth 5\n  let k be a new face called \"king\"\n  let cards be [c, k, the joker]\n  say \"[every worth of cards], [total worth of cards]\"\n  say @name(first of (cards sorted by worth))\n  say k's suit\n  if the joker is marked and k is not marked, say \"marked\"\n  if k is a card and c is not a face, say \"classes\"\n  c's owner is Bob\n  say count of Bob's hand\n  say count of all instances of face\n}";
     let said = with_stack(move || {
         let mut vm = Vm::default();
         vm.compile_text(&source, "test.cas").unwrap_or_else(|e| panic!("{}", e.join("\n")));

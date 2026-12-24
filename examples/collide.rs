@@ -34,7 +34,7 @@ impl Dice {
 struct Library {
     /// Words that follow each other in it, a line at a time.
     lines: Vec<Vec<String>>,
-    /// The heads of its definitions, `match` and `def` included.
+    /// The heads of its definitions, `def` included.
     heads: Vec<String>,
     groups: Vec<String>,
 }
@@ -48,10 +48,10 @@ fn library() -> Library {
             if !words.is_empty() {
                 found.lines.push(words);
             }
-            if line.starts_with("match ") || line.starts_with("def ") {
+            if line.starts_with("def ") {
                 found.heads.push(line.split(" = ").next().unwrap().trim_end_matches('{').trim().to_string());
             }
-            if let Some(rest) = line.strip_prefix("match in ") {
+            if let Some(rest) = line.strip_prefix("def in ") {
                 found.groups.push(rest.split([':', ' ']).next().unwrap().to_string());
             }
         }
@@ -76,16 +76,16 @@ fn addition(library: &Library, dice: &mut Dice) -> String {
     let level = *dice.of(&["", " at call", " at comparison", " at infix", " at postfix", " at primary", " at and"]);
     let head = dice.of(&library.heads).clone();
     match dice.below(26) {
-        0 => format!("match{level}: {a} (x) = x"),
-        1 => format!("match{level}: (x) {a} = x"),
-        2 => format!("match{level}: {a} = 5"),
-        3 => format!("match{level}: (x) {word} (y) = y"),
-        4 => format!("match{level}: {word} (x) {b} (y) = x"),
+        0 => format!("def{level}: {a} (x) = x"),
+        1 => format!("def{level}: (x) {a} = x"),
+        2 => format!("def{level}: {a} = 5"),
+        3 => format!("def{level}: (x) {word} (y) = y"),
+        4 => format!("def{level}: {word} (x) {b} (y) = x"),
         5 => format!("def {a} (x) = x"),
         6 => format!("def {a} = nothing"),
-        7 => format!("match in {group}: {a} = 5"),
-        8 => format!("match in {group}: {word} (x) = x"),
-        9 => format!("match in {group}: {word}/{b} = nothing"),
+        7 => format!("def in {group}: {a} = 5"),
+        8 => format!("def in {group}: {word} (x) = x"),
+        9 => format!("def in {group}: {word}/{b} = nothing"),
         10 => format!("{a} is a number"),
         11 => format!("The {a} is a thing"),
         12 => format!("The {word} is a person\nthe {word}'s pronouns are plural"),

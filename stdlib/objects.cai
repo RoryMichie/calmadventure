@@ -4,40 +4,40 @@
 //   use kernel.cai
 //   use objects.cai
 
-match in declaration: (name: fresh) is (article: a-or-an) (class: rest) = @declare-object(name)
-match in declaration: (name: fresh) is a new (value: rest) = @declare-if-set(name)
-match in declaration: (name: fresh) is an adjective = @declare-property(name)
-match in declaration: (name: fresh) is a property = @declare-property(name)
-match in declaration: (owner: fresh)'s (name: fresh) is (value: rest) = @declare-property(name)
-match in declaration: (name: fresh) is the inverse of (other: rest) = @declare-property(name)
-match (name: property) is an adjective = nothing
-match (name: property) is a property = nothing
+def in declaration: (name: fresh) is (article: a-or-an) (class: rest) = @declare-object(name)
+def in declaration: (name: fresh) is a new (value: rest) = @declare-if-set(name)
+def in declaration: (name: fresh) is an adjective = @declare-property(name)
+def in declaration: (name: fresh) is a property = @declare-property(name)
+def in declaration: (owner: fresh)'s (name: fresh) is (value: rest) = @declare-property(name)
+def in declaration: (name: fresh) is the inverse of (other: rest) = @declare-property(name)
+def (name: property) is an adjective = nothing
+def (name: property) is a property = nothing
 
 // Several at once: suit, rank and worth are properties
-match in declaration: (names: new-properties) are properties
-match in declaration: (names: new-properties) are adjectives
-match in new-properties: (name: fresh) = @declare-property(name)
-match in new-properties: (name: fresh), (rest: new-properties) = @declare-property(name)
-match in new-properties: (name: fresh) and (rest: new-properties) = @declare-property(name)
-match (names: properties) are properties = nothing
-match (names: properties) are adjectives = nothing
-match in properties: (name: property) = @list(name)
-match in properties: (name: property), (rest: properties) = @concat-lists(@list(name), rest)
-match in properties: (name: property) and (rest: properties) = @concat-lists(@list(name), rest)
+def in declaration: (names: new-properties) are properties
+def in declaration: (names: new-properties) are adjectives
+def in new-properties: (name: fresh) = @declare-property(name)
+def in new-properties: (name: fresh), (rest: new-properties) = @declare-property(name)
+def in new-properties: (name: fresh) and (rest: new-properties) = @declare-property(name)
+def at statement: (names: properties) are properties = nothing
+def at statement: (names: properties) are adjectives = nothing
+def in properties: (name: property) = @list(name)
+def in properties: (name: property), (rest: properties) = @concat-lists(@list(name), rest)
+def in properties: (name: property) and (rest: properties) = @concat-lists(@list(name), rest)
 
 // One that belongs to a class can only be given to things of that class.
 // Asking for it of anything else gives nothing, as it does for any property
 // that hasn't been set. It can be said again, to give it to another class.
-match in declaration: (name: fresh) is an adjective of (class: rest) = @declare-property(name)
-match in declaration: (name: fresh) is a property of (class: rest) = @declare-property(name)
-match in declaration: (names: new-properties) are properties of (class: rest)
-match in declaration: (names: new-properties) are adjectives of (class: rest)
-match (name: property) is an adjective of (class) = @declare-owner(name, class)
-match (name: property) is a property of (class) = @declare-owner(name, class)
-match (names: properties) are properties of (class) {
+def in declaration: (name: fresh) is an adjective of (class: rest) = @declare-property(name)
+def in declaration: (name: fresh) is a property of (class: rest) = @declare-property(name)
+def in declaration: (names: new-properties) are properties of (class: rest)
+def in declaration: (names: new-properties) are adjectives of (class: rest)
+def at statement: (name: property) is an adjective of (class) = @declare-owner(name, class)
+def at statement: (name: property) is a property of (class) = @declare-owner(name, class)
+def at statement: (names: properties) are properties of (class) {
   each of names as one, @declare-owner(one, class)
 }
-match (names: properties) are adjectives of (class) {
+def at statement: (names: properties) are adjectives of (class) {
   each of names as one, @declare-owner(one, class)
 }
 
@@ -52,20 +52,20 @@ match (names: properties) are adjectives of (class) {
 // An end with one holds a thing, and an end with many holds a list. Giving
 // something a second where there can only be one takes away the first.
 
-match in declaration: (name: fresh) relates (ends: rest) = @declare-property(name)
-match in declaration: (name: fresh) relates (ends: raw except ,), with inverse (other: fresh) = @list(@declare-property(name), @declare-property(other))
-match in declaration: (name: fresh) relates (ends: raw except ,), with inverse (other: fresh), without loops = @list(@declare-property(name), @declare-property(other))
+def in declaration: (name: fresh) relates (ends: rest) = @declare-property(name)
+def in declaration: (name: fresh) relates (ends: raw except ,), with inverse (other: fresh) = @list(@declare-property(name), @declare-property(other))
+def in declaration: (name: fresh) relates (ends: raw except ,), with inverse (other: fresh), without loops = @list(@declare-property(name), @declare-property(other))
 
-match in quantity: one = false
-match in quantity: many = true
-match in ends: (from-many: quantity) (from: class) to (to-many: quantity) (to: class) = @list(from-many, from, to-many, to)
+def in quantity: one = false
+def in quantity: many = true
+def in ends: (from-many: quantity) (from: class) to (to-many: quantity) (to: class) = @list(from-many, from, to-many, to)
 
-match (name: property) relates (ends: ends) = relate name and nothing by ends, true
-match (name: property) relates (ends: ends), directed = relate name and nothing by ends, true
-match (name: property) relates (ends: ends), without loops = relate name and nothing by ends, false
-match (name: property) relates (ends: ends), with inverse (other: property) = relate name and other by ends, true
-match (name: property) relates (ends: ends), with inverse (other: property), without loops = relate name and other by ends, false
-match (name: property) relates (ends: ends), undirected {
+def at statement: (name: property) relates (ends: ends) = relate name and nothing by ends, true
+def (name: property) relates (ends: ends), directed = relate name and nothing by ends, true
+def (name: property) relates (ends: ends), without loops = relate name and nothing by ends, false
+def (name: property) relates (ends: ends), with inverse (other: property) = relate name and other by ends, true
+def (name: property) relates (ends: ends), with inverse (other: property), without loops = relate name and other by ends, false
+def (name: property) relates (ends: ends), undirected {
   if @nth(ends, 2) is not @nth(ends, 4), @panic("a relation can only be undirected if both ends are the same class")
   relate name and name by ends, true
 }
@@ -76,10 +76,10 @@ def relate (name) and (other) by (ends), (loops) {
 }
 
 // Short for one to many, between things of any class
-match (list: property) is the inverse of (one: property) = @declare-relation(one, list, false, true, true)
+def (list: property) is the inverse of (one: property) = @declare-relation(one, list, false, true, true)
 
 // On a line of its own, Bob's friends contains Ann makes her one
-match at comparison: (owner)'s (list: property) contains (x) = @fact(@contains(@peek(@property-address(owner, list)), x), {
+def at comparison: (owner)'s (list: property) contains (x) = @fact(@contains(@peek(@property-address(owner, list)), x), {
   unless @contains(@peek(@property-address(owner, list)), x), @append(@property-address(owner, list), x)
 }, @remove(@property-address(owner, list), x))
 
@@ -89,25 +89,25 @@ match at comparison: (owner)'s (list: property) contains (x) = @fact(@contains(@
 // using" deny it. The verbs are put in the group "relating" before any line is
 // read, so they can be used above the line that makes them.
 
-match in declaration: (verbs: relation-verbs) mean/means (name: fresh) {
+def in declaration: (verbs: relation-verbs) mean/means (name: fresh) {
   let relation be @declare-property(name)
   each of verbs as verb, give verb to relation
 }
-match (verbs: relation-verbs) mean/means (name: property) = check name is a relation
-match in relation-verbs: (verb: relation-verb) = @list(verb)
-match in relation-verbs: (verb: relation-verb), (rest: relation-verbs) = @concat-lists(@list(verb), rest)
-match in relation-verbs: (verb: relation-verb) and (rest: relation-verbs) = @concat-lists(@list(verb), rest)
-match in relation-verbs: (verb: relation-verb), and (rest: relation-verbs) = @concat-lists(@list(verb), rest)
+def at statement: (verbs: relation-verbs) mean/means (name: property) = check name is a relation
+def in relation-verbs: (verb: relation-verb) = @list(verb)
+def in relation-verbs: (verb: relation-verb), (rest: relation-verbs) = @concat-lists(@list(verb), rest)
+def in relation-verbs: (verb: relation-verb) and (rest: relation-verbs) = @concat-lists(@list(verb), rest)
+def in relation-verbs: (verb: relation-verb), and (rest: relation-verbs) = @concat-lists(@list(verb), rest)
 // Each is a list of its forms, and a list of those that deny it. "Is not
 // using" is read without its not. The guards use what the guard uses.
-match in relation-verb: to (verb: naming) = @list([@singular-verb(verb), verb], verb after each of ["does not ", "doesn't ", "do not ", "don't "])
-match in relation-verb: to be (what: naming) = @list(what after each of ["is ", "are "], what after each of ["isn't ", "aren't "])
+def in relation-verb: to (verb: naming) = @list([@singular-verb(verb), verb], verb after each of ["does not ", "doesn't ", "do not ", "don't "])
+def in relation-verb: to be (what: naming) = @list(what after each of ["is ", "are "], what after each of ["isn't ", "aren't "])
 def (words) after each of (starts) = each of starts as start, @concat-text(start, words)
 
 // One that already means something else is an error
 def give (verb) to (relation) {
-  each of @nth(verb, 1) as form, @match("relating", form, relation)
-  each of @nth(verb, 2) as form, @match("unrelating", form, relation)
+  each of @nth(verb, 1) as form, @define("relating", form, relation)
+  each of @nth(verb, 2) as form, @define("unrelating", form, relation)
 }
 // Only a relation has links to ask for
 def check (name) is a relation {
@@ -116,8 +116,8 @@ def check (name) is a relation {
   nothing
 }
 
-match at comparison: (x) (how: relating) (y) = link of x to y by how
-match at comparison: (x) (how: unrelating) (y) = not (link of x to y by how)
+def at comparison: (x) (how: relating) (y) = link of x to y by how
+def at comparison: (x) (how: unrelating) (y) = not (link of x to y by how)
 def link of (x) to (y) by (how) = @fact(@contains(linked to x by how, y), {
   if how holds many {
     unless @contains(linked to x by how, y), @append(@property-address(x, how), y)
@@ -141,7 +141,7 @@ def linked to (x) by (how) {
 // What a link carries, if anything: the link from Leeds to York by roads is
 // 25. It is for what is true of the link and not of either end, and goes when
 // the link does.
-match at call: the link from (a: phrase up to call) to (b: phrase up to call) by (how: phrase up to call) = @peek(@link-address(a, how, b))
+def at call: the link from (a: phrase up to call) to (b: phrase up to call) by (how: phrase up to call) = @peek(@link-address(a, how, b))
 
 // The cheapest way from one thing to another by a relation, or by any of a
 // list of them. For the ways to go from room to room, see world.cai.
@@ -153,13 +153,13 @@ match at call: the link from (a: phrase up to call) to (b: phrase up to call) by
 // All of these are nothing if there is no way. "For" says who is going, if
 // that matters to what it costs: the path from Leeds to Hull by roads for Ann.
 
-match in journey: from (a: phrase up to call) to (b: phrase up to call) by (how: phrase up to call) = journey a to b by how for nothing
-match in journey: from (a: phrase up to call) to (b: phrase up to call) by (how: phrase up to call) for (who: phrase up to call) = journey a to b by how for who
+def in journey: from (a: phrase up to call) to (b: phrase up to call) by (how: phrase up to call) = journey a to b by how for nothing
+def in journey: from (a: phrase up to call) to (b: phrase up to call) by (how: phrase up to call) for (who: phrase up to call) = journey a to b by how for who
 def journey (a) to (b) by (how) for (who) = @path(a, b, if type of how is "list" {how} else {[how]}, {cost of (@nth(it, 1)) from (@nth(it, 2)) to (@nth(it, 3)) for who})
-match at call: the path (found: journey) = if found is nothing {nothing} else {each of @nth(found, 2) as step, @nth(step, 2)}
-match at call: the distance (found: journey) = if found is nothing {nothing} else {@nth(found, 1)}
-match at comparison: there is a path (found: journey) = found is not nothing
-match at comparison: there is no path (found: journey) = found is nothing
+def at call: the path (found: journey) = if found is nothing {nothing} else {each of @nth(found, 2) as step, @nth(step, 2)}
+def at call: the distance (found: journey) = if found is nothing {nothing} else {@nth(found, 1)}
+def at comparison: there is a path (found: journey) = found is not nothing
+def at comparison: there is no path (found: journey) = found is nothing
 
 // What it costs to follow a link: nothing at all if there is no way along it.
 // A story can have versions of this: def cost of (how) from (here) to (there)
@@ -173,32 +173,32 @@ def cost of (how) from (here) to (there) for (who) {
 // is being read.
 
 def it = @it()
-match at postfix: (owner)'s (name: property) = @peek(@property-address(owner, name))
+def at postfix: (owner)'s (name: property) = @peek(@property-address(owner, name))
 // The same, for those used to it. If the word is an action too, as open is,
 // box.open is the box doing it: see actions.cai.
-match at postfix: (owner).(name: property) = @peek(@property-address(owner, name))
-match its (name: property) = @peek(@property-address(@it(), name))
-match at comparison: (x) is (adjective: property) = @fact(@peek(@property-address(x, adjective)), @poke(@property-address(x, adjective), true), @poke(@property-address(x, adjective), false))
+def at postfix: (owner).(name: property) = @peek(@property-address(owner, name))
+def its (name: property) = @peek(@property-address(@it(), name))
+def at comparison: (x) is (adjective: property) = @fact(@peek(@property-address(x, adjective)), @poke(@property-address(x, adjective), true), @poke(@property-address(x, adjective), false))
 
 // Classes. A class is a thing that others inherit properties from. Its
 // plural means the same as its name does, unless something else is called
 // that: properties of cards, all instances of cards.
 
-match in declaration: (name: fresh) is a class = @declare-plural(@declare-object(name))
-match in declaration: (name: fresh) is a subclass of (parent: rest) = @declare-plural(@declare-object(name))
-match in declaration: the plural of (name: fresh) is (plural: line) = @declare-plural(@declare-object(name), plural)
-match the plural of (class) is (plural: line) = nothing
+def in declaration: (name: fresh) is a class = @declare-plural(@declare-object(name))
+def in declaration: (name: fresh) is a subclass of (parent: rest) = @declare-plural(@declare-object(name))
+def in declaration: the plural of (name: fresh) is (plural: line) = @declare-plural(@declare-object(name), plural)
+def the plural of (class) is (plural: line) = nothing
 
 abstract is a property
-match at comparison: (x) is a class = @fact(x is abstract, {
+def at comparison: (x) is a class = @fact(x is abstract, {
   @set-it(x)
   x is abstract
 })
-match at comparison: (x) is a subclass of (parent) = @fact(@is-instance(x, parent), {
+def at comparison: (x) is a subclass of (parent) = @fact(@is-instance(x, parent), {
   @set-class(x, parent)
   x is a class
 })
-match at comparison: (x) is (article: a-or-an) (class) = @fact(@is-instance(x, class), {
+def at comparison: (x) is (article: a-or-an) (class) = @fact(@is-instance(x, class), {
   @set-class(x, class)
   x is not abstract
   @set-it(x)
@@ -209,10 +209,10 @@ def all instances of (class) = @instances(class) where it is not abstract
 // of it: cards where flipped and worth > 3, cards that are not flipped, cards
 // whose worth > 3
 replace def members of (items) = if items is a thing and items is a class {all instances of items} else {items}
-match in test at primary: (quality: property) = @peek(@property-address(it, quality))
-match in test at comparison: (fact: closure whose phrase) = @run(fact)
-match at clause: (items) that are (how: selection question) = chosen items by how
-match at clause: (items) whose (how: selection question) = chosen items by how
+def in test at primary: (quality: property) = @peek(@property-address(it, quality))
+def in test at comparison: (fact: closure whose phrase) = @run(fact)
+def at clause: (items) that are (how: selection question) = chosen items by how
+def at clause: (items) whose (how: selection question) = chosen items by how
 // Of a class, those from where the selection begins, in that order. A list
 // keeps its own order.
 replace def chosen (items) by (how) {
@@ -243,16 +243,16 @@ def new (class) known as (name), (proper) {
 }
 // A new card with suit s, rank r and worth n. This is after arithmetic, so
 // that in "worth n * 10" it is n that is multiplied.
-match at clause: a new (class) with (settings: settings) = made ready @instantiate(class) given settings
-match at clause: a new (class) called (name) with (settings: settings) = made ready (new class known as name, false) given settings
-match at clause: a new (class) named (name) with (settings: settings) = made ready (new class known as name, true) given settings
+def at clause: a new (class) with (settings: settings) = made ready @instantiate(class) given settings
+def at clause: a new (class) called (name) with (settings: settings) = made ready (new class known as name, false) given settings
+def at clause: a new (class) named (name) with (settings: settings) = made ready (new class known as name, true) given settings
 def made ready (made) given (settings) {
   each of settings as setting, @poke(@property-address(made, first of setting), last of setting)
   made ready made
 }
-match in settings: (name: property) (value) = @list(@list(name, @closure(value)))
-match in settings: (name: property) (value), (rest: settings) = @concat-lists(@list(@list(name, @closure(value))), rest)
-match in settings: (name: property) (value) and (rest: settings) = @concat-lists(@list(@list(name, @closure(value))), rest)
+def in settings: (name: property) (value) = @list(@list(name, @closure(value)))
+def in settings: (name: property) (value), (rest: settings) = @concat-lists(@list(@list(name, @closure(value))), rest)
+def in settings: (name: property) (value) and (rest: settings) = @concat-lists(@list(@list(name, @closure(value))), rest)
 def made ready (thing) {
   thing is not abstract
   set up thing
@@ -261,8 +261,8 @@ def made ready (thing) {
 
 // Lists of things by a property they have
 
-match at call: every (name: property) of (items) = each of items as one, @peek(@property-address(one, name))
-match at call: total (name: property) of (items) = total of (each of items as one, @peek(@property-address(one, name)))
-match at call: highest (name: property) of (items) = highest of (each of items as one, @peek(@property-address(one, name)))
-match at call: lowest (name: property) of (items) = lowest of (each of items as one, @peek(@property-address(one, name)))
-match at infix: (items) sorted by (name: property) = @sort(items, each of items as one, @peek(@property-address(one, name)))
+def at call: every (name: property) of (items) = each of items as one, @peek(@property-address(one, name))
+def at call: total (name: property) of (items) = total of (each of items as one, @peek(@property-address(one, name)))
+def at call: highest (name: property) of (items) = highest of (each of items as one, @peek(@property-address(one, name)))
+def at call: lowest (name: property) of (items) = lowest of (each of items as one, @peek(@property-address(one, name)))
+def at infix: (items) sorted by (name: property) = @sort(items, each of items as one, @peek(@property-address(one, name)))

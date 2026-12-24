@@ -1,6 +1,6 @@
 # Design
 
-What CalmAdventure is and how it behaves. `start.md` and `guide.md` are for learning it. The syntax built into the VM is `match`, `def`, names, and `@host(calls)`; the rest of the language is made from those in `stdlib/`.
+What CalmAdventure is and how it behaves. `start.md` and `guide.md` are for learning it. The syntax built into the compiler is `def`, `level`, names, and `@host(calls)`; the rest of the language is made from those in `stdlib/`, beginning with `boot.cai`.
 
 ## What things are called
 
@@ -16,8 +16,8 @@ What there is:
 
 How things are said:
 
-* **Pattern**: a shape of words that means something. They are all in the **pattern pile**. A **match** is a pattern for words as they are read, and a **routine**, which is what `def` makes, is one for values as the game runs.
-* **Hole**: a gap in a pattern, to be filled.
+* **Pattern**: a shape of words that means something. `def` makes one, and they are all in the **pattern pile**. A **routine** is a pattern for ordinary code whose holes all take values.
+* **Hole**: a gap in a pattern, to be filled. Its **kind** is what can fill it. A hole with no kind takes a value.
 * **Group**: some patterns that can fill the same hole. A **scope** is the same for things. `phrase` is the group of ordinary code.
 
 What happens:
@@ -49,42 +49,47 @@ The player's root reaches only the groups its holes name, and none of those lead
 A guard on such a command is tried on each thing alone. `all` is narrowed to those that pass, even if that is none of them, but if one that was named fails, the pattern doesn't fit. This is how `take all from box` is only what is in the box:
 
 ```
-match in command: take/get/remove (item: each removable) from/off (holder: reachable) provided item is in holder = player.take item from holder
+def in command: take/get/remove (item: each removable) from/off (holder: reachable) provided item is in holder = player.take item from holder
 ```
 
 The same command without the guard comes after it, and takes the rest, so that the action can say `The ruby isn't in the box.` If there is nothing there to take, `take all from box` is `player.take from box`, an action with no noun, so that the box being closed or a rule about it can be what is said.
 
 `all` where only one thing can go is reported as `all`, and anything else that can't be read as before.
 
-## match and def
+## def
 
 ```
-match at additive: (x) + (y) = @add(x, y)
-match in units: one/a = 1
-match if (test: question) (body: tail using test) = @if(test, body)
-
 def shout (words) = say "[words]!"
 def noise of (x) when x is a dog = "a bark"
 replace def shout (words) = say words
+
+def at additive: (x) + (y) = @add(x, y)
+def in units: one/a = 1
+def at statement: if (test: question) (body: tail using test) = @if(test, body)
 ```
 
-A `match` says how words are read. It works on source or on what a player typed, before anything runs, and can take code, new names and words that mean nothing elsewhere. A `def` makes a routine. It works on values while the game runs, and its heading says how to call it, so nobody writes a `match` for one.
+A `def` adds a pattern to a group. The parts of it, in order:
 
-In both, the body is one piece of code after ` = `, or a block. A `match` in a group can leave it out, as `match in preposition: to/with` does, where all that matters is that the words are there. Its value is then nothing. In `root` and `command` it can't be left out, nor in a `match` that names no group.
+* `in` and the name of a group. Without this, the group is `phrase`, which is ordinary code.
+* `at` and the name of a level, which is the pattern's precedence. Without this, it is worked out from where the holes are. See "Which reading wins".
+* A colon, if there was an `in` or an `at`.
+* The pattern itself: words, and holes in round brackets.
+* `provided` and a guard, or `when` and a test. A guard is part of reading the words, and a test chooses between versions by value when the pattern is used.
+* The body, which is what the pattern means: one piece of code after ` = `, or a block.
 
-One with the same head as another is an error unless it says `replace`, and then everything already using the old one follows the new.
+A pattern in a group can leave out the body, as `def in preposition: to/with` does, where all that matters is that the words are there. Its value is then nothing. In `root`, `command` and `phrase` it can't be left out.
 
-A `def` has only plain holes, no group and no level. Its level is `call`, or `infix` if it begins with a hole, or `comparison` if it also has `is` or `are` in it, as other facts do.
+One with the same head as another is an error unless it says `replace`, and then everything already using the old one uses the new. The new one has the old one's level, unless it says another.
 
-A word in a pattern can have alternatives, with slashes between them, as in `one/a`; `\/` is a slash. `when typing "hug [x: visible]"` is another way to write `match in command: hug (x: visible)`, and works during play too. Both are `@match(group, pattern, body)`, where the pattern is a text with its holes in square brackets.
+A word in a pattern can have alternatives, with slashes between them, as in `one/a`; `\/` is a slash. `when typing "hug [x: visible]"` is another way to write `def in command: hug (x: visible)`, and works during play too. Both are `@define(group, pattern, body)`, where the pattern is a text with its holes in square brackets.
 
-A `def` with `when` is a version of the routine, whatever its holes are called. Where an answer is wanted, only the closest version whose `when` is true runs. Told, all of them do, from the general to the closest, and `instead` after the `when` leaves out the less close. Told a fact, as `(x) is heavy` is, only the closest runs. Closeness is what it is for rules, below.
+A `def` with `when` is a version of a routine, whatever its holes are called. It has to be a routine, with holes that all take values, since the test is of what those values are. All the versions of a routine are at the same level. Where an answer is wanted, only the closest version whose `when` is true runs. Told, all of them do, from the general to the closest, and `instead` after the `when` leaves out the less close. Told a fact, as `(x) is heavy` is, only the closest runs. Closeness is what it is for rules, below.
 
 `def things <name>` gives a list of things, and is also a scope: `[item: held]` in a command looks in `things held`. It can't have the same name as a group, since a hole says only the name.
 
-A hole in a `match` is `(name: kind)`. The kinds:
+A hole is `(name)`, or `(name: kind)`. The kinds:
 
-* nothing: code, run before the body is.
+* none: a value. The code there is run before the body is.
 * `closure`: code, handed over as a closure and not run first. `closure <group>` is the same for any group.
 * `question`: code that takes in as much as it can, `and` included.
 * a group's name: anything matching that group. `many <group>` is a list of them.
@@ -124,7 +129,7 @@ Most host calls do the same either way. These are how a definition says otherwis
 If any part of a fact is only a `@panic`, using it that way is an error when the story is compiled, with that message. `move x to y` has `no answer` to ask for, so `if move x to y` is refused.
 
 ```
-match at comparison: (where: closure) is (value) = @fact(@equal(where, value), @poke(@address-of(where), value))
+def at comparison: (where: closure) is (value) = @fact(@equal(where, value), @poke(@address-of(where), value))
 def (x) is secure = x is locked and x is not open
 ```
 
@@ -137,7 +142,7 @@ A description told gives the thing itself, if it names one. That is how `the gua
 ## Guards
 
 ```
-match in even: (n: number) provided n mod 2 is 0 = n
+def in even: (n: number) provided n mod 2 is 0 = n
 ```
 
 `number` is a group in the standard library: digits, or words up to a million.
@@ -154,15 +159,17 @@ The reading with the most literal characters; then the one with more things name
 
 Where a phrase or declaration has `is`, `was` or `has`, the source can say `are`, `were` or `have`: `(x) is heavy` reads `the guards are heavy`. It counts as the singular would, which is fewer characters, so a pattern that does say `are` goes first. `becomes` can be `become`. Nothing checks which of the two suits a name. A class is one thing, so `coins are lit` gives every coin a property when it is told, and when it is asked is only about the class.
 
-A pattern's level is its precedence. From the tightest, they are `primary`, `postfix`, `call`, `infix`, `multiplicative`, `additive`, `clause`, `comparison`, `not`, `and`, `or`, `assignment` and `statement`; the top of `kernel.cai` says what goes at each. A hole at the edge of a pattern, of the pattern's own group, takes only what binds at least as tightly. Operators are left associative. A `match` that doesn't say is `statement` if it is open at an edge, and `primary` if it is closed at both ends. So `count of things + 1` adds to the count, and `flag is a and b` is `(flag is a) and b`.
+A pattern's level is its precedence. From the tightest, they are `primary`, `postfix`, `call`, `infix`, `multiplicative`, `additive`, `clause`, `comparison`, `not`, `and`, `or`, `assignment` and `statement`; the top of `kernel.cai` says what goes at each. A hole at the edge of a pattern, of the pattern's own group, takes only what binds at least as tightly. Operators are left associative. Without `at`, a pattern for code is `primary` if it is closed at both ends, `call` if it only ends with a hole, `infix` if it begins with one, and `comparison` if it begins with one and has `is` or `are` in it. In any other group, a pattern is `statement` if it is open at an edge, and `primary` if it isn't. So `count of things + 1` adds to the count, and `flag is a and b` is `(flag is a) and b`.
 
-`level power is before multiplicative` adds a level, just tighter than that one, and `after` one just looser. It goes at the top level of a file, before the matches that use it.
+A level only limits holes that take ordinary code. A `question`, a `tail`, or a hole for another group takes as much as it can, whatever the level. So a pattern that begins or ends with one of those should say `at statement`, as `if` does. If it doesn't, something like `halve 2 + 2` could be read in two ways, which is an error.
+
+`level power is before multiplicative` adds a level, just tighter than that one, and `after` one just looser. It goes at the top level of a file, before the patterns that use it.
 
 ## Dividing up a file
 
 Most languages have a lexer, which knows what comments, strings and brackets are before anything else happens. Here those are patterns like any other, so the matcher has three groups that it uses for itself:
 
-* `whitespace`: what counts as space, besides spaces and tabs. Wherever a pattern allows a space, anything in this group can be there too, and is ignored. Comments are the only one: `match in whitespace: //(text: rest)` in `boot.cai`.
+* `whitespace`: what counts as space, besides spaces and tabs. Wherever a pattern allows a space, anything in this group can be there too, and is ignored. Comments are the only one: `def in whitespace: //(text: rest)` in `boot.cai`.
 * `delimited`: what a statement can continue through. The compiler has to know where each statement ends before it can read any, and a statement ends at the first line end that isn't inside one of these. There are two, a block in braces and a quote.
 * `string`: a quote. The `delimited` patterns use it, and so does the check for whether two files are the same, since spacing counts inside quotes.
 
@@ -285,7 +292,7 @@ Pronouns are kept in the property `pronouns`, as the name of a set or a list of 
 
 `[the actor takes]` is read as a name and a verb, and not as asking whether the actor takes something.
 
-`[, takes]`, `[and takes]` and `[, and takes]` give another verb to whoever had the last one, and mention them as a pronoun would. The words that can be there are the group `conjunction`, and `match in conjunction: plus = "plus"` adds one. The variable `last subject` holds who that was, and not `@mentioned()`, so that things named in between make no difference. `last agreement` is whether the verb was as it is with *they*: a name and a pronoun can differ in that for the same person. `[about x]` changes neither.
+`[, takes]`, `[and takes]` and `[, and takes]` give another verb to whoever had the last one, and mention them as a pronoun would. The words that can be there are the group `conjunction`, and `def in conjunction: plus = "plus"` adds one. The variable `last subject` holds who that was, and not `@mentioned()`, so that things named in between make no difference. `last agreement` is whether the verb was as it is with *they*: a name and a pronoun can differ in that for the same person. `[about x]` changes neither.
 
 ## Lists
 
@@ -453,8 +460,8 @@ A closure can be asked about without being run. `@find-triggers(condition, point
 
 ## Limits
 
-* `match` and `def` work only at the top level of a file. `when typing` works anywhere, play included.
-* A routine can't change what it is given. That takes a `match` with a `closure` hole.
+* `def` works only at the top level of a file. `when typing` works anywhere, play included.
+* A hole with no kind holds a value, so a routine can't change a variable that it is given. That takes a `closure` hole.
 * `>` and the like need numbers, so `(x) is heavy` can only be asked of what has a weight. Give the class one.
 * Numbers are whole.
 * `act is taking` asks whether `act` is doing the taking, as `the guard is taking` does. To ask which action a variable holds, put the action first: `taking is act`. To put one in a variable, say `act is the action taking`.

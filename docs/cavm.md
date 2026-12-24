@@ -380,7 +380,7 @@ Lazy host calls have a byte length before each operand, so that operands can be 
 
 ```cas
 guesses is 0
-match in root: #play-start = guesses += 1
+def in root: #play-start = guesses += 1
 ```
 ```bytes
  0  42 02        poke, argc 2
@@ -602,7 +602,7 @@ The packer transforms the compiler's output:
 * `--release` also removes headings, file names and line numbers, and clears `fixed_dice`.
 * `--debug` does none of this but remove the source text.
 
-If a story can compile source at run time, nothing is removed as unreachable. That is so if it uses `tokenize`, `match` or `use`, or has a parameter that accepts any expression in a command.
+If a story can compile source at run time, nothing is removed as unreachable. That is so if it uses `tokenize`, `define` or `use`, or has a parameter that accepts any expression in a command.
 
 ## 11. Core opcodes
 
@@ -620,7 +620,7 @@ Return the constant.
 
 ```cas
 x is a variable
-match in root: #play-start {
+def in root: #play-start {
   @poke(@address-of(x), nothing)
   @poke(@address-of(x), false)
   @poke(@address-of(x), true)
@@ -652,7 +652,7 @@ match in root: #play-start {
 Returns the constant n.
 
 ```cas
-match in root: #play-start = say 3
+def in root: #play-start = say 3
 ```
 ```code
 #play-start
@@ -669,7 +669,7 @@ match in root: #play-start = say 3
 Returns a constant from the chunk's value table.
 
 ```cas
-match in root: #play-start = say "Hello."
+def in root: #play-start = say "Hello."
 ```
 ```code
 #play-start
@@ -687,7 +687,7 @@ Returns a reference to an object.
 
 ```cas
 The lamp is an item
-match in root: #play-start = say the lamp
+def in root: #play-start = say the lamp
 ```
 ```code
 #play-start
@@ -705,7 +705,7 @@ Loads a global variable and forces it: `force(variables[id], mode)`.
 
 ```cas
 gold is 5
-match in root: #play-start = @print-line(gold + 1)
+def in root: #play-start = @print-line(gold + 1)
 ```
 ```code
 #play-start
@@ -729,7 +729,7 @@ def twice (code) {
   code
   code
 }
-match in root: #play-start = twice {say "Hi."}
+def in root: #play-start = twice {say "Hi."}
 ```
 ```code
 twice (code)
@@ -756,7 +756,7 @@ The 7 is a `hole` opcode. That closure's code is the `hole` instruction embedded
 ```cas
 plan is a variable
 def later (code) = @poke(@address-of(plan), code)
-match in root: #play-start = later {say "Now."}
+def in root: #play-start = later {say "Now."}
 ```
 ```code
 later (code)
@@ -780,7 +780,7 @@ later (code)
 As `held`, except that an unbound name isn't a fault: it returns a closure over the current environment that looks the name up when called. Used to pass a parameter on as an argument.
 
 ```cas
-match in root: #play-start {
+def in root: #play-start {
   let n be 2
   say "[n] left"
 }
@@ -806,8 +806,8 @@ match in root: #play-start {
 Returns a pointer to a `let` variable's cell. Faults if the name is an ordinary parameter, since those are immutable. Compiled for a parameter of kind `variable`:
 
 ```cas
-match clear (name: variable) = @poke(@variable-address(name), 0)
-match in root: #play-start {
+def clear (name: variable) = @poke(@variable-address(name), 0)
+def in root: #play-start {
   let n be 2
   clear n
 }
@@ -834,7 +834,7 @@ Creates a closure over the current environment. The body isn't executed. `length
 
 ```cas
 x is 0
-match in root: #play-start = @watch({x > 5}, {say "Over five."})
+def in root: #play-start = @watch({x > 5}, {say "Over five."})
 ```
 ```code
 #play-start
@@ -858,7 +858,7 @@ match in root: #play-start = @watch({x > 5}, {say "Over five."})
 Executes statements in order. All but the last are asserted. The last is executed in `mode`, and its value is returned. In retract mode, faults unless count is 1.
 
 ```cas
-match in root: #play-start {
+def in root: #play-start {
   say 1
   say 2
 }
@@ -889,7 +889,7 @@ The same, where at least one statement is a `let`. Each `let` extends the enviro
 Evaluates the operand, stores the value in a new cell, and binds the name to it for the rest of the block. When the block exits, the cell is freed, unless a closure or template that has escaped still refers to it. Valid only directly inside opcode 13.
 
 ```cas
-match in root: #play-start {
+def in root: #play-start {
   let n be 4
   n += 1
 }
@@ -917,7 +917,7 @@ Evaluates the operands in order and returns them as a list. Compiled for the rep
 
 ```cas
 gold is 5
-match in root: #play-start = say "[gold] coins"
+def in root: #play-start = say "[gold] coins"
 ```
 ```code
 #play-start
@@ -938,8 +938,8 @@ match in root: #play-start = say "[gold] coins"
 Executes the body with the given names bound to the values last stored for them by `bind-name`. This is how a name introduced in a condition, as in `someone (called thief)`, is visible in the code that follows it.
 
 ```cas
-match at comparison: it is called (name: naming) = @bind-name(name)
-match in root: #play-start = @with-it(4, {if it is called n, say n})
+def at comparison: it is called (name: naming) = @bind-name(name)
+def in root: #play-start = @with-it(4, {if it is called n, say n})
 ```
 ```code
 #play-start
@@ -967,10 +967,10 @@ Executes the body. If the result is a closure, returns a copy of it that will bi
 
 ```cas
 which is 1
-match at comparison: it is called (name: naming) = @bind-name(name)
-match if (test: question) print (what: phrase using test) = @if(test, @print-line(what))
+def at comparison: it is called (name: naming) = @bind-name(name)
+def at statement: if (test: question) print (what: phrase using test) = @if(test, @print-line(what))
 @with-it(4, {if it is called n print @nth(@list({n + 1}, {"Something."}), which)})
-match in root: #play-start = @with-it(4, {if it is called n print @nth(@list({n + 1}, {"Something."}), which)})
+def in root: #play-start = @with-it(4, {if it is called n print @nth(@list({n + 1}, {"Something."}), which)})
 ```
 ```says
 5
@@ -1014,7 +1014,7 @@ def countdown from (n) {
   say n
   if n > 0, countdown from (n - 1)
 }
-match in root: #play-start = countdown from 3
+def in root: #play-start = countdown from 3
 ```
 ```code
 countdown from (n)
@@ -1056,7 +1056,7 @@ Evaluates x and forces the result: `force(evaluate(x), mode)`. Generated by the 
 
 ```cas
 ready is false
-match in root: #play-start = if ready, say "Go."
+def in root: #play-start = if ready, say "Go."
 ```
 ```code
 #play-start
@@ -1080,7 +1080,7 @@ def shout (x) {
   say x
   say x
 }
-match in root: #play-start = if true, shout "Go."
+def in root: #play-start = if true, shout "Go."
 ```
 ```code
 shout (x)
@@ -1109,7 +1109,7 @@ shout (x)
 
 ```cas
 gold is 5
-match in root: #play-start = say gold
+def in root: #play-start = say gold
 ```
 ```code
 #play-start
@@ -1678,7 +1678,7 @@ this can be asked, but not changed
 Converts a variable ID to a pointer to that variable. For productions with a parameter of kind `variable`, whose value is the ID and not the contents. Also accepts a pointer to a cell, and returns it unchanged.
 
 ```cas
-match reset (name: variable) = @poke(@variable-address(name), 0)
+def reset (name: variable) = @poke(@variable-address(name), 0)
 score is 7
 reset score
 say score
@@ -2133,8 +2133,8 @@ say gold
 A story would usually make a pattern for the declaration pass, and one for the same line as a statement:
 
 ```cas
-match in declaration: we have (n: digits) (name: fresh) = @declare-variable(name, @parse-number(n))
-match we have (n: digits) (name: variable) = nothing
+def in declaration: we have (n: digits) (name: fresh) = @declare-variable(name, @parse-number(n))
+def we have (n: digits) (name: variable) = nothing
 we have 5 coins
 say coins
 ```
@@ -2188,8 +2188,8 @@ true
 Compiler use only. Proposes a global variable. It is created at the end of the declaration pass if the name is still unused and the statement parses as an assignment to it. Implements `gold is 5` at the top level.
 
 ```cas
-match in declaration: (name: fresh) holds (value: rest) = @declare-if-set(name)
-match at comparison: (where: closure) holds (value) = @fact(@equal(where, value), @poke(@address-of(where), value))
+def in declaration: (name: fresh) holds (value: rest) = @declare-if-set(name)
+def at comparison: (where: closure) holds (value) = @fact(@equal(where, value), @poke(@address-of(where), value))
 gold holds 5
 say gold
 ```
@@ -2414,17 +2414,17 @@ true
 
 ### 12.8 Parsing
 
-### match
+### define
 
 ```
-109  match  nonterminal:text pattern:text body  [writes]
+109  define  nonterminal:text pattern:text body  [writes]
 ```
 
 Adds a production at run time, at precedence level `statement`. Parameters in the pattern are in square brackets. Replaces the production with the same pattern, if there is one. Faults if that one's body is a property and `body` is anything else, since it is the verb of a relation. `when typing` compiles to this.
 
 ```cas
 use ministdlib.cai
-@match("command", "jump", {say "You jump."})
+@define("command", "jump", {say "You jump."})
 ```
 ```play
 >jump
@@ -2441,7 +2441,7 @@ Compiles and runs a source file. Does nothing if identical source has been loade
 
 ```cas
 @use("numbers.cai")
-match spell (n: number) = say n
+def spell (n: number) = say n
 spell twenty one
 ```
 ```says
@@ -2553,7 +2553,7 @@ say @with-it(4, {@it() + 1})
 Stores the current value of `it` under a name, for the `using` opcode to bind. Always returns true, so it can be placed in a condition without affecting the result. `someone (called thief)` compiles to a test that `it` is a person, joined by `and` to `bind-name("thief")`.
 
 ```cas
-match at comparison: it is called (name: naming) = @bind-name(name)
+def at comparison: it is called (name: naming) = @bind-name(name)
 def check (x) = @with-it(x, {if @it() > 3 and it is called n, say "[n] is more than 3."})
 check 2
 check 4
@@ -2835,7 +2835,7 @@ Returns true if a memory's condition (7.7) is true of the object now, or was at 
 ```cas
 lit is an adjective
 The lamp is an item
-match at comparison: (x) was once (fact: closure kept past phrase) = @was-true-since(x, fact, 0)
+def at comparison: (x) was once (fact: closure kept past phrase) = @was-true-since(x, fact, 0)
 @begin-watching()
 say @run(the lamp was once lit)
 The lamp is lit

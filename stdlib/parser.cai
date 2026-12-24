@@ -34,17 +34,17 @@ def do each of (several) {
 
 // How the player says so, where a hole says each: [item: each held]
 
-match in everything: all/everything
-match in except: but/except
-match in except: except for
-match in and-more: and
-match in and-more: ,
-match in and-more: , and
+def in everything: all/everything
+def in except: but/except
+def in except: except for
+def in and-more: and
+def in and-more: ,
+def in and-more: , and
 
 // An answer to "Which do you mean"
 
 def things choice = if pending is nothing, empty list else @nth(pending, 4)
-match in root: #command-start (answer: choice) #command-end = @retry(pending, answer)
+def in root: #command-start (answer: choice) #command-end = @retry(pending, answer)
 
 // Where the things a command names are looked for. A hole such as
 // [item: visible] looks in "things visible", and a story can make its own.
@@ -54,12 +54,12 @@ def things visible = everything visible
 // What "all" means in one of those, where it isn't everything there
 def things all-visible = everything visible where it is not player
 
-match in pronoun: me/myself/self = player
-match in pronoun: it = last noun
+def in pronoun: me/myself/self = player
+def in pronoun: it = last noun
 // Of those these could mean, the last to be named that is in the right place
-match in pronoun: him = mentioned as "he"
-match in pronoun: her = mentioned as "she"
-match in pronoun: them = @mentioned() where it is not player and (its pronouns is "they" or its pronouns is "plural" or it is last noun)
+def in pronoun: him = mentioned as "he"
+def in pronoun: her = mentioned as "she"
+def in pronoun: them = @mentioned() where it is not player and (its pronouns is "they" or its pronouns is "plural" or it is last noun)
 def mentioned as (set) = @mentioned() where it is not player and its pronouns is set
 
 // A line that couldn't be read

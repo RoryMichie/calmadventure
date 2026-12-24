@@ -59,21 +59,21 @@ fn bigger_games_come_to_the_same() {
 
 #[test]
 fn patterns_can_change_the_library() {
-    changes(&["match at primary: holder's contents = 5", "match at call: perform what by player on nothing and nothing = 5"]);
+    changes(&["def at primary: holder's contents = 5", "def at call: perform what by player on nothing and nothing = 5"]);
     // These make the library ambiguous, and so are found in its own files
-    assert_eq!(same(&["match at call: location of (x) = x", "match at primary: player = 5"]), 2);
+    assert_eq!(same(&["def at call: location of (x) = x", "def at primary: player = 5"]), 2);
 }
 
 #[test]
 fn definitions_can_be_replaced() {
-    assert_eq!(same(&["replace def no answer = 5", "replace match say (text) = @print(text)"]), 0);
+    assert_eq!(same(&["replace def no answer = 5", "replace def say (text) = @print(text)"]), 0);
 }
 
 #[test]
 fn a_library_begun_late_is_read_from_source() {
     let den = "The den is a room\nplay begins here\n";
     let late = [
-        format!("match in units: zilch = 0\nuse stdlib.cai\n{den}"),
+        format!("def in units: zilch = 0\nuse stdlib.cai\n{den}"),
         format!("// A comment is nothing\n\nUse StdLib.cai\n{den}"),
         format!("use stdlib.cai\nuse ministdlib.cai\nuse kernel.cai\n{den}"),
     ];
@@ -165,6 +165,6 @@ fn nothing_else_is_written_over() {
 
 #[test]
 fn mistakes_come_to_the_same() {
-    let wrong = ["replace def no answer = @print(5) @print(6)", "match in root: #status = 5\nsay lmap", "#quite new is 5"];
+    let wrong = ["replace def no answer = @print(5) @print(6)", "def in root: #status = 5\nsay lmap", "#quite new is 5"];
     assert_eq!(same(&wrong), 3);
 }

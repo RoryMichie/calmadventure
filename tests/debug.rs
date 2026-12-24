@@ -115,7 +115,7 @@ fn everything_is_in_the_tree() {
         assert_eq!(game.line(&round), "up, thing, attic");
         // and so is a pattern
         let pile = ["pattern pile", "phrase", "(x) + (y)", "x, hole, phrase", "(x) * (y)", "y, hole, phrase", "if (test: question) (body: tail using test),"];
-        assert!(game.line(&pile).ends_with(", match, kernel.cai line 179"));
+        assert!(game.line(&pile).ends_with(", kernel.cai line 183"));
         let things = game.at(&["pattern pile", "command", "examine", "item, hole, visible"]);
         assert_eq!(game.texts(&things), ["player", "lamp", "box", "Bob"]);
     });
@@ -236,7 +236,7 @@ fn typing_finds_what_is_closest() {
         // Further out, and into what nobody has opened
         assert_eq!(game.find(&LAMP, "gold", 0), ["variable pile", "gold, number, 2"]);
         assert_eq!(game.find(&["variable pile", "gold"], "HEALTH", 0), ["entity", "item", "gen-actor", "person", "Bob", "health, number, 10"]);
-        assert!(last(game.find(&["variable pile"], "take/get (", 0)).starts_with("take/get (item: each ground), match"));
+        assert!(last(game.find(&["variable pile"], "take/get (", 0)).starts_with("take/get (item: each ground)"));
         // Another thing is followed only from where it is referred to, and
         // what is beside it counts even where the tree has gone round
         let location = below(&LAMP, "location");

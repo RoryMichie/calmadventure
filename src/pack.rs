@@ -277,7 +277,7 @@ impl Reach<'_> {
             }
             Node::Host { name, args } => {
                 match name {
-                    HostCall::Tokenize | HostCall::Match => self.everything = true,
+                    HostCall::Tokenize | HostCall::Define => self.everything = true,
                     HostCall::Use => (self.everything, self.replaces) = (true, true),
                     HostCall::DeclareVariable | HostCall::DeclareProperty | HostCall::DeclareObject | HostCall::DeclareVerb => self.names = true,
                     _ => {}

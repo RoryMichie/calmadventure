@@ -1,4 +1,4 @@
-match in whitespace: //(text: rest)
+def in whitespace: //(text: rest)
 
 // The line above is the first thing that every story is built on, and it is
 // what makes this a comment. Nothing could be said before it.
@@ -11,7 +11,7 @@ match in whitespace: //(text: rest)
 // What the compiler knew already:
 //
 // * A statement is one line. It ends at the first line end.
-// * A line that begins with "match in" and the name of a group adds a pattern
+// * A line that begins with "def in" and the name of a group adds a pattern
 //   to that group. The rest of the line is the pattern.
 // * In a pattern, what is in round brackets is a hole: a name for it, a
 //   colon, and what can fill it. Everything else has to be there as written.
@@ -92,33 +92,33 @@ match in whitespace: //(text: rest)
 // What can be in a block: a comment, since a brace or a quotation mark in one
 // doesn't count; a quote, for the same reason; another block; and anything
 // else. A slash is by itself because it could begin a comment.
-match in braces: (comment: whitespace)
-match in braces: (quote: string)
-match in braces: {(inside: many braces)}
-match in braces: (text: raw except {}"/)
-match in braces: /
+def in braces: (comment: whitespace)
+def in braces: (quote: string)
+def in braces: {(inside: many braces)}
+def in braces: (text: raw except {}"/)
+def in braces: /
 
 // What can be in the square brackets in a quote: a quote, more square
 // brackets, as a list has, and anything else.
-match in brackets: (quote: string)
-match in brackets: [(inside: many brackets)]
-match in brackets: (text: raw except "[])
+def in brackets: (quote: string)
+def in brackets: [(inside: many brackets)]
+def in brackets: (text: raw except "[])
 
 // What can be in a quote: code in square brackets, and anything else.
-match in quotes: [(inside: many brackets)]
-match in quotes: (text: raw except "[)
+def in quotes: [(inside: many brackets)]
+def in quotes: (text: raw except "[)
 
 // The two things that a line can end inside. Until these lines, a quotation
 // mark or a brace is only a character, which is how the patterns above can
 // have single ones in them.
-match in delimited: {(inside: many braces)}
-match in delimited: (quote: string)
-match in string: "(inside: many quotes)"
+def in delimited: {(inside: many braces)}
+def in delimited: (quote: string)
+def in string: "(inside: many quotes)"
 
 
 // Using another file. A file is read twice: once for its declarations, which
 // are what it defines, and then for its statements. The first of these reads
 // the other file as a declaration. The line is still there the second time,
 // so the second says that it does nothing then.
-match in declaration: use (file: line) = @use(file)
-match use (file: line) = @nothing()
+def in declaration: use (file: line) = @use(file)
+def use (file: line) = @nothing()

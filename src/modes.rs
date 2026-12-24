@@ -309,7 +309,7 @@ impl Checker {
             let usage = match (call.name(), index) {
                 ("map" | "with-it", _) => Some(usage),
                 ("filter" | "find" | "path", _) | ("watch" | "watch-each", 0) => Some(ASK),
-                ("watch" | "watch-each", 1) | ("match", 2) => Some(TELL),
+                ("watch" | "watch-each", 1) | ("define", 2) => Some(TELL),
                 _ => None,
             };
             if let (Some(held), Some(usage), true) = (held, usage, takes_code(call, index, args.len())) {
