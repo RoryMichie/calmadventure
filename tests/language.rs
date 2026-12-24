@@ -65,6 +65,11 @@ fn play(source: &str, seed: u64, lines: &[&str]) -> Vec<String> {
 const THINGS: &str = "The table is a supporter in the den\nthe table is fixed\nThe brass lamp is an item in the table\nThe red coin is an item in the den\nThe blue coin is an item in the den\nThe box is a container in the den\nThe pearl is an item in the box\nThe rug is an item in the den\nthe rug is scenery\nBob is a person in the den\n";
 
 #[test]
+fn a_routines_name_can_end_in_when() {
+    assert_eq!(says("def ask when = \"Now.\"\nsay ask when"), "Now.\n");
+}
+
+#[test]
 fn all_is_done_one_at_a_time() {
     let all = |lines: &[&str]| play(THINGS, 1, lines);
     // Not what is fixed, or scenery, or alive, or will come with the box

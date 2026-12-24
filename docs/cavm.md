@@ -119,7 +119,7 @@ One Windows desktop, December 2026.
 | `north` | 0.035 ms | 0.077 ms |
 | Input that fails to parse | 0.026 ms | 0.034 ms |
 | Undo snapshot | 0.001 ms | 0.002 ms |
-| Compile | 85 ms | 260 ms |
+| Compile | 5 ms | 190 ms |
 
 A path from corner to corner of a grid of 20 by 20 rooms, by all 12 directions, takes about 1.5 ms.
 
@@ -137,6 +137,20 @@ The compiler passes over patterns that couldn't match where it is (`heads.rs`). 
 ```
 cargo run --release --example differ -- old/ca.exe new/ca.exe games/bedroom.cas games/house.cas
 ```
+
+The standard library isn't compiled with each story. `build.rs` does it once, when `ca` is built, and puts an image of the result in the program (`library.rs`): the world as it is after `use stdlib.cai` or `use ministdlib.cai`, and what each definition's body comes to. Without the image, one room takes 85 ms.
+
+* The image is only used if the `use` is the first thing in the story, and none of the library's files is beside it. Otherwise the source is read.
+* A story can change what the library's own code means, by adding a pattern or a name that could be read there. Each pattern, name, verb and scope that is added is looked for in the text of the library's bodies, and a body that could have it is matched again from source. If it then comes to something else, or a definition was replaced, all of the library is checked again for what is told and can only be asked.
+* Anything new that matching can depend on has to be reported in the same way, by one of the `adding_` functions in `library.rs`. Forgetting that gives no error, only a story that does the wrong thing.
+
+`collide` is there to find that. It makes stories that define things in the library's own words, compiles each with the image and without, and compares everything they come to. Run it after any change to the matcher, or to what can be declared. The second number is a seed:
+
+```
+cargo run --release --example collide -- 2000 1
+```
+
+`cargo run --release --example image -- games/house.cas` gives the size of each image, and how long a story takes with and without it.
 
 ## 3. Comparison with other machines
 

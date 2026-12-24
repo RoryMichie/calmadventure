@@ -110,7 +110,7 @@ pub fn look_up<'a>(env: &'a Env, name: &Name) -> Option<&'a Value> {
 
 /// Matched code, as it is while a story is being read. See `code` for what
 /// becomes of it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Node {
     Literal(Value),
     Call { def: usize, args: Vec<(Name, Arg)> },
@@ -158,7 +158,7 @@ impl Node {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Arg {
     Run(Rc<Node>),
     Unrun(Rc<Node>),
@@ -456,6 +456,10 @@ pub struct World {
     pub watches: Rc<Vec<Watch>>,
     /// Whether changes count yet. They don't while a story is set up.
     pub watching: bool,
+    /// Where what the library's definitions come to is, until the story is
+    /// packed.
+    #[serde(skip)]
+    pub library: Option<Rc<crate::library::Library>>,
 }
 
 /// Property numbers from here up are objects used as keys: the exit of a

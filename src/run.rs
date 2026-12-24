@@ -530,6 +530,11 @@ impl Vm {
             return Ok(node.clone());
         }
         let Body::Source { text, line, group } = &def.body else { return Err("a closure needs no matching".into()) };
+        let library = self.world.library.clone();
+        if let Some(node) = library.as_ref().and_then(|l| l.node(index)) {
+            *def.compiled.borrow_mut() = Some(node.clone());
+            return Ok(node);
+        }
         let known = def.code.borrow().as_ref().map(|code| read(code, &mut 0, Some(&self.world)));
         let node = match known {
             Some(node) => node,
@@ -542,6 +547,9 @@ impl Vm {
             }
         };
         debug_assert!(find_choice(&node).is_none());
+        if let Some(library) = library {
+            library.matched(index, &node);
+        }
         *def.compiled.borrow_mut() = Some(node.clone());
         Ok(node)
     }

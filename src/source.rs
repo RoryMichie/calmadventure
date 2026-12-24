@@ -18,7 +18,7 @@ use std::rc::Rc;
 const BOOT: &str = include_str!("../stdlib/boot.cai");
 
 /// The standard library, carried in the program.
-const LIBRARY: &[(&str, &str)] = &[
+pub const LIBRARY:&[(&str, &str)] = &[
     ("stdlib.cai", include_str!("../stdlib/stdlib.cai")),
     ("kernel.cai", include_str!("../stdlib/kernel.cai")),
     ("objects.cai", include_str!("../stdlib/objects.cai")),
@@ -70,9 +70,22 @@ impl Vm {
     }
 
     pub fn compile_text(&mut self, text: &str, name: &str) -> Result<(), Vec<String>> {
-        self.unfit = Some(Vec::new());
-        self.run_source(BOOT, "boot.cai");
+        self.begin();
+        self.expect_library(text);
         self.run_source(text, name);
+        self.finish()
+    }
+
+    /// What is read before every story.
+    pub(crate) fn begin(&mut self) {
+        self.unfit = Some(Vec::new());
+        let is_new = self.world.defs.is_empty();
+        self.run_source(BOOT, "boot.cai");
+        self.fresh = is_new;
+    }
+
+    /// See to all that waits until a story has been read.
+    pub(crate) fn finish(&mut self) -> Result<(), Vec<String>> {
         for (file, line, object, property) in self.unfit.take().unwrap_or_default() {
             if let Some(why) = self.world.misfit(object, property) {
                 self.errors.push(format!("{file}:{line}: {why}"));
@@ -81,8 +94,9 @@ impl Vm {
         self.world.story = self.world.seen.iter().fold(0xcbf2_9ce4_8422_2325, |hash: u64, file| (hash ^ file).wrapping_mul(0x0000_0100_0000_01b3));
         // Bodies are matched as they are wanted, so match the rest now to
         // find their mistakes
+        let library = self.world.library.clone();
         for index in 0..self.world.defs.len() {
-            if matches!(self.world.defs[index].body, Body::Source { .. }) {
+            if matches!(self.world.defs[index].body, Body::Source { .. }) && !library.as_ref().is_some_and(|l| l.has(index)) {
                 if let Err(message) = self.compiled(index) {
                     self.errors.push(message);
                 }
@@ -101,14 +115,19 @@ impl Vm {
     /// Find what is told and can only be asked, and the other way about.
     fn check_modes(&mut self) {
         let mut checker = Checker::default();
+        let library = self.world.library.clone();
         for index in 0..self.world.defs.len() {
+            if library.as_ref().is_some_and(|l| l.is_checked(index)) {
+                continue;
+            }
             if let Err(wrong) = checker.definition(self, index) {
                 let def = &self.world.defs[index];
                 let line = if wrong.line > 0 { wrong.line as usize } else { def.line };
                 self.errors.push(format!("{}:{line}: {}", def.file, wrong.what));
             }
         }
-        for (file, line, node) in std::mem::take(&mut self.statements) {
+        let theirs = library.map(|l| l.statements()).unwrap_or_default();
+        for (file, line, node) in theirs.into_iter().chain(std::mem::take(&mut self.statements)) {
             if let Err(wrong) = checker.statement(self, &node) {
                 let line = if wrong.line > 0 { wrong.line as usize } else { line };
                 self.errors.push(format!("{file}:{line}: {}", wrong.what));
@@ -141,10 +160,19 @@ impl Vm {
     pub fn use_file(&mut self, file: &str) -> Result<(), String> {
         let path = self.dir.join(file);
         let base = Path::new(file).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        let (text, dir) = match std::fs::read_to_string(&path) {
-            Ok(text) => (text, path.parent().map(Path::to_path_buf).unwrap_or_default()),
-            Err(_) => match LIBRARY.iter().find(|(name, _)| name.eq_ignore_ascii_case(file)) {
-                Some((_, text)) => (text.to_string(), self.dir.clone()),
+        // An image of the library has nothing in it from anywhere else
+        let beside = if self.only_library { None } else { std::fs::read_to_string(&path).ok() };
+        let (text, dir) = match beside {
+            Some(text) => (text, path.parent().map(Path::to_path_buf).unwrap_or_default()),
+            None => match LIBRARY.iter().find(|(name, _)| name.eq_ignore_ascii_case(file)) {
+                Some((_, text)) => {
+                    // A story can have its own version of any part of it
+                    let own_parts = || LIBRARY.iter().any(|(name, _)| self.dir.join(name).exists());
+                    if self.fresh && !own_parts() && self.take_library(file) {
+                        return Ok(());
+                    }
+                    (text.to_string(), self.dir.clone())
+                }
                 None => return Err(format!("there is no file {file} here or in the standard library")),
             },
         };
@@ -152,6 +180,13 @@ impl Vm {
         self.run_source(&text, &base);
         self.dir = outer;
         Ok(())
+    }
+
+    /// Read one of the library's own files, wherever this is.
+    pub(crate) fn use_library(&mut self, file: &str) {
+        self.only_library = true;
+        self.fresh = false;
+        self.use_file(file).ok();
     }
 
     /// Both passes over one file, unless it has been read before.
@@ -178,10 +213,12 @@ impl Vm {
             }
             match self.definition(&mut matcher, pos, file, line_of(pos)) {
                 Some(Ok(end)) => {
+                    self.fresh = false;
                     pos = end;
                     continue;
                 }
                 Some(Err(message)) => {
+                    self.fresh = false;
                     self.errors.push(format!("{file}:{}: {message}", line_of(pos)));
                     pos = matcher.statement_end(self, pos, None);
                     continue;
@@ -203,6 +240,7 @@ impl Vm {
                 }
                 perhaps.extend(self.perhaps.drain(..).map(|name| (name, pos)));
             }
+            self.fresh = false;
             statements.push(pos);
             pos = Matcher::new(input.clone(), Vec::new()).statement_end(self, pos, None);
         }
@@ -260,6 +298,7 @@ impl Vm {
                 if self.world.names.contains_key(name) {
                     return false;
                 }
+                self.adding_name(name);
                 Rc::make_mut(&mut self.world.names).insert(name.clone(), Entity::Variable(*id));
                 let sets = self.sets(input, *pos, name, *id);
                 if !sets {
@@ -337,7 +376,13 @@ impl Vm {
             let quoted = if has_quotes { matcher.longest(self, pos, "string") } else { None };
             let end = quoted.filter(|e| *e > pos).unwrap_or(pos + 1);
             for sym in &input[pos..end] {
-                feed(if quoted.is_some() { *sym } else { lower(*sym) });
+                // A metacharacter's number is only the order they came in
+                if let Some(Meta::Named(name)) = self.world.meta_of(*sym) {
+                    feed('#' as Sym);
+                    name.chars().for_each(|c| feed(c as Sym));
+                } else {
+                    feed(if quoted.is_some() { *sym } else { lower(*sym) });
+                }
             }
             pos = end;
         }
@@ -447,6 +492,8 @@ impl Vm {
                 p += 1;
             }
         };
+        // In `def things when = ...` there is nothing for it to test
+        let test = test.filter(|t| t + before_test.len() <= head_end);
         let end = only_head.unwrap_or_else(|| matcher.statement_end(self, body_start, None));
         let elems = parse_pattern(&input[at..test.unwrap_or(head_end)], false, &self.world.levels)?;
         let mut names: Vec<&Name> = Vec::new();
@@ -521,6 +568,7 @@ impl Vm {
         };
         let index = self.add_routine(def, replace)?;
         if let Some(name) = scope {
+            self.adding_scope(&name);
             Rc::make_mut(&mut self.world.scopes).insert(name.as_str().into(), index);
         }
         Ok(end)
@@ -563,11 +611,16 @@ impl Vm {
                 if !replace {
                     return Err(already(&def, &old));
                 }
+                self.replacing(index, &def);
                 Rc::make_mut(&mut self.world.defs)[index] = Rc::new(def);
                 return Ok(index);
             }
             _ if replace => return Err(nothing_to_replace(&def)),
-            _ => vec![self.keep_def((*old).clone())],
+            _ => {
+                let copy = self.keep_def((*old).clone());
+                self.copied(index, copy);
+                vec![copy]
+            }
         };
         let same = versions.iter().position(|v| {
             let version = &self.world.defs[*v];
@@ -579,7 +632,9 @@ impl Vm {
             None if replace => return Err(nothing_to_replace(&def)),
             None => versions.insert(0, self.keep_def(def)),
         }
-        Rc::make_mut(&mut self.world.defs)[index] = Rc::new(Def { body: Body::Versions(versions), compiled: Default::default(), code: Default::default(), ..(*old).clone() });
+        let new = Def { body: Body::Versions(versions), compiled: Default::default(), code: Default::default(), ..(*old).clone() };
+        self.replacing(index, &new);
+        Rc::make_mut(&mut self.world.defs)[index] = Rc::new(new);
         Ok(index)
     }
 
@@ -597,6 +652,7 @@ impl Vm {
         self.ordered.clear();
         match self.known_def(&def) {
             Some(index) if replace => {
+                self.replacing(index, &def);
                 Rc::make_mut(&mut self.world.defs)[index] = Rc::new(def);
                 Ok(index)
             }
@@ -605,6 +661,7 @@ impl Vm {
             }
             None if replace => Err(nothing_to_replace(&def)),
             None => {
+                self.adding_pattern(&def);
                 let index = self.world.defs.len();
                 Rc::make_mut(&mut self.world.groups).entry(def.group.clone()).or_default().push(index);
                 Rc::make_mut(&mut self.world.defs).push(Rc::new(def));

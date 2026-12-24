@@ -107,6 +107,7 @@ fn packed(world: &World, release: bool, inline: bool) -> Option<World> {
         Rc::new(def)
     });
     world.defs = Rc::new(defs.collect());
+    world.library = None;
     if !everything {
         Rc::make_mut(&mut world.groups).retain(|name, _| groups.contains(name));
         Rc::make_mut(&mut world.scopes).retain(|name, _| scopes.contains(name));

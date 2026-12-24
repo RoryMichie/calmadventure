@@ -9,11 +9,12 @@ use crate::pattern::parse_pattern;
 use crate::vm::{fault, Mode, Outcome, Request, Signal, Vm};
 use crate::watch::Read;
 use crate::world::*;
+use serde::{Deserialize, Serialize};
 use std::rc::Rc;
 
 macro_rules! host_calls {
     ($($call:ident $name:literal,)*) => {
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
         #[repr(u8)]
         pub enum HostCall { $($call,)* }
 
@@ -452,6 +453,7 @@ impl Vm {
                     Some(Entity::Variable(_)) => {}
                     Some(_) => return fault(format!("\"{name}\" is already something else")),
                     None => {
+                        self.adding_name(&name);
                         self.world.variables.push(value);
                         let id = self.world.variables.len() as u32 - 1;
                         Rc::make_mut(&mut self.world.names).insert(name, Entity::Variable(id));
@@ -474,6 +476,7 @@ impl Vm {
                     Some(Entity::Property(id)) => Ok(Value::Property(*id)),
                     Some(_) => fault(format!("\"{name}\" is already something else, so it can't be a property too")),
                     None => {
+                        self.adding_name(&name);
                         Rc::make_mut(&mut self.world.properties).push(name.clone());
                         let id = self.world.properties.len() as u32 - 1;
                         Rc::make_mut(&mut self.world.names).insert(name, Entity::Property(id));
@@ -603,13 +606,17 @@ impl Vm {
             // The usual one, if it isn't told another
             DeclarePlural => {
                 let class = args.object()?;
+                // What has a plural is a class, which some holes want
+                self.adding_name(&self.world.objects[class as usize].name);
                 match args.values.next() {
                     Some(plural) => {
                         let plural = plain_name(&self.render(&plural)?);
+                        self.adding_name(&plural);
                         Rc::make_mut(&mut self.world.plurals).insert(plural, class);
                     }
                     None => {
                         let plural = plain_name(&crate::english::plural(&self.world.objects[class as usize].name));
+                        self.adding_name(&plural);
                         Rc::make_mut(&mut self.world.plurals).entry(plural).or_insert(class);
                     }
                 }
@@ -717,6 +724,7 @@ impl Vm {
                 let written = args.text(self)?;
                 let named = self.named_object(&written)?;
                 if let Value::Object(id) = named {
+                    self.adding_verb(&plain_name(&written));
                     Rc::make_mut(&mut self.world.verbs).insert(plain_name(&written), id);
                 }
                 Ok(named)
@@ -811,7 +819,9 @@ impl Vm {
             }
             PastOf => {
                 let (action, word) = (args.object()?, args.text(self)?);
-                Rc::make_mut(&mut self.world.verbs).insert(format!("has {}", plain_name(&word)), action);
+                let past = format!("has {}", plain_name(&word));
+                self.adding_verb(&past);
+                Rc::make_mut(&mut self.world.verbs).insert(past, action);
                 Ok(Value::Nothing)
             }
             RunRules => {
@@ -894,6 +904,7 @@ impl Vm {
                 if let (true, "some", Some(Entity::Property(article))) = (has_article, words[0].to_lowercase().as_str(), self.world.names.get("article").copied()) {
                     self.world.object_mut(id).props.insert(article, Value::Text("some".into()));
                 }
+                self.adding_name(&name);
                 Rc::make_mut(&mut self.world.names).insert(name, Entity::Object(id));
                 Ok(Value::Object(id))
             }

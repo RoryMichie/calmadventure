@@ -707,6 +707,7 @@ impl Matcher {
         // Compiling a guard, or what it calls, can come to the pattern it
         // guards: the 2 in `(n: digits) provided n mod 2 is 0`. That can't
         // be decided yet, so the pattern isn't used there
+        vm.consulted += 1;
         if vm.guarding.contains(&guard) {
             return None;
         }
@@ -1360,6 +1361,7 @@ impl Matcher {
         if let Some(things) = self.in_scope.get(scope) {
             return things.clone();
         }
+        vm.consulted += 1;
         let things = Rc::new(vm.scope_things(scope).unwrap_or_else(|signal| {
             self.fault = Some(signal);
             Vec::new()

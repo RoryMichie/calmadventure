@@ -9,6 +9,7 @@ pub mod glk;
 mod heads;
 pub mod host;
 mod inline;
+pub mod library;
 pub mod list;
 pub mod logic;
 pub mod matcher;

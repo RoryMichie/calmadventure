@@ -89,6 +89,41 @@ impl<'de> Deserialize<'de> for ChunkRef {
     }
 }
 
+/// The names and code of several things written apart, so that each can be
+/// read when it is wanted.
+pub(crate) struct Shelf(RefCell<Tables>);
+
+impl Shelf {
+    /// Do some writing with `piece`, and give what all of it needs.
+    pub fn write<T>(work: impl FnOnce() -> Option<T>) -> Option<(T, Vec<Name>, Vec<Vec<u8>>)> {
+        tables(|t| *t = Tables::default());
+        let done = work();
+        let used = tables(std::mem::take);
+        Some((done?, used.names, used.written))
+    }
+
+    pub fn piece<T: Serialize>(value: &T) -> Option<Vec<u8>> {
+        postcard::to_stdvec(value).ok()
+    }
+
+    pub fn new(names: &[&str], chunks: &[&[u8]]) -> Option<Shelf> {
+        let shelf = Shelf(RefCell::new(Tables { names: names.iter().map(|n| Name::from(*n)).collect(), ..Tables::default() }));
+        for bytes in chunks {
+            let chunk: Chunk = shelf.read(bytes)?;
+            shelf.0.borrow_mut().chunks.push(ChunkRef(Rc::new(chunk)));
+        }
+        Some(shelf)
+    }
+
+    pub fn read<'a, T: Deserialize<'a>>(&self, bytes: &'a [u8]) -> Option<T> {
+        // Only borrowed, as there are a lot of names
+        TABLES.with(|tables| tables.swap(&self.0));
+        let value = postcard::from_bytes(bytes).ok();
+        TABLES.with(|tables| tables.swap(&self.0));
+        value
+    }
+}
+
 /// How big something is in a file before it is compressed, not counting
 /// what goes in the tables.
 pub fn size<T: Serialize>(value: &T) -> usize {

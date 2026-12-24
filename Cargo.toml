@@ -19,6 +19,17 @@ serde_json = "1"
 postcard = { version = "1", features = ["use-std"] }
 brotli = "9.1.6"
 
+# The same, as build.rs has the whole compiler in it
+[build-dependencies]
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+postcard = { version = "1", features = ["use-std"] }
+brotli = "9.1.6"
+
+# build.rs sets this one for everything but itself
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(has_images)"] }
+
 [profile.dev]
 opt-level = 1
 

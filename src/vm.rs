@@ -121,6 +121,15 @@ pub struct Vm {
     pub(crate) escaped: Vec<(Weak<Frame>, u64)>,
     /// How many of those there can be before they are looked over.
     pub(crate) sweep_at: usize,
+    /// How often matching has asked a guard or looked in a scope, whose
+    /// answers aren't only in the source.
+    pub(crate) consulted: usize,
+    /// Whether nothing but what every story begins with has been read.
+    pub(crate) fresh: bool,
+    /// Read the library's source, and not its image.
+    pub without_library: bool,
+    /// Read none of the files beside a story.
+    pub(crate) only_library: bool,
 }
 
 impl Default for Vm {
@@ -157,6 +166,10 @@ impl Vm {
             next_cell: 0,
             escaped: Vec::new(),
             sweep_at: 0,
+            consulted: 0,
+            fresh: false,
+            without_library: false,
+            only_library: false,
         }
     }
 
