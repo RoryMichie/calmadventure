@@ -86,8 +86,10 @@ Most host calls do the same either way. These are how a definition says otherwis
 * `@tell(a)` tells it either way.
 * `@deed(ask, tell)` is a fact that happens each time, as an action does.
 
+If any part of a fact is only a `@panic`, using it that way is an error when the story is compiled, with that message. `move x to y` has `no answer` to ask for, so `if move x to y` is refused.
+
 ```
-match at comparison: (x) is in (holder) = @fact(@equal(@location(x), holder), @move(x, holder))
+match at comparison: (where: closure) is (value) = @fact(@equal(where, value), @poke(@address-of(where), value))
 def (x) is secure = x is locked and x is not open
 ```
 
@@ -150,6 +152,17 @@ let d be a new dog named "Rex" with age 3
 `called` gives an ordinary name and `named` a proper one, which takes no article.
 
 `starts at`, or `starts as`, declares a variable and gives it a value. `chips is 100` only sets one, so that a misspelt name is an error and not a new variable. `gold is a number` declares one too, starting at 0; the types say only what a variable starts as. A property given to a kind is what everything of that kind starts with.
+
+```
+owner is a property
+belongings is the inverse of owner
+the ring's owner is the king
+if the king's belongings contains the ring, ...
+```
+
+A property that holds a thing can have an inverse: the list of everything that has this one in it. The VM keeps the two in step, so `belongings` can be read and not changed. The latest to be added comes first. Say so before giving either to anything. A kind passes neither on, since whatever is in one list has to be there itself. `nothing's owner` is nothing, and `nothing's belongings` is empty.
+
+`contents is the inverse of location` is a line of `world.cai`. `x is in y` is `x's location is y`, and that goes through `move`, which won't put something inside itself. Other pairs can go in a circle.
 
 `let` names something for the rest of the block it is in. It can be changed as a variable can, with `is` and `+=`. Each time through a loop, and each call, has its own. It is a pattern like any other: a hole of the kind `local` makes the name, and what the body gives is its first value. It works only as a line of a block.
 

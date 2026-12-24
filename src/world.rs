@@ -76,9 +76,9 @@ impl Value {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum Place {
     Variable(u32),
+    /// A thing's property. The thing is `NOBODY` for one that has an
+    /// inverse, asked of nothing: nothing is nowhere, and holds nothing.
     Property(u32, u32),
-    /// What a thing is in. Setting it moves the thing.
-    Location(u32),
     Cell(u64),
 }
 
@@ -361,10 +361,6 @@ pub struct Object {
     pub proper: bool,
     pub aliases: Vec<String>,
     pub parent: Option<u32>,
-    pub location: Option<u32>,
-    /// When it got there, counted by `World::arrivals`. It is 0 for where
-    /// the story put it before play.
-    pub arrived: u64,
     pub props: BTreeMap<u32, Value>,
 }
 
@@ -414,13 +410,14 @@ pub struct World {
     pub levels: Rc<Levels>,
     pub names: Rc<BTreeMap<String, Entity>>,
     pub objects: Vec<Rc<Object>>,
-    /// How many times something has been moved in play.
-    pub arrivals: u64,
     pub variables: Vec<Value>,
     /// The values of names made by `let`. One goes when its block ends,
     /// unless there is still something that could ask for it.
     pub cells: Rc<BTreeMap<u64, Value>>,
     pub properties: Rc<Vec<String>>,
+    /// Properties that are each other's inverse, as location and contents
+    /// are: one that holds a thing, and the list of all that hold this one.
+    pub inverses: Rc<Vec<(u32, u32)>>,
     /// What `it` is: a thing, or an item of the list being gone through.
     pub it: Option<Value>,
     /// The things named in what has been said or done, the latest last.
@@ -450,6 +447,18 @@ pub struct World {
 /// Property numbers from here up are objects used as keys: the exit of a
 /// room in a direction is kept under the direction.
 pub const OBJECT_KEYS: u32 = 1 << 30;
+
+/// The number of no object.
+pub const NOBODY: u32 = u32::MAX;
+
+/// Which of a pair of inverses a property is, with the other.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Side {
+    /// It holds a thing, as location does.
+    One { list: u32 },
+    /// It is the list of what holds this in the other, as contents is.
+    List { one: u32 },
+}
 
 impl World {
     /// The symbol for `#name`, new if the name is.
@@ -495,8 +504,21 @@ impl World {
         false
     }
 
-    /// A property of an object or of the nearest kind that has it.
+    pub fn side(&self, property: u32) -> Option<Side> {
+        self.inverses.iter().find_map(|&(one, list)| match property {
+            p if p == one => Some(Side::One { list }),
+            p if p == list => Some(Side::List { one }),
+            _ => None,
+        })
+    }
+
+    /// A property of an object or of the nearest kind that has it. One with
+    /// an inverse is each thing's own.
     pub fn property(&self, object: u32, property: u32) -> Option<Value> {
+        if let Some(side) = self.side(property) {
+            let own = self.objects.get(object as usize).and_then(|o| o.props.get(&property)).cloned();
+            return own.or_else(|| matches!(side, Side::List { .. }).then(|| Value::List(Default::default())));
+        }
         let mut at = Some(object);
         while let Some(id) = at {
             let object = &self.objects[id as usize];

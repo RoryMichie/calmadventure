@@ -11,7 +11,7 @@
 looking is an action of person
 examining is an action of person
 
-def things to notice in (holder) = @contents(holder) where it is not scenery and it is not player
+def things to notice in (holder) = holder's contents where it is not scenery and it is not player
 
 when someone looks {
   say "[location of actor]"
@@ -57,7 +57,7 @@ giving is an action of person
 inventorying is an action of person
 
 when someone inventories {
-  if actor is player or actor is visible, say "[the actor is] carrying [if @contents(actor), @contents(actor) listed else "nothing"]."
+  if actor is player or actor is visible, say "[the actor is] carrying [if actor's contents, actor's contents listed else "nothing"]."
 }
 
 when someone tries to take {

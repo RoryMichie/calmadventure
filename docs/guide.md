@@ -288,6 +288,29 @@ Dropped.
 
 The player can use the name at once, but the source can't, since code only knows what is declared in it. Keep the thing in a variable, a property or a list.
 
+### Inverses
+
+A property that holds a thing can have an inverse, which lists everything that has this one in it:
+
+```cas
+owner is a property
+belongings is the inverse of owner
+The king is a person
+The crown is an item
+The ring is an item
+crown's owner is king
+ring's owner is king
+say king's belongings
+ring's owner is nothing
+say king's belongings
+```
+```says
+crown and ring
+crown
+```
+
+You change the first, and the second follows. The library says `contents is the inverse of location` in the same way.
+
 ### Descriptions
 
 `someone`, `a lit lamp` and `an item that is not heavy` say what sort of thing, and not which one. You can ask about them:

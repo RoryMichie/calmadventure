@@ -4,9 +4,7 @@ match in declaration: (name: fresh) is (article: a-or-an) (kind: rest) = @declar
 match in declaration: (name: fresh) is an adjective = @declare-property(name)
 match in declaration: (name: fresh) is a property = @declare-property(name)
 match in declaration: (owner: fresh)'s (name: fresh) is (value: rest) = @declare-property(name)
-// These are not properties, though they are written as if they were
-match in declaration: (owner: fresh)'s location is (value: rest) = nothing
-match in declaration: (owner: fresh)'s contents is (value: rest) = nothing
+match in declaration: (name: fresh) is the inverse of (other: rest) = @declare-property(name)
 match (name: property) is an adjective = nothing
 match (name: property) is a property = nothing
 
@@ -21,6 +19,11 @@ match (names: properties) are adjectives = nothing
 match in properties: (name: property) = nothing
 match in properties: (name: property), (rest: properties) = nothing
 match in properties: (name: property) and (rest: properties) = nothing
+
+// A property that holds a thing can have an inverse, which is the list of
+// all the things that hold this one in it. Changing the first changes the
+// second. Neither is passed on by a kind.
+match (list: property) is the inverse of (one: property) = @declare-inverse(list, one)
 
 // Properties. "it" is the thing last introduced, or the one whose property
 // is being read.
@@ -49,7 +52,7 @@ match at comparison: (x) is (article: a-or-an) (kind) = @fact(@is-instance(x, ki
 match at comparison: (x) is (article: a-or-an) (kind) in (holder) = @fact(@is-instance(x, kind) and x is in holder, {
   @set-class(x, kind)
   x is not abstract
-  @move(x, holder)
+  move x to holder
   @set-it(x)
 })
 def all instances of (kind) = @instances(kind) where it is not abstract
@@ -102,15 +105,26 @@ match at comparison: (thing) is also called (word) = @alias(thing, word)
 
 // Where things are
 
-def location of (thing) = @location(thing)
-def contents of (holder) = @contents(holder)
-match at postfix: (thing)'s location = @location(thing)
-match at postfix: (holder)'s contents = @contents(holder)
-match at comparison: (x) is in (holder) = @fact(@equal(@location(x), holder), @move(x, holder))
-match at comparison: (x) is on (holder) = @fact(@equal(@location(x), holder), @move(x, holder))
-match at comparison: (x) has (y) = @fact(@equal(@location(y), x), @move(y, x))
-def move (thing) to (holder) = @move(thing, holder)
-def remove (thing) from play = @move(thing, nothing)
+location is a property
+contents is the inverse of location
+
+def location of (thing) = thing's location
+def contents of (holder) = holder's contents
+match at comparison: (x)'s location is (holder) = @fact(@equal(@peek(@property-address(x, location)), holder), move x to holder)
+match at comparison: (x) is in (holder) = x's location is holder
+match at comparison: (x) is on (holder) = x's location is holder
+match at comparison: (x) has (y) = y's location is x
+def move (thing) to (holder) = @fact(no answer, {
+  // Nothing can be inside itself, however far in
+  let around be holder
+  while around is not nothing {
+    if around is thing, @panic("the [@name(thing)] can't be put inside itself")
+    around is around's location
+  }
+  @poke(@property-address(thing, location), holder)
+})
+def no answer = @panic("this does something, and gives no answer")
+def remove (thing) from play = move thing to nothing
 
 // Names in text: [the lamp], [the lamp's], [a lamp]. One declared with no
 // article, as Bob is, is given none. A verb in the brackets goes with the
@@ -271,7 +285,7 @@ match at comparison: (there) is (direction) of (here) = @fact(@equal(the way dir
   @poke(@property-address(here, direction), there)
   @poke(@property-address(there, direction's opposite), here)
 })
-def play begins here = @move(player, @it())
+def play begins here = move player to it
 
 // What can be reached from where. A shut container keeps its contents to
 // itself.
@@ -280,7 +294,7 @@ def (x) is see-through = x is not openable or x is open
 def (x) is visible = @contains(everything visible, x)
 def everything visible = everything in player's location joined to everything in player
 def everything in (holder) {
-  @contents(holder) joined to everything inside each of @contents(holder)
+  holder's contents joined to everything inside each of holder's contents
 }
 def everything inside each of (holders) = @flatten(each of holders as one, everything showing in one)
 def everything showing in (one) = if one is see-through and one is not a person {everything in one} else empty list

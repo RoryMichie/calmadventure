@@ -50,8 +50,8 @@ host_calls! {
     SingularVerb "singular-verb", PluralVerb "plural-verb", Mention "mention", Mentioned "mentioned", OnlyAsking "only-asking",
     // The world
     DeclareVariable "declare-variable", DeclareProperty "declare-property", DeclareObject "declare-object",
-    DeclareVerb "declare-verb", Instantiate "instantiate", SetClass "set-class", IsInstance "is-instance",
-    Instances "instances", Move "move", Location "location", Contents "contents", It "it", SetIt "set-it", Name "name",
+    DeclareVerb "declare-verb", DeclareInverse "declare-inverse", Instantiate "instantiate", SetClass "set-class",
+    IsInstance "is-instance", Instances "instances", It "it", SetIt "set-it", Name "name",
     Proper "proper", Rename "rename", Alias "alias", Random "random",
     // Patterns and streams
     Match "match", Use "use", Tokenize "tokenize", Execute "execute", Retry "retry", SplitCommand "split-command",
@@ -84,8 +84,8 @@ impl HostCall {
     pub fn writes(self) -> bool {
         matches!(
             self,
-            DeclareVariable | DeclareProperty | DeclareObject | DeclareVerb | Instantiate | SetClass | Poke | Append | Prepend
-                | PopFirst | Remove | Move | SetIt | Rename | Alias | Random | Shuffle | Match | Use | Watch | WatchEach
+            DeclareVariable | DeclareProperty | DeclareObject | DeclareVerb | DeclareInverse | Instantiate | SetClass | Poke | Append
+                | Prepend | PopFirst | Remove | SetIt | Rename | Alias | Random | Shuffle | Match | Use | Watch | WatchEach
                 | BeginWatching | RecordAction | PastOf | FixRandomSeed | Undo | Restart | Quit | Save | Restore
         )
     }
@@ -108,7 +108,7 @@ impl HostCall {
 
     /// Whether it only does something, so there is nothing to ask.
     pub fn only_does(self) -> bool {
-        matches!(self, PrintLine | Print | EndLine | Move | Alias | Rename | RecordAction | Match | Watch | WatchEach)
+        matches!(self, PrintLine | Print | EndLine | DeclareInverse | Alias | Rename | RecordAction | Match | Watch | WatchEach)
     }
 
     /// Whether it can be run in this way.
@@ -489,7 +489,10 @@ impl Vm {
                     };
                     Ok(Value::Place(Place::Property(object, key)))
                 }
-                Value::Nothing => fault("nothing has no properties"),
+                Value::Nothing => match args.next()? {
+                    Value::Property(id) if self.world.side(id).is_some() => Ok(Value::Place(Place::Property(NOBODY, id))),
+                    _ => fault("nothing has no properties"),
+                },
                 _ => fault("only things have properties"),
             },
             Peek => {
@@ -502,28 +505,12 @@ impl Vm {
                 // Nothing, since a packet would be taken for more to run
                 Ok(Value::Nothing)
             }
-            Move => {
-                let (object, to) = (args.object()?, args.next()?);
-                self.move_to(object, to)?;
+            DeclareInverse => {
+                let (Value::Property(list), Value::Property(one)) = (args.next()?, args.next()?) else {
+                    return fault("only one property can be the inverse of another");
+                };
+                self.declare_inverse(list, one)?;
                 Ok(Value::Nothing)
-            }
-            Location => match args.next()? {
-                Value::Object(id) => {
-                    self.looked_at(Read::Location(id));
-                    Ok(self.world.objects[id as usize].location.map_or(Value::Nothing, Value::Object))
-                }
-                _ => Ok(Value::Nothing),
-            },
-            // The latest to arrive first, and then what has been there from
-            // the start, in the order it was written
-            Contents => {
-                let holder = args.next()?;
-                let Value::Object(holder) = holder else { return list(Vec::new()) };
-                self.looked_at(Read::Contents(holder));
-                let inside = self.world.objects.iter().enumerate().filter(|(_, o)| o.location == Some(holder));
-                let mut inside: Vec<(u64, u32)> = inside.map(|(id, o)| (o.arrived, id as u32)).collect();
-                inside.sort_by_key(|(arrived, _)| std::cmp::Reverse(*arrived));
-                list(inside.into_iter().map(|(_, id)| Value::Object(id)).collect())
             }
             It => Ok(self.world.it.clone().unwrap_or(Value::Nothing)),
             SetIt => {
@@ -800,13 +787,15 @@ impl Vm {
                 *kept = value;
                 Ok(())
             }
-            Place::Location(id) => self.move_to(id, value),
             Place::Variable(id) => {
                 self.before_change()?;
                 self.world.variables[id as usize] = value;
                 self.changed(Read::Variable(id))
             }
             Place::Property(object, key) => {
+                if let Some(side) = self.world.side(key) {
+                    return self.set_inverse(object, key, side, value);
+                }
                 self.before_change()?;
                 self.world.object_mut(object).props.insert(key, value);
                 self.changed(Read::Property(object, key))
@@ -814,28 +803,83 @@ impl Vm {
         }
     }
 
-    fn move_to(&mut self, object: u32, to: Value) -> Result<(), Signal> {
-        let to = match to {
+    /// Make one property the list of what holds each thing in another.
+    fn declare_inverse(&mut self, list: u32, one: u32) -> Result<(), Signal> {
+        if self.world.inverses.contains(&(one, list)) {
+            return Ok(());
+        }
+        let name = |id: u32| self.world.properties[id as usize].clone();
+        for id in [list, one] {
+            if self.world.side(id).is_some() {
+                return fault(format!("{} already has an inverse", name(id)));
+            }
+        }
+        if list == one {
+            return fault(format!("{} can't be its own inverse", name(list)));
+        }
+        if self.world.objects.iter().any(|o| o.props.contains_key(&one) || o.props.contains_key(&list)) {
+            return fault(format!("say that {} is the inverse of {} before giving either to anything", name(list), name(one)));
+        }
+        Rc::make_mut(&mut self.world.inverses).push((one, list));
+        Ok(())
+    }
+
+    /// Set a property that has an inverse, and bring that up to date.
+    fn set_inverse(&mut self, object: u32, key: u32, side: Side, value: Value) -> Result<(), Signal> {
+        let name = |id: u32| self.world.properties[id as usize].clone();
+        let list = match side {
+            Side::One { list } => list,
+            Side::List { one } => {
+                return fault(format!("{0} is the inverse of {1}, so it can't be changed itself; change the {1} of what should be in it", name(key), name(one)));
+            }
+        };
+        if object == NOBODY {
+            return fault("nothing has no properties");
+        }
+        let to = match value {
             Value::Nothing => None,
             Value::Object(id) => Some(id),
-            _ => return fault("things can only be moved into things"),
+            _ => return fault(format!("{} has an inverse, so it can only be a thing or nothing", name(key))),
         };
-        let mut at = to;
-        while let Some(id) = at {
-            if id == object {
-                return fault(format!("the {} can't be put inside itself", self.world.objects[object as usize].name));
-            }
-            at = self.world.objects[id as usize].location;
+        let thing = Value::Object(object);
+        let from = match self.world.property(object, key) {
+            Some(Value::Object(id)) => Some(id),
+            _ => None,
+        };
+        if from == to {
+            return Ok(());
         }
         self.before_change()?;
-        let from = std::mem::replace(&mut self.world.object_mut(object).location, to);
-        if from != to && self.world.watching {
-            self.world.arrivals += 1;
-            self.world.object_mut(object).arrived = self.world.arrivals;
+        let playing = self.world.watching;
+        if let Some(from) = from {
+            if let Some(Value::List(items)) = self.world.object_mut(from).props.get_mut(&list) {
+                let items = Rc::make_mut(items);
+                if let Some(at) = items.iter().position(|item| *item == thing) {
+                    items.remove(at);
+                }
+            }
         }
-        self.changed(Read::Location(object))?;
+        match to {
+            None => self.world.object_mut(object).props.remove(&key),
+            Some(to) => self.world.object_mut(object).props.insert(key, Value::Object(to)),
+        };
+        if let Some(to) = to {
+            let held = self.world.object_mut(to).props.entry(list).or_insert_with(|| Value::List(Default::default()));
+            if let Value::List(items) = held {
+                let items = Rc::make_mut(items);
+                if playing {
+                    // The latest first
+                    items.push_front(thing);
+                } else {
+                    // Until play begins, in the order they were written
+                    let at = items.partition_point(|item| matches!(item, Value::Object(id) if *id < object));
+                    items.insert(at, thing);
+                }
+            }
+        }
+        self.changed(Read::Property(object, key))?;
         for holder in [from, to].into_iter().flatten() {
-            self.changed(Read::Contents(holder))?;
+            self.changed(Read::Property(holder, list))?;
         }
         Ok(())
     }

@@ -150,6 +150,44 @@ fn arithmetic_binds_as_usual() {
 }
 
 #[test]
+fn a_property_can_have_an_inverse() {
+    let pair = "owner is a property\nbelongings is the inverse of owner\n";
+    let source = format!("{pair}The king is a person\nThe queen is a person\nThe crown is an item in the den\nThe ring is an item in the den\nThe orb is an item in the den\n\
+        ring's owner is king\ncrown's owner is king\n\
+        when king's belongings becomes empty, say \"Broke!\"\n\
+        when typing \"give\", ring's owner is queen\nwhen typing \"rob\", crown's owner is nothing\nwhen typing \"back\", crown's owner is king\nwhen typing \"orb\", orb's owner is king\n\
+        when typing \"who\", say \"King: [king's belongings]. Queen: [queen's belongings]. Orb: [orb's owner].\"\n\
+        when typing \"add\", add orb to king's belongings\nwhen typing \"number\", orb's owner is 5");
+    let said = play(&source, 1, &["who", "give", "rob", "undo", "who", "rob", "who", "back", "orb", "who", "add", "number"]);
+    // Until play begins, in the order they were written, and then the latest first
+    assert_eq!(said[0], "King: crown and ring. Queen: nothing. Orb: .");
+    assert_eq!(said[2], "Broke!");
+    assert_eq!(said[4], "King: crown. Queen: ring. Orb: .");
+    assert_eq!(said[6], "King: nothing. Queen: ring. Orb: .");
+    assert_eq!(said[9], "King: orb and crown. Queen: ring. Orb: king.");
+    assert!(said[10].contains("belongings is the inverse of owner, so it can't be changed itself"), "{}", said[10]);
+    assert!(said[11].contains("owner has an inverse, so it can only be a thing or nothing"), "{}", said[11]);
+    assert!(error("owner is a property\nThe king is a person\nking's owner is king\nbelongings is the inverse of owner").contains("before giving either to anything"));
+    assert!(error(&format!("{pair}things is the inverse of owner")).contains("owner already has an inverse"));
+    // A kind doesn't pass one on, and other pairs can go in a circle
+    assert_eq!(says(&format!("{pair}dog is a kind of item\nThe king is a person\ndog's owner is king\nRex is a dog\nking's owner is king\nsay type of Rex's owner\nsay king's owner")), "nothing\nking\n");
+}
+
+#[test]
+fn location_is_a_property_like_any_other() {
+    let source = "The box is an item in the den\nThe cup is an item in the box\nThe pea is an item in the cup\n\
+        when the pea's location becomes the player, say \"Yours.\"\n\
+        when typing \"grab\", pea's location is player\nwhen typing \"where\", say \"[pea's location], [cup's contents], [nothing's location], [count of nothing's contents]\"\n\
+        when typing \"stuff\", box's location is pea\nwhen typing \"stow\", move box to cup";
+    let said = play(source, 1, &["where", "stuff", "stow", "grab", "where", "i"]);
+    assert_eq!(said[0], "Cup, pea, , 0");
+    assert!(said[1].contains("the box can't be put inside itself"), "{}", said[1]);
+    assert!(said[2].contains("the box can't be put inside itself"), "{}", said[2]);
+    assert_eq!(said[3], "Yours.");
+    assert_eq!(said[5], "You are carrying a pea.");
+}
+
+#[test]
 fn a_story_can_add_levels() {
     // Just before *, just after it, and just before +, which are in order
     let defs = "level power is before multiplicative\nlevel digits is after multiplicative // like this\nlevel sum is before additive\n\

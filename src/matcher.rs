@@ -1061,7 +1061,11 @@ impl Matcher {
                         None => continue,
                     }
                 };
-                let score = Score { literal: words.len() as u32, patterns: 1, ..Score::default() };
+                // A property is seldom named on its own, so a pattern with
+                // its name in is preferred: "x is location of y" isn't the
+                // way called location from y
+                let alone = matches!(node, Node::Literal(_)) as u32;
+                let score = Score { literal: words.len() as u32 - alone, patterns: 1, ..Score::default() };
                 add(found, pos, Reading { end, level: PRIMARY, score, node: Rc::new(node), verb: pos });
             }
         }

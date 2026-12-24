@@ -693,7 +693,6 @@ impl Vm {
 
     pub(crate) fn get_in(&mut self, place: Place, mode: Mode) -> Outcome {
         match place {
-            Place::Location(_) => fault("where a thing is is asked for by @location"),
             Place::Cell(id) => match self.world.cells.get(&id).cloned() {
                 Some(value) => self.run_in(value, mode),
                 None => fault("this was made by let in a block that has ended"),
@@ -733,18 +732,18 @@ impl Vm {
         let held = match place {
             Place::Variable(id) => self.world.variables.get_mut(id as usize),
             Place::Cell(id) => Rc::make_mut(&mut self.world.cells).get_mut(&id),
+            Place::Property(_, key) if self.world.side(key).is_some() => None,
             Place::Property(object, key) => {
                 let held = self.world.objects[object as usize].props.get(&key);
                 if matches!(held, Some(Value::List(_))) { self.world.object_mut(object).props.get_mut(&key) } else { None }
             }
-            Place::Location(_) => None,
         };
         if let Some(Value::List(items)) = held {
             let result = change(Rc::make_mut(items));
             match place {
                 Place::Variable(id) => self.changed(Read::Variable(id))?,
                 Place::Property(object, key) => self.changed(Read::Property(object, key))?,
-                Place::Cell(_) | Place::Location(_) => {}
+                Place::Cell(_) => {}
             }
             return Ok(result);
         }

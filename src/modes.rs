@@ -250,9 +250,14 @@ impl Checker {
         match (call.name(), args, usage) {
             ("run", [what], _) => return self.part(vm, what, usage, inside),
             ("address-of", [what], _) => return self.check(vm, what, Use::Place, inside),
-            ("peek" | "location", [of], Use::Place) => return self.check(vm, of, ASK, inside),
+            ("peek", [of], Use::Place) => return self.check(vm, of, ASK, inside),
             (_, _, Use::Place) => return refused(usage),
-            ("fact" | "deed", [ask, ..], ASK) => return self.part(vm, ask, ASK, inside),
+            ("fact" | "deed", [ask, ..], ASK) => {
+                if let Some(message) = fails(vm, ask) {
+                    return wrong(message);
+                }
+                return self.part(vm, ask, ASK, inside);
+            }
             ("fact" | "deed", _, _) => {
                 let how = args.get(if usage == TELL { 1 } else { 2 });
                 let Some(how) = how else { return refused(usage) };

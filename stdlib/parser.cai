@@ -74,7 +74,7 @@ match in root: #command-start (answer: choice) #command-end = @retry(pending, an
 // Where the things a command names are looked for. A hole such as
 // [item: held] looks in "things held", and a story can make its own.
 
-def things held = @contents(player)
+def things held = player's contents
 def things visible = everything visible
 def things reachable = everything visible
 def things ground = everything in player's location
@@ -84,7 +84,7 @@ def things directions = all instances of direction
 def things all-visible = everything visible where it is not player and it is not scenery
 def things all-reachable = things all-visible
 def things all-ground = things to take in player's location
-def things to take in (holder) = @flatten(each of @contents(holder) as one, things to take at one)
+def things to take in (holder) = @flatten(each of holder's contents as one, things to take at one)
 def things to take at (one) {
   if one is a gen-actor {
     empty list

@@ -22,8 +22,6 @@ use std::rc::Rc;
 pub enum Read {
     Variable(u32),
     Property(u32, u32),
-    Location(u32),
-    Contents(u32),
     Kind(u32),
     Name(u32),
     /// Which things there are.
@@ -61,6 +59,9 @@ impl Vm {
     pub fn looked_up(&mut self, object: u32, property: Option<u32>) {
         if self.reads.is_none() {
             return;
+        }
+        if let Some(property) = property.filter(|p| self.world.side(*p).is_some()) {
+            return self.looked_at(Read::Property(object, property));
         }
         let mut at = Some(object);
         while let Some(id) = at {

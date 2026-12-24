@@ -75,8 +75,8 @@ fn is_plain(node: &Node) -> bool {
             ParseNumber | Template | CharFromCode | Render | ConcatText | List | Add | Subtract | Multiply | Divide | Remainder | Less | Equal
                 | Not | Type | Map | Filter | ConcatLists | Flatten | Count | Contains | SliceFrom | Range | Without | Shuffle | Sort | Reverse
                 | Indefinite | EnglishList | Possessive | SingularVerb | PluralVerb | Mentioned | OnlyAsking | DeclareObject | Instantiate
-                | IsInstance | Instances | Location | Contents | Name | Proper | Random | Turn | SearchHistory | JustHappened | WasTrueSince
-                | PrintLine | Print | Poke | Move | While | CatchStop | AddressOf
+                | IsInstance | Instances | Name | Proper | Random | Turn | SearchHistory | JustHappened | WasTrueSince | PrintLine | Print | Poke
+                | While | CatchStop | AddressOf
         ),
         Node::Once(inner) => is_plain(inner),
         _ => false,
@@ -365,7 +365,7 @@ fn is_quiet_call(call: HostCall) -> bool {
         || matches!(
             call,
             Range | Without | Sort | Reverse | Flatten | Possessive | SingularVerb | PluralVerb | Mentioned | OnlyAsking | IsInstance | Instances
-                | VariableAddress | PropertyAddress | Peek | Location | Contents | It | Name | Proper | Turn | AddressOf
+                | VariableAddress | PropertyAddress | Peek | It | Name | Proper | Turn | AddressOf
         )
 }
 

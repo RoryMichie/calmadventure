@@ -66,9 +66,6 @@ pub fn story(world: &World, length: usize) -> String {
         if let Some(parent) = object.parent {
             let _ = write!(out, ", a kind of {}", thing(parent));
         }
-        if let Some(location) = object.location {
-            let _ = write!(out, ", in {}", thing(location));
-        }
         out.push('\n');
         for (key, held) in &object.props {
             let name = if *key >= OBJECT_KEYS { thing(key - OBJECT_KEYS) } else { world.properties[*key as usize].clone() };

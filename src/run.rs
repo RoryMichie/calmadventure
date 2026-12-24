@@ -427,10 +427,6 @@ impl Vm {
                     Value::Place(place) => Ok(place),
                     _ => fault("this can't be changed"),
                 },
-                HostCall::Location => match self.exec(chunk, at, env, Mode::Ask)? {
-                    Value::Object(id) => Ok(Place::Location(id)),
-                    _ => fault("only things can be put somewhere"),
-                },
                 _ => fault(ONLY_ASKED),
             },
             _ => fault(ONLY_ASKED),
