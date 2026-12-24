@@ -67,7 +67,7 @@ pub fn fault<T>(message: impl Into<String>) -> Result<T, Signal> {
 }
 
 /// Groups the VM looks in by name, which may be empty.
-const KNOWN_GROUPS: &[&str] = &["phrase", "root", "declaration", "blank", "skim", "tail", "command", "pronoun", "verbatim"];
+const KNOWN_GROUPS: &[&str] = &["phrase", "root", "declaration", "whitespace", "delimited", "tail", "command", "pronoun", "string"];
 
 const MOST_MENTIONED: usize = 64;
 
@@ -88,6 +88,8 @@ pub struct Vm {
     pub(crate) matching: usize,
     pub(crate) stream: Rc<Vec<Sym>>,
     misunderstanding: bool,
+    /// The guards now being compiled, whose patterns can't be used yet.
+    pub(crate) guarding: Vec<usize>,
     pub(crate) depth: usize,
     /// What `@bind-name` last named, until it is taken up by what knows it.
     pub(crate) named: BTreeMap<Name, Value>,
@@ -132,6 +134,7 @@ impl Vm {
             matching: 0,
             stream: Rc::new(Vec::new()),
             misunderstanding: false,
+            guarding: Vec::new(),
             depth: 0,
             named: BTreeMap::new(),
             struck: false,

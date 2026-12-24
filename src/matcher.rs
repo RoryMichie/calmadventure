@@ -210,7 +210,7 @@ impl Matcher {
         loop {
             match self.at(pos) {
                 Some(c) if is_blank(c) => pos += 1,
-                Some(c) if could_start(vm, "blank", c) => match self.longest(vm, pos, "blank") {
+                Some(c) if could_start(vm, "whitespace", c) => match self.longest(vm, pos, "whitespace") {
                     Some(end) if end > pos => pos = end,
                     _ => return pos,
                 },
@@ -234,15 +234,15 @@ impl Matcher {
     }
 
     /// The end of the statement at `pos`, without understanding it: the
-    /// first line end that no `skim` pattern (a quote, a block) covers.
-    pub fn skim_line(&mut self, vm: &mut Vm, mut pos: usize, stop: Option<&[Sym]>) -> usize {
+    /// first line end that no `delimited` pattern (a string, a block) covers.
+    pub fn statement_end(&mut self, vm: &mut Vm, mut pos: usize, stop: Option<&[Sym]>) -> usize {
         loop {
             pos = self.skip_blank(vm, pos);
             let Some(c) = self.at(pos) else { return pos };
             if c == '\n' as Sym || stop.is_some_and(|s| self.literal(pos, s)) {
                 return pos;
             }
-            let covered = if could_start(vm, "skim", c) { self.longest(vm, pos, "skim") } else { None };
+            let covered = if could_start(vm, "delimited", c) { self.longest(vm, pos, "delimited") } else { None };
             pos = covered.filter(|end| *end > pos).unwrap_or(pos + 1);
         }
     }
@@ -527,10 +527,24 @@ impl Matcher {
             args[i].1 = Arg::Run(kept?);
             return Some(args);
         }
+        // Compiling a guard, or what it calls, can come to the pattern it
+        // guards: the 2 in `(n: digits) provided n mod 2 is 0`. That can't
+        // be decided yet, so the pattern isn't used there
+        if vm.guarding.contains(&guard) {
+            return None;
+        }
+        vm.guarding.push(guard);
+        let compiled = vm.code(guard);
+        let settled = self.runs_now || vm.settled_def(guard, 0);
+        vm.guarding.pop();
+        if let Err(message) = compiled {
+            self.fault = Some(Signal::Fault(message));
+            return None;
+        }
         // Source is read long before it runs, so a guard there can only
         // test what will never be different
         let known = self.runs_now
-            || (vm.settled_def(guard, 0)
+            || (settled
                 && args.iter().all(|(_, arg)| match arg {
                     Arg::Run(node) | Arg::Unrun(node) => vm.settled(node, false, 0),
                 }));
@@ -859,7 +873,7 @@ impl Matcher {
                     }
                     let readings = self.group(vm, at, &"declaration".into(), 0);
                     found.extend(best(at, &readings).map(|r| r.node));
-                    at = self.skim_line(vm, at, follow);
+                    at = self.statement_end(vm, at, follow);
                 }
                 vec![(at, Arg::Run(Rc::new(Node::Block(found))), none)]
             }

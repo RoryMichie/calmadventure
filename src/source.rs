@@ -2,7 +2,7 @@
 //! passes. The first pass takes in every definition and declared name, so
 //! that ordinary patterns and names can be used before the line that makes
 //! them. The second runs the statements in order. A definition that
-//! changes how text is divided up (`blank`, `skim`) counts from the next
+//! changes how text is divided up (`whitespace`, `delimited`) counts from the next
 //! line, since finding the lines depends on it.
 
 use crate::host::HostCall;
@@ -176,7 +176,7 @@ impl Vm {
                 }
                 Some(Err(message)) => {
                     self.errors.push(format!("{file}:{}: {message}", line_of(pos)));
-                    pos = matcher.skim_line(self, pos, None);
+                    pos = matcher.statement_end(self, pos, None);
                     continue;
                 }
                 None => {}
@@ -196,7 +196,7 @@ impl Vm {
                 perhaps.extend(self.perhaps.drain(..).map(|name| (name, pos)));
             }
             statements.push(pos);
-            pos = Matcher::new(input.clone(), Vec::new()).skim_line(self, pos, None);
+            pos = Matcher::new(input.clone(), Vec::new()).statement_end(self, pos, None);
         }
         self.declare_set(&input, perhaps);
         let breaks = Rc::new(breaks.clone());
@@ -299,7 +299,7 @@ impl Vm {
                 hash = (hash ^ byte as u64).wrapping_mul(0x0000_0100_0000_01b3);
             }
         };
-        let has_quotes = self.world.groups.contains_key("verbatim");
+        let has_quotes = self.world.groups.contains_key("string");
         let mut pos = 0;
         while pos < input.len() {
             let after = matcher.skip_lines(self, pos);
@@ -311,7 +311,7 @@ impl Vm {
                 pos = after;
                 continue;
             }
-            let quoted = if has_quotes { matcher.longest(self, pos, "verbatim") } else { None };
+            let quoted = if has_quotes { matcher.longest(self, pos, "string") } else { None };
             let end = quoted.filter(|e| *e > pos).unwrap_or(pos + 1);
             for sym in &input[pos..end] {
                 feed(if quoted.is_some() { *sym } else { lower(*sym) });
@@ -396,7 +396,18 @@ impl Vm {
         let before_test = if routine { " when " } else { " provided " };
         let mut p = at;
         let mut test = None;
+        // One in a group can be only a pattern, where that is all that
+        // matters. Leaving out what a command does is still a mistake
+        let bodiless = !["phrase", "root", "command"].contains(&&*group);
+        let mut only_head = None;
         let (head_end, body_start, tail) = loop {
+            if bodiless && p > at {
+                let after = matcher.skip_blank(self, p);
+                if after >= input.len() || input[after] == '\n' as Sym {
+                    only_head = Some(after);
+                    break (p, p, false);
+                }
+            }
             if p >= line_end {
                 return Err(format!("a {what} needs = and what it means, or a block"));
             }
@@ -413,7 +424,7 @@ impl Vm {
                 p += 1;
             }
         };
-        let end = matcher.skim_line(self, body_start, None);
+        let end = only_head.unwrap_or_else(|| matcher.statement_end(self, body_start, None));
         let elems = parse_pattern(&input[at..test.unwrap_or(head_end)], false, &self.world.levels)?;
         let mut names: Vec<&Name> = Vec::new();
         for elem in &elems {
@@ -449,7 +460,10 @@ impl Vm {
             routine,
             when: None,
             instead: is_instead,
-            body: body(body_start, end, if tail { "tail" } else { "phrase" }),
+            body: match only_head {
+                Some(_) => Body::Source { text: Rc::new(chars("@nothing()")), line, group: "phrase".into() },
+                None => body(body_start, end, if tail { "tail" } else { "phrase" }),
+            },
             file: file.into(),
             line,
             compiled: Default::default(),

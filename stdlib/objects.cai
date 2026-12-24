@@ -14,16 +14,16 @@ match (name: property) is an adjective = nothing
 match (name: property) is a property = nothing
 
 // Several at once: suit, rank and worth are properties
-match in declaration: (names: new-properties) are properties = nothing
-match in declaration: (names: new-properties) are adjectives = nothing
+match in declaration: (names: new-properties) are properties
+match in declaration: (names: new-properties) are adjectives
 match in new-properties: (name: fresh) = @declare-property(name)
 match in new-properties: (name: fresh), (rest: new-properties) = @declare-property(name)
 match in new-properties: (name: fresh) and (rest: new-properties) = @declare-property(name)
 match (names: properties) are properties = nothing
 match (names: properties) are adjectives = nothing
-match in properties: (name: property) = nothing
-match in properties: (name: property), (rest: properties) = nothing
-match in properties: (name: property) and (rest: properties) = nothing
+match in properties: (name: property)
+match in properties: (name: property), (rest: properties)
+match in properties: (name: property) and (rest: properties)
 
 // A property that holds a thing can have an inverse, which is the list of
 // all the things that hold this one in it. Changing the first changes the

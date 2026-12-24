@@ -38,7 +38,9 @@ replace def shout (words) = say words
 
 A `match` says how words are read. It works on source or on what a player typed, before anything runs, and can take code, new names and words that mean nothing elsewhere. A `def` makes a routine. It works on values while the game runs, and its heading says how to call it, so nobody writes a `match` for one.
 
-In both, the body is one phrase after ` = `, or a block. One with the same head as another is an error unless it says `replace`, and then everything already using the old one follows the new.
+In both, the body is one phrase after ` = `, or a block. A `match` in a group can leave it out, as `match in preposition: to/with` does, where all that matters is that the words are there. Its value is then nothing. In `root` and `command` it can't be left out, nor in a `match` that names no group.
+
+One with the same head as another is an error unless it says `replace`, and then everything already using the old one follows the new.
 
 A `def` has only plain holes, no group and no level. Its level is `call`, or `infix` if it begins with a hole, or `comparison` if it also has `is` or `are` in it, as other facts do.
 
@@ -107,7 +109,7 @@ match in even: (n: number) provided n mod 2 is 0 = n
 
 `number` is a group in the standard library: digits, or words up to a million.
 
-What follows `provided` is a question about what the holes hold. If it fails, this isn't a reading, and the matcher looks for another. Where a word could mean several things, those that pass are kept, so a guard can save a question. The guard is part of the head: the same pattern can be defined several times with different ones.
+What follows `provided` is a question about what the holes hold. If it fails, this isn't a reading, and the matcher looks for another. Where a word could mean several things, those that pass are kept, so a guard can save a question. The guard is part of the head: the same pattern can be defined several times with different ones. A pattern can't be used in its own guard.
 
 A command runs as soon as it is matched, so its guards can look at anything in the world. Source runs later, so a guard there is only tried on what can't change by then, such as `6` or `2 + 2`; `gold` is refused.
 
@@ -125,11 +127,11 @@ A pattern's level is its precedence. From the tightest, they are `primary`, `pos
 
 Most languages have a lexer, which knows what comments, strings and brackets are before anything else happens. Here those are patterns like any other, so the matcher has three groups that it uses for itself:
 
-* `blank`: what counts as space, besides spaces and tabs. Wherever a pattern allows a space, anything in this group can be there too, and is ignored. Comments are the only one: `match in blank: //(text: rest) = @nothing()` in `boot.cai`.
-* `skim`: what a statement can continue through. The compiler has to know where each statement ends before it can read any, and a statement ends at the first line end that isn't inside one of these. The kernel has two, a block in braces and a quote.
-* `verbatim`: a quote. The kernel's `skim` patterns use it, and so does the check for whether two files are the same, since spacing counts inside quotes.
+* `whitespace`: what counts as space, besides spaces and tabs. Wherever a pattern allows a space, anything in this group can be there too, and is ignored. Comments are the only one: `match in whitespace: //(text: rest)` in `boot.cai`.
+* `delimited`: what a statement can continue through. The compiler has to know where each statement ends before it can read any, and a statement ends at the first line end that isn't inside one of these. The kernel has two, a block in braces and a quote.
+* `string`: a quote. The kernel's `delimited` patterns use it, and so does the check for whether two files are the same, since spacing counts inside quotes.
 
-To find the end of a statement, the compiler goes along it a character at a time. At each, it passes over anything `blank`. If it is then at a line end, the statement is over. Otherwise it tries `skim`: if something there matches, it goes to the end of that, and if not, on by one character. So with
+To find the end of a statement, the compiler goes along it a character at a time. At each, it passes over any `whitespace`. If it is then at a line end, the statement is over. Otherwise it tries `delimited`: if something there matches, it goes to the end of that, and if not, on by one character. So with
 
 ```
 when typing "wave" {
@@ -139,15 +141,15 @@ when typing "wave" {
 
 it goes over `"wave"` as a quote, and from `{` to its own `}` as a block, in which the other `}` is inside a quote and doesn't count.
 
-All that is used is where a match ends. Its value isn't, so the body never runs, and is `@nothing()` only because a match has to have one. Nothing is understood at this stage either: `{ nonsense }` is skimmed perfectly well, and the mistake is found when the statement is read.
+All that is used is where a match ends, so these are patterns with no body. Nothing is understood at this stage: the end of `{ nonsense }` is found perfectly well, and the mistake is found when the statement is read.
 
-`brace-skim`, `text-skim` and `bracket-skim` aren't special. They are helpers in the kernel for what can be inside a block, a quote, and the square brackets in a quote. They are separate because different characters matter in each. They refer to each other, which is how the code in a quote's square brackets can have a quote of its own.
+`braces`, `quotes` and `brackets` aren't special. They are helpers in the kernel for what can be inside a block, a quote, and the square brackets in a quote. They are separate because different characters matter in each. They refer to each other, which is how the code in a quote's square brackets can have a quote of its own.
 
-A new kind of bracket or quote only needs a `skim` of its own if it can go over a line end, or have an unmatched brace or quotation mark in it.
+A new kind of bracket or quote only needs to be in `delimited` if it can go over a line end, or have an unmatched brace or quotation mark in it.
 
 ## Order
 
-A file is read twice. The first pass takes in definitions, declared names and the files it uses; the second runs its statements in order. So patterns and names can be used before the line that makes them, and values can't. Patterns in `blank` (what counts as space) and `skim` (what a line end doesn't end) count from the next line, since dividing a file into lines depends on them.
+A file is read twice. The first pass takes in definitions, declared names and the files it uses; the second runs its statements in order. So patterns and names can be used before the line that makes them, and values can't. Patterns in `whitespace` and `delimited` count from the next line, since dividing a file into lines depends on them.
 
 `use` ignores a file whose words have been read before, whatever its name, spacing or comments. A file is looked for beside the one using it, then in the standard library.
 

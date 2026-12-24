@@ -3,10 +3,7 @@
 // test of what "it" is. Asking matches things against it. Telling needs a
 // thing, so there it has to be made into one, with "random".
 
-match in some: a = nothing
-match in some: an = nothing
-match in some: some = nothing
-match in some: any = nothing
+match in some: a/an/some/any
 
 // What can come before the class: a visible lit lamp. A quality is anything
 // that a match or def says something can be, as "(x) is heavy" does.

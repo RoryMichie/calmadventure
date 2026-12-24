@@ -622,8 +622,36 @@ fn nothing_cares_about_case_but_quotes() {
 
 #[test]
 fn new_punctuation_can_be_defined() {
-    let source = "match in skim: <<(text: raw except <>)>> = nothing\nmatch <<(text: raw except <>)>> = @concat-text(\"*\", text, \"*\")\nsay <<one, two { three>>";
+    let source = "match in delimited: <<(text: raw except <>)>>\nmatch <<(text: raw except <>)>> = @concat-text(\"*\", text, \"*\")\nsay <<one, two { three>>";
     assert_eq!(says(source), "*one, two { three*\n");
+}
+
+#[test]
+fn a_guard_can_have_in_it_what_its_pattern_matches() {
+    // Reading the 2 tries the pattern, which needs the guard
+    let source = "match in even: (n: digits) provided @parse-number(n) mod 2 is 0 = n\nmatch (x: even) ok = say \"Even.\"\n4 ok";
+    assert_eq!(says(source), "Even.\n");
+    // The same by way of a routine
+    let source = "match in even: (n: digits) provided is-even of n = n\ndef is-even of (n) = @parse-number(n) mod 2 is 0\nmatch (x: even) ok = say \"Even.\"\n4 ok";
+    assert_eq!(says(source), "Even.\n");
+    let source = "match in even: (n: digits) provided @parse-number(n) mod 2 is 0 = n\nmatch (x: even) ok = say \"Even.\"\nwhen typing \"count [n: even]\", say \"[n] it is.\"";
+    assert_eq!(play(source, 1, &["count 6"]), ["6 it is."]);
+    // A mistake in one is still told
+    let message = error("match in even: (n: digits) provided glorp 2 = n\nmatch (x: even) ok = say \"Even.\"\n4 ok");
+    assert!(message.contains("glorp"), "{message}");
+}
+
+#[test]
+fn a_match_in_a_group_can_be_only_a_pattern() {
+    let source = "match in please: please/kindly // = not this\nmatch in please: if you would\nmatch in braced: {(inside: many please)}  \nmatch (x: please) wave = say \"[@type(x)]\"\nmatch (x: braced) nod = say \"Nod.\"\nkindly wave\nif you would wave\n{please} nod";
+    assert_eq!(says(source), "Nothing\nNothing\nNod.\n");
+    // With a guard, and replacing one
+    let source = "match in even: (n: digits) provided @parse-number(n) mod 2 is 0\nmatch (x: even) ok = say \"Even.\"\nmatch (n: digits) ok = say \"Odd.\"\n4 ok\n3 ok\nmatch in w: a\nreplace match in w: a = \"b\"\nmatch show (x: w) = say x\nshow a";
+    assert_eq!(says(source), "Even.\nOdd.\nb\n");
+    for source in ["match wave", "match in command: wave", "match in root: #status", "match at call: wave (x)", "def wave", "match in please:"] {
+        let message = error(source);
+        assert!(message.contains("needs = and what it means"), "{source}: {message}");
+    }
 }
 
 #[test]

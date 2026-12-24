@@ -36,12 +36,12 @@ def do each of (several) {
 
 // How the player says so, where a hole says each: [item: each held]
 
-match in everything: all/everything = nothing
-match in except: but/except = nothing
-match in except: except for = nothing
-match in and-more: and = nothing
-match in and-more: , = nothing
-match in and-more: , and = nothing
+match in everything: all/everything
+match in except: but/except
+match in except: except for
+match in and-more: and
+match in and-more: ,
+match in and-more: , and
 
 // An answer to "Which do you mean"
 

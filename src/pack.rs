@@ -64,7 +64,7 @@ fn packed(world: &World, release: bool, inline: bool) -> Option<World> {
         vm: &mut vm,
     };
     reach.group("root".into());
-    reach.group("blank".into());
+    reach.group("whitespace".into());
     let mut values = Vec::new();
     each_value(reach.vm, |_, value| values.push(value.clone()));
     values.iter().for_each(|value| reach.value(value));

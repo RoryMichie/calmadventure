@@ -810,15 +810,15 @@ A command can be written this way too: `when typing "hug [x: visible]"` is `matc
 
 These take two more groups, which are about finding where things end and not what they mean:
 
-* `blank` is what counts as space, such as a comment.
-* `skim` is what a line can end inside without ending the statement, such as a block.
+* `whitespace` is what counts as space, such as a comment.
+* `delimited` is what a line can end inside without ending the statement, such as a block.
 
 This adds a quote that can go over several lines, and a comment that can go in the middle of one:
 
 ```cas
-match in skim: <<(text: raw except >)>> = nothing
+match in delimited: <<(text: raw except >)>>
 match <<(text: raw except >)>> = text
-match in blank: ~(text: raw except ~)~ = nothing
+match in whitespace: ~(text: raw except ~)~
 
 say ~ twice, for luck ~ <<Two
 lines>>
@@ -828,7 +828,7 @@ Two
 lines
 ```
 
-`raw except >` is a run of characters up to a `>`, whatever they are. The first match only says that `<<` to `>>` stays together. The second says what it means. Without the first, the statement would be `say <<Two`. The bodies of matches in `skim` and `blank` never run, so they are `nothing`.
+`raw except >` is a run of characters up to a `>`, whatever they are. The first match only says that `<<` to `>>` stays together. The second says what it means. Without the first, the statement would be `say <<Two`. The first and last have no `=`, since only the pattern matters. Any `match in` a group of your own can leave it out too.
 
 "Dividing up a file" in `design.md` has the details.
 

@@ -59,14 +59,7 @@ replaced is a bool // whether a rule did it instead of the usual ones
 // What is being done, in the four forms it comes in. Told, one of these is
 // a list of the action and what it is done to and with.
 
-match in preposition: to = nothing
-match in preposition: with = nothing
-match in preposition: in = nothing
-match in preposition: on = nothing
-match in preposition: into = nothing
-match in preposition: onto = nothing
-match in preposition: from = nothing
-match in preposition: about = nothing
+match in preposition: to/with/in/on/into/onto/from/about
 
 match in objects: (what: closure description up to postfix) = @fact(@with-it(done to, what), @list(@tell(what), nothing))
 match in objects: (between: preposition) (other: closure description up to postfix) = @fact(@with-it(done with, other), @list(nothing, @tell(other)))
@@ -186,8 +179,7 @@ def checked (actions) {
 
 level exception is after or
 match at exception: (x: closure) unless (y: private closure) = @and(x, @not(y))
-match in each-turn: each turn = nothing
-match in each-turn: every turn = nothing
+match in each-turn: each/every turn
 match (when: each-turn) (body: tail) = when every turn, body
 match (when: each-turn) if (test: closure question) (body: tail using test) = when every turn {@if(test, body)}
 match (when: each-turn) unless (test: closure private question) (body: tail) = when every turn {@if(@not(test), body)}

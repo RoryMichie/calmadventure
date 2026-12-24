@@ -1,4 +1,4 @@
-match in blank: //(text: rest) = @nothing()
+match in whitespace: //(text: rest)
 
 // Read before every story, so that it can begin with a comment and a use.
 
