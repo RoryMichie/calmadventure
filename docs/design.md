@@ -353,6 +353,7 @@ The status line is what the root pattern `#status` says. A story changes it with
 Between turns, the other program can also send `{"type": "debug", "id": 1, ...}`, and gets a `debug` with the same id back. RemGlk has nothing like it. `debug.rs` lists what can be asked:
 
 * `open` gives what is inside a node of a tree: the variable pile, things and the pattern pile, or the last turn. In a turn, each deployment has its holes, what it deployed itself, and its opcodes if it had any of its own. Nodes are made as they are opened, so the tree can go round for ever: a lamp is in a desk that has a lamp in it.
+* `find` looks for a line by how it begins, and gives the way there. It goes outward from a place: beside it, inside it, inside what is beside it, then the same from whatever it is in. Everything has one place of its own, so references aren't followed, except from where the search began.
 * `edit` and `set` change a value. They go through the same setters as the story does, so that both ends of a relation agree and rules about `becomes` run. A change is a turn as far as `undo` is concerned. One that goes wrong never happened.
 * `read` says how a line would be read, what else fits it and why that lost, and what nearly fits.
 

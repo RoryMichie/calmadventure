@@ -210,6 +210,56 @@ fn the_last_turn_can_be_gone_over() {
     });
 }
 
+impl Debugging {
+    /// The texts on the way to what is found from a place.
+    fn find(&mut self, from: &[&str], text: &str, nth: usize) -> Vec<String> {
+        let among: Vec<Value> = self.open("root").iter().map(|node| node["key"].clone()).collect();
+        let way: Vec<String> = (1..=from.len()).map(|length| self.at(&from[..length])).collect();
+        let reply = self.ask(json!({ "find": text, "among": among, "way": way, "nth": nth }));
+        let mut nodes = self.open("root");
+        let mut texts = Vec::new();
+        for (index, key) in reply["way"].as_array().unwrap().iter().enumerate() {
+            texts.push(nodes.iter().find(|node| node["key"] == *key).unwrap()["text"].as_str().unwrap().into());
+            nodes = reply["levels"][index].as_array().cloned().unwrap_or_default();
+        }
+        texts
+    }
+}
+
+#[test]
+fn typing_finds_what_is_closest() {
+    debugging(|game| {
+        let last = |way: Vec<String>| way.last().cloned().unwrap_or_default();
+        // Beside it, then inside it, then inside the others
+        assert_eq!(game.find(&LAMP, "b", 0), ["entity", "item", "container", "box"]);
+        assert_eq!(game.find(&LAMP, "loc", 0), ["entity", "item", "lamp", "location, thing, den"]);
+        // Further out, and into what nobody has opened
+        assert_eq!(game.find(&LAMP, "gold", 0), ["variable pile", "gold, number, 2"]);
+        assert_eq!(game.find(&["variable pile", "gold"], "HEALTH", 0), ["entity", "item", "gen-actor", "person", "Bob", "health, number, 10"]);
+        assert!(last(game.find(&["variable pile"], "take/get (", 0)).starts_with("take/get (item: each ground), match"));
+        // Another thing is followed only from where it is referred to, and
+        // what is beside it counts even where the tree has gone round
+        let location = below(&LAMP, "location");
+        assert_eq!(game.find(&location, "contents", 0), ["entity", "item", "lamp", "location, thing, den", "contents, list, player, lamp, box, Bob"]);
+        let round = [&location[..], &["contents", "lamp", "description"]].concat();
+        assert_eq!(game.find(&round, "location", 0)[4..], ["contents, list, player, lamp, box, Bob", "lamp", "location, thing, den"]);
+        // A letter goes on to another, and more than one can stay
+        assert_ne!(last(game.find(&LAMP, "l", 0)), "lamp");
+        assert_eq!(game.find(&LAMP, "la", 0), ["entity", "item", "lamp"]);
+        // Each once, and then the first again
+        let mut met = HashSet::new();
+        let first = game.find(&LAMP, "health", 0);
+        let count = (0..50).take_while(|nth| {
+            let way = game.find(&LAMP, "health", *nth);
+            *nth == 0 || way != first && met.insert(way)
+        }).count();
+        assert!((1..50).contains(&count));
+        assert_eq!(game.find(&LAMP, "health", count), first);
+        assert!(game.find(&LAMP, "wibble", 0).is_empty());
+        assert_eq!(game.ask(json!({ "find": "l", "among": ["nowhere"], "way": [] }))["error"], "There is no such place.");
+    });
+}
+
 #[test]
 fn a_line_can_be_tried() {
     debugging(|game| {

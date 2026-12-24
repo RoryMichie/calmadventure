@@ -15,6 +15,11 @@
 //!   `thing` it is, if it is one.
 //! * `set`, a node's key, with a type (`as`) and `value`, or the number of a
 //!   `thing`. Gives the node's new `text`. It is a turn to undo.
+//! * `find`, the start of a node's text, to look for outward from a place in
+//!   a tree: `among` is the keys at its root, and `way` those from there to
+//!   the place. `nth` is how many to pass over. Gives the `way` to the one it
+//!   found, or an empty one, and the `levels` there: the nodes inside each
+//!   but the last.
 //! * `read`, a line. Gives `nodes`, for how it would be read and what came
 //!   close, without doing any of it.
 //!
@@ -34,11 +39,12 @@ use crate::vm::{fault, Mode, Outcome, Request, Signal, Vm};
 use crate::world::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
+use std::collections::{HashSet, VecDeque};
 use std::rc::Rc;
 
 /// Where a node is. This is all there is to one: the rest is worked out
 /// whenever it is asked for.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 enum Key {
     Root,
     Variables,
@@ -96,6 +102,8 @@ struct Line {
 
 /// The longest a line of the tree gets.
 const LONGEST: usize = 300;
+/// How many nodes `find` goes through before it gives up.
+const MOST_LOOKED_AT: usize = 50_000;
 /// How many patterns that nearly fitted a line to tell of.
 const NEAREST: usize = 10;
 
@@ -156,7 +164,87 @@ impl Game {
             let keys = aside(vm, |vm| debugger.read(vm, &line));
             return (json!({ "nodes": self.nodes(keys) }), None);
         }
+        if let Some(text) = asked["find"].as_str() {
+            let keys = |name: &str| -> Option<Vec<Key>> {
+                asked[name].as_array()?.iter().map(|key| serde_json::from_str(key.as_str()?).ok()).collect()
+            };
+            let (Some(among), Some(way)) = (keys("among"), keys("way")) else { return failed("There is no such place.".into()) };
+            let way = self.closest(text, among, &way, asked["nth"].as_u64().unwrap_or(0) as usize);
+            let levels: Vec<Vec<Json>> = way.iter().rev().skip(1).rev().map(|key| self.open(key)).collect();
+            let way: Vec<String> = way.iter().map(|key| serde_json::to_string(key).unwrap_or_default()).collect();
+            return (json!({ "way": way, "levels": levels }), None);
+        }
         failed("I don't know how to do that.".into())
+    }
+
+    /// The way to a node whose text begins with something, or no way. The
+    /// closest is first: those beside where the search is from, going on
+    /// from there and round; then what is inside it, and inside each of
+    /// those, a level at a time; then the same for each node that it is inside, out to the root.
+    /// The tree has no end, but everything has a place of its own in it, so
+    /// only what the search is from is followed to somewhere else. A single letter is to go
+    /// somewhere else, so where the search is from isn't an answer to one.
+    fn closest(&mut self, text: &str, root: Vec<Key>, from: &[Key], nth: usize) -> Vec<Key> {
+        let is_letter = text.chars().count() == 1;
+        let mut levels = vec![root];
+        for key in &from[..from.len().max(1) - 1] {
+            levels.push(self.inside(key));
+        }
+        let mut met: HashSet<Key> = from.iter().cloned().collect();
+        let mut found: Vec<Vec<Key>> = Vec::new();
+        for (depth, level) in levels.into_iter().enumerate().rev() {
+            let start = from.get(depth).and_then(|key| level.iter().position(|other| other == key));
+            let is_first = depth + 1 >= from.len();
+            // Each with its place in this list of what it is inside
+            let mut looked: Vec<(Key, Option<usize>)> = Vec::new();
+            let mut left: VecDeque<usize> = VecDeque::new();
+            let mut next: Vec<(Key, Option<usize>)> = Vec::new();
+            let count = level.len();
+            for index in 0..count {
+                let key = &level[(start.map_or(0, |start| start + 1) + index) % count];
+                // Going round, what is beside it can be what it is inside too
+                if met.insert(key.clone()) || is_first {
+                    next.push((key.clone(), None));
+                }
+            }
+            loop {
+                for (key, inside) in std::mem::take(&mut next) {
+                    let is_start = is_first && inside.is_none() && from.last() == Some(&key);
+                    let fits = !(is_start && is_letter) && self.label(&key).get(..text.len()).is_some_and(|start| start.eq_ignore_ascii_case(text));
+                    looked.push((key, inside));
+                    let at = looked.len() - 1;
+                    // What it is on is the first to go into
+                    if is_start { left.push_front(at) } else { left.push_back(at) }
+                    if fits {
+                        let mut way = Vec::new();
+                        let mut inside = Some(at);
+                        while let Some(index) = inside {
+                            way.push(looked[index].0.clone());
+                            inside = looked[index].1;
+                        }
+                        way.extend(from[..depth.min(from.len())].iter().rev().cloned());
+                        way.reverse();
+                        found.push(way);
+                        if found.len() > nth {
+                            return found.swap_remove(nth);
+                        }
+                    }
+                }
+                let Some(at) = left.pop_front().filter(|_| met.len() < MOST_LOOKED_AT) else { break };
+                let key = looked[at].0.clone();
+                let is_start = is_first && looked[at].1.is_none() && from.last() == Some(&key);
+                if !is_start && self.refers(&key) {
+                    continue;
+                }
+                for key in self.inside(&key) {
+                    if (is_start || !matches!(key, Key::Item(..)) || !self.refers(&key)) && met.insert(key.clone()) {
+                        next.push((key, Some(at)));
+                    }
+                }
+            }
+        }
+        // After the last is the first again
+        if found.is_empty() { Vec::new() } else { found.swap_remove(nth % found.len()) }
     }
 
     fn open(&mut self, key: &Key) -> Vec<Json> {
@@ -254,6 +342,17 @@ impl Game {
             Key::Deployed(index) => self.events().deployed(*index),
             Key::Opcodes(index) => self.events().opcodes(*index),
             Key::Line(index) => self.debugger.lines.get(*index).map_or(Vec::new(), |line| line.inside.clone()),
+        }
+    }
+
+    /// Whether what is inside a node has a place of its own elsewhere, or
+    /// is only what a thing hasn't got.
+    fn refers(&mut self, key: &Key) -> bool {
+        match key {
+            Key::Class(_) | Key::Unset(_) | Key::Hole(..) | Key::Deploys(_) => true,
+            Key::Group(name) => self.vm.world.scopes.contains_key(name.as_str()),
+            Key::Variable(_) | Key::Held(..) | Key::Item(..) | Key::Link(..) => matches!(self.value(key), Some(Value::Object(_))),
+            _ => false,
         }
     }
 
