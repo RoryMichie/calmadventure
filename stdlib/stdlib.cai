@@ -1,9 +1,10 @@
 // The standard library.
 
-use kernel.cai
-use world.cai
-use descriptions.cai
-use actions.cai
-use parser.cai
-use numbers.cai
-use verbs.cai
+use kernel.cai        // text, numbers, lists, variables, if and the like
+use objects.cai       // things, properties and classes
+use world.cai         // rooms, what is in them, and names in text
+use descriptions.cai  // someone, a lit lamp
+use actions.cai       // actions, events and rules
+use parser.cai        // commands
+use numbers.cai       // numbers as a player types them
+use verbs.cai         // the usual actions

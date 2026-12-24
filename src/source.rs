@@ -21,6 +21,7 @@ const BOOT: &str = include_str!("../stdlib/boot.cai");
 const LIBRARY: &[(&str, &str)] = &[
     ("stdlib.cai", include_str!("../stdlib/stdlib.cai")),
     ("kernel.cai", include_str!("../stdlib/kernel.cai")),
+    ("objects.cai", include_str!("../stdlib/objects.cai")),
     ("world.cai", include_str!("../stdlib/world.cai")),
     ("descriptions.cai", include_str!("../stdlib/descriptions.cai")),
     ("actions.cai", include_str!("../stdlib/actions.cai")),

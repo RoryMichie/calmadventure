@@ -1195,6 +1195,18 @@ fn fixed_dice_fall_the_same_way() {
 }
 
 #[test]
+fn things_need_no_rooms() {
+    let source = "use kernel.cai\nuse objects.cai\ncard is a class\nface is a subclass of card\nsuit and worth are properties\nmarked is an adjective\na card's worth is 1\na face's worth is 10\nowner is a property\nhand is the inverse of owner\nBob is a card\nthe joker is a face\nthe joker is marked\ndef initialize (x) when x is a face = x's suit is \"none\"\nmatch in root: #play-start {\n  let c be a new card with suit \"clubs\", worth 5\n  let k be a new face called \"king\"\n  let cards be [c, k, the joker]\n  say \"[every worth of cards], [total worth of cards]\"\n  say @name(first of (cards sorted by worth))\n  say k's suit\n  if the joker is marked and k is not marked, say \"marked\"\n  if k is a card and c is not a face, say \"classes\"\n  c's owner is Bob\n  say count of Bob's hand\n  say count of all instances of face\n}";
+    let said = with_stack(move || {
+        let mut vm = Vm::default();
+        vm.compile_text(&source, "test.cas").unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        assert!(!vm.world.names.contains_key("room"));
+        Game::start(from_file(vm.world), 1, "unused.sav".into()).1
+    });
+    assert_eq!(said, "5, 10, and 10, 25\ncard\nnone\nmarked\nclasses\n1\n2\n");
+}
+
+#[test]
 fn the_sample_games_can_be_won() {
     for (story, script) in [
         (include_str!("../games/bedroom.cas"), "prepare"),

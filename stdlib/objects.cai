@@ -1,0 +1,99 @@
+// Things, their properties and their classes, and making new ones. It needs
+// only kernel.cai, so a story can have things without having any rooms:
+//
+//   use kernel.cai
+//   use objects.cai
+
+match in declaration: (name: fresh) is (article: a-or-an) (class: rest) = @declare-object(name)
+match in declaration: (name: fresh) is a new (value: rest) = @declare-if-set(name)
+match in declaration: (name: fresh) is an adjective = @declare-property(name)
+match in declaration: (name: fresh) is a property = @declare-property(name)
+match in declaration: (owner: fresh)'s (name: fresh) is (value: rest) = @declare-property(name)
+match in declaration: (name: fresh) is the inverse of (other: rest) = @declare-property(name)
+match (name: property) is an adjective = nothing
+match (name: property) is a property = nothing
+
+// Several at once: suit, rank and worth are properties
+match in declaration: (names: new-properties) are properties = nothing
+match in declaration: (names: new-properties) are adjectives = nothing
+match in new-properties: (name: fresh) = @declare-property(name)
+match in new-properties: (name: fresh), (rest: new-properties) = @declare-property(name)
+match in new-properties: (name: fresh) and (rest: new-properties) = @declare-property(name)
+match (names: properties) are properties = nothing
+match (names: properties) are adjectives = nothing
+match in properties: (name: property) = nothing
+match in properties: (name: property), (rest: properties) = nothing
+match in properties: (name: property) and (rest: properties) = nothing
+
+// A property that holds a thing can have an inverse, which is the list of
+// all the things that hold this one in it. Changing the first changes the
+// second. Neither is inherited.
+match (list: property) is the inverse of (one: property) = @declare-inverse(list, one)
+
+// Properties. "it" is the thing last introduced, or the one whose property
+// is being read.
+
+def it = @it()
+match at postfix: (owner)'s (name: property) = @peek(@property-address(owner, name))
+match its (name: property) = @peek(@property-address(@it(), name))
+match at comparison: (x) is (adjective: property) = @fact(@peek(@property-address(x, adjective)), @poke(@property-address(x, adjective), true), @poke(@property-address(x, adjective), false))
+
+// Classes. A class is a thing that others inherit properties from.
+
+abstract is a property
+match at comparison: (x) is a class = @fact(x is abstract, {
+  @set-it(x)
+  x is abstract
+})
+match at comparison: (x) is a subclass of (parent) = @fact(@is-instance(x, parent), {
+  @set-class(x, parent)
+  x is a class
+})
+match at comparison: (x) is (article: a-or-an) (class) = @fact(@is-instance(x, class), {
+  @set-class(x, class)
+  x is not abstract
+  @set-it(x)
+})
+def all instances of (class) = @instances(class) where it is not abstract
+
+// Making things in play. A routine called initialize is run for each thing
+// as it is made, and by actions.cai for the rest as play begins. A story
+// adds to it for some of them: def initialize (x) when x is a coin
+def initialize (thing) = nothing
+def set up (thing) = @with-it(thing, {initialize thing})
+
+def a new (class) = made ready @instantiate(class)
+// One with a name of its own: a new sword called "rusty sword" is the rusty
+// sword, and a new dog named "Rex" is Rex, with no article
+def a new (class) called (name) = made ready (new class known as name, false)
+def a new (class) named (name) = made ready (new class known as name, true)
+def new (class) known as (name), (proper) {
+  let made be @instantiate(class)
+  @rename(made, name, proper)
+  made
+}
+// A new card with suit s, rank r and worth n. This is after arithmetic, so
+// that in "worth n * 10" it is n that is multiplied.
+match at clause: a new (class) with (settings: settings) = made ready @instantiate(class) given settings
+match at clause: a new (class) called (name) with (settings: settings) = made ready (new class known as name, false) given settings
+match at clause: a new (class) named (name) with (settings: settings) = made ready (new class known as name, true) given settings
+def made ready (made) given (settings) {
+  for each setting in settings, @poke(@property-address(made, first of setting), last of setting)
+  made ready made
+}
+match in settings: (name: property) (value) = @list(@list(name, @closure(value)))
+match in settings: (name: property) (value), (rest: settings) = @concat-lists(@list(@list(name, @closure(value))), rest)
+match in settings: (name: property) (value) and (rest: settings) = @concat-lists(@list(@list(name, @closure(value))), rest)
+def made ready (thing) {
+  thing is not abstract
+  set up thing
+  thing
+}
+
+// Lists of things by a property they have
+
+match at call: every (name: property) of (items) = each of items as one, @peek(@property-address(one, name))
+match at call: total (name: property) of (items) = total of (each of items as one, @peek(@property-address(one, name)))
+match at call: highest (name: property) of (items) = highest of (each of items as one, @peek(@property-address(one, name)))
+match at call: lowest (name: property) of (items) = lowest of (each of items as one, @peek(@property-address(one, name)))
+match at infix: (items) sorted by (name: property) = @sort(items, each of items as one, @peek(@property-address(one, name)))

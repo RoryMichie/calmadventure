@@ -127,6 +127,8 @@ A file is read twice. The first pass takes in definitions, declared names and th
 
 `use` ignores a file whose words have been read before, whatever its name, spacing or comments. A file is looked for beside the one using it, then in the standard library.
 
+`stdlib.cai` uses the whole library. A story can use only the first parts of it: `kernel.cai` is the language itself, and `objects.cai`, which needs only that, adds things, properties, classes and `a new ...`. Rooms, `location` and `contents` begin with `world.cai`.
+
 ## Now and later
 
 Code without braces runs where it stands. Code in braces is a closure. Naming a hole, variable or property that holds a closure runs it; `@closure(hole)` doesn't. A host call that takes code, such as `@filter`, `@with-it` or `@poke`, is handed what is in a hole and runs it itself, so `@closure` is only needed when putting one in a list. A comma after the head of a phrase like `if` or `while` makes a closure of the phrase after it.
