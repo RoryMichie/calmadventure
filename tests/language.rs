@@ -1315,6 +1315,89 @@ fn relations_are_watched_and_undone() {
     assert_eq!(said, ["", "Bob/Ann/no", "Alone.", "Undone.","Bob/Ann/no", "", "Bob/Ann/yes", "", "Bob/Ann/no"]);
 }
 
+const CITIES: &str = "city is a subclass of entity\nroads relates many cities to many cities, undirected\n\
+    Leeds is a city\nYork is a city\nHull is a city\nGhent is a city\nLeeds's roads is [York, Hull]\nYork's roads contains Hull\n\
+    the link from Leeds to York by roads is 25\nthe link from Hull to York by roads is 38\nthe link from Leeds to Hull by roads is 90\n";
+
+#[test]
+fn links_carry_values_and_paths_follow_them() {
+    for (code, wanted) in [
+        ("say the link from York to Hull by roads", "38"),
+        ("say type of the link from York to Ghent by roads", "nothing"),
+        ("say the path from Leeds to Hull by roads", "York and Hull"),
+        ("say the distance from Hull to Leeds by roads", "63"),
+        ("say count of the path from Leeds to Leeds by roads", "0"),
+        ("say type of the path from Leeds to Ghent by roads", "nothing"),
+        ("if there is no path from Leeds to Ghent by roads, say 1", "1"),
+        ("if there is a path from Leeds to Hull by roads, say 1", "1"),
+        // A link takes what it carries with it
+        ("Leeds's roads is [Hull]\nLeeds's roads is [York, Hull]\nsay type of the link from York to Leeds by roads", "nothing"),
+        ("def cost of (how) from (here) to (there) for (who) when there is York = nothing\nsay the path from Leeds to Hull by roads", "Hull"),
+        // From either end of a directed one, and both ways through one
+        ("teaches relates many cities to one city, with inverse pupils\nLeeds's teaches is York\nthe link from Leeds to York by teaches is 7\n\
+          say the link from York to Leeds by pupils", "7"),
+        ("teaches relates many cities to one city, with inverse pupils\nLeeds's teaches is York\nHull's teaches is York\n\
+          say the path from Leeds to Hull by [teaches, pupils]", "York and Hull"),
+    ] {
+        assert_eq!(says(&format!("{ROOM}{CITIES}{code}")), format!("{wanted}\n"), "{code}");
+    }
+    for (code, wanted) in [
+        ("the link from Leeds to Ghent by roads is 3", "no link between them"),
+        ("the link from Leeds to York by roads is -1\nsay the path from Leeds to Hull by roads", "can't be less than 0"),
+        ("the link from Leeds to York by roads is \"x\"\ndef cost of (how) from (here) to (there) for (who) when there is York = \"x\"\n\
+          say the path from Leeds to Hull by roads", "has to be a number"),
+        ("say the path from Leeds to Hull by description", "description isn't a relation"),
+    ] {
+        let message = error(&format!("{ROOM}{CITIES}{code}"));
+        assert!(message.contains(wanted), "{code}: {message}");
+    }
+}
+
+const HOUSE: &str = "The study is a room\nThe study is north of the den\nThe attic is a room\nThe attic is north of the study\n\
+    The attic is up of the study\nThe cellar is a room\nThe cellar is down of the den through the trapdoor\nThe trapdoor is a door\n\
+    The oak door is a door between the den and the study\nthe oak door is lockable\nthe oak door is locked\n\
+    The brass key is a door-key in the den\nthe oak door's matching key is the brass key\nThe guard is a person in the study\n";
+
+#[test]
+fn routes_go_round_locked_doors() {
+    for (code, wanted) in [
+        ("say the route from the study to the attic", "north"),
+        ("say the way south from the attic", "study"),
+        ("say the way down from the attic", "study"),
+        ("say the route from the den to the cellar", "down"),
+        ("if there is no route from the den to the attic, say 1", "1"),
+        ("say the path from the den to the attic for the guard", ""),
+        ("move the brass key to the guard\nsay the path from the den to the attic for the guard", "study and attic"),
+        ("the oak door is not locked\nsay the route from the den to the attic", "north and north"),
+        ("the oak door's matching key is nothing\nif there is no route from the den to the attic, say 1", "1"),
+        ("the oak door's matching key is nothing\nif there is no route from the den to the attic for the guard, say 1", "1"),
+        ("if the oak door is between the study and the den, say 1", "1"),
+        ("if the oak door is not between the cellar and the den, say 1", "1"),
+        ("say doors of the den", "oak door and trapdoor"),
+        // An exit takes its door with it
+        ("the way north from the den is the cellar\nsay doors of the den", "trapdoor"),
+    ] {
+        assert_eq!(says(&format!("{ROOM}{HOUSE}{code}")), format!("{wanted}\n"), "{code}");
+    }
+    assert!(error(&format!("{ROOM}{HOUSE}The gate is a door between the attic and the cellar")).contains("aren't next to each other"));
+}
+
+#[test]
+fn doors_are_in_the_way() {
+    let source = format!("{HOUSE}when there becomes a route from the den to the study, say \"The way is clear.\"\n");
+    let said = play(&source, 1, &[
+        "n", "take oak door", "open oak door", "take key", "unlock oak door with key", "undo", "unlock oak door with key",
+        "n", "open it", "n", "close door", "s", "open door", "s", "d",
+    ]);
+    assert_eq!(said, [
+        "The oak door is closed.", "That's fixed in place.", "It seems to be locked.", "Taken.",
+        "The way is clear.\nYou unlock the oak door.", "Undone.", "The way is clear.\nYou unlock the oak door.",
+        "The oak door is closed.", "You open the oak door.", "Study\nYou can see a guard and an oak door here.",
+        "You close the oak door.", "The oak door is closed.", "You open the oak door.",
+        "Den\nYou can see an oak door and a trapdoor here.", "The trapdoor is closed.",
+    ]);
+}
+
 #[test]
 fn a_list_begins_where_its_place_is() {
     let start = "dog is a subclass of item\nbig is an adjective\nThe kennel is a container in the den\nRex is a dog in the kennel\n\

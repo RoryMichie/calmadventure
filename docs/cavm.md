@@ -50,8 +50,8 @@ The main loop:
 | | |
 | --- | --- |
 | Core opcodes | 23 (0 to 22) |
-| Host calls | 116 (32 to 147) |
-| Unassigned | 23 to 31, 148 to 255 |
+| Host calls | 119 (32 to 150) |
+| Unassigned | 23 to 31, 151 to 255 |
 | Mean instruction length | 2.2 bytes, immediates included |
 | Deepest expression in the sample stories | 15 |
 
@@ -74,30 +74,30 @@ Built with `--release`.
 
 | Story | Source lines | File | Uncompressed | Bytecode | Instructions |
 | --- | --- | --- | --- | --- | --- |
-| `guess.cas`, with `ministdlib.cai` | 28 | 3.1 KB | 14.7 KB | 2.7 KB | 1,271 |
-| `bedroom.cas` | 13 | 6.4 KB | 34.4 KB | 10.6 KB | 4,774 |
-| `house.cas` | 70 | 7.2 KB | 36.8 KB | 11.7 KB | 5,261 |
-| `blackjack.cas` | 98 | 8.3 KB | 39.1 KB | 12.1 KB | 5,490 |
-| Generated, 100 rooms, 576 objects | 1,504 | 11 KB | | | |
+| `guess.cas`, with `ministdlib.cai` | 28 | 3.1 KB | 14.9 KB | 2.7 KB | 1,271 |
+| `bedroom.cas` | 13 | 6.6 KB | 35.6 KB | 10.9 KB | 4,922 |
+| `house.cas` | 70 | 7.4 KB | 37.9 KB | 12.0 KB | 5,409 |
+| `blackjack.cas` | 98 | 8.5 KB | 40.3 KB | 12.4 KB | 5,638 |
+| Generated, 100 rooms, 577 objects | 1,504 | 11 KB | | | |
 
-The standard library accounts for about 6 KB, and the small one for about 2.5 KB. The generated story is repetitive, so it compresses unusually well. A save contains the whole state, code included: 7.5 KB for `house.cas`.
+The standard library accounts for about 6 KB, and the small one for about 2.5 KB. The generated story is repetitive, so it compresses unusually well. A save contains the whole state, code included: 10 KB for `house.cas`.
 
 ### Instruction frequency
 
-Static counts in `house.cas`. Core opcodes are 58% of the total, and 82 of them all occur.
+Static counts in `house.cas`. Core opcodes are 59% of the total, and 84 of them all occur.
 
 | Opcode | Share |
 | --- | --- |
-| `variable` | 9.3% |
+| `variable` | 9.1% |
 | `value` | 8.4% |
 | `thing` | 7.2% |
-| `hole` | 6.6% |
-| `fact` | 5.5% |
-| `call` | 5.2% |
+| `hole` | 6.5% |
+| `fact` | 5.4% |
+| `call` | 5.3% |
+| `later` | 4.4% |
 | `once` | 4.2% |
-| `later` | 4.2% |
-| `poke` | 3.5% |
-| `equal` | 3.4% |
+| `property-address` | 3.5% |
+| `nothing` | 3.4% |
 
 ### Speed
 
@@ -111,15 +111,17 @@ One Windows desktop, December 2026.
 | The same with a list append | 337 ns |
 | One call of recursive `fib` | 253 ns |
 
-| Operation | 1 room, 48 objects | 100 rooms, 576 objects |
+| Operation | 1 room, 49 objects | 100 rooms, 577 objects |
 | --- | --- | --- |
-| Load a story file | 0.50 ms | 1.37 ms |
-| `look` | 0.049 ms | 0.050 ms |
-| `take lamp0` | 0.051 ms | 0.247 ms |
-| `north` | 0.034 ms | 0.070 ms |
-| Input that fails to parse | 0.019 ms | 0.025 ms |
+| Load a story file | 0.53 ms | 1.31 ms |
+| `look` | 0.051 ms | 0.053 ms |
+| `take lamp0` | 0.053 ms | 0.243 ms |
+| `north` | 0.035 ms | 0.077 ms |
+| Input that fails to parse | 0.020 ms | 0.025 ms |
 | Undo snapshot | 0.001 ms | 0.002 ms |
-| Compile | 375 ms | 1,043 ms |
+| Compile | 416 ms | 1,120 ms |
+
+A path from corner to corner of a grid of 20 by 20 rooms, by all 12 directions, takes about 1.5 ms.
 
 `take` scales with the number of rules on that action, since every condition is evaluated. The generated story has some for each room.
 
@@ -138,7 +140,7 @@ The others were not benchmarked. Their entries come from their specifications, e
 | --- | --- | --- | --- | --- | --- |
 | Architecture | expression tree | stack and variables | stack and memory | stack | registers, unification |
 | Word | typed values, 64-bit integers | 16-bit | 32-bit | typed values, 32-bit integers | 16-bit tagged |
-| Opcodes | 133 | 121 over all versions | 150 | 157 | not counted |
+| Opcodes | 142 | 121 over all versions | 150 | 157 | not counted |
 | Addressable memory | no | yes | yes | no | partly |
 | Maximum story | none set | 128, 256 or 512 KB by version | 4 GB | 32-bit offsets | not checked |
 | Memory management | reference counting | manual | manual, with `malloc` | garbage collection | heaps reset on backtracking |
@@ -237,6 +239,7 @@ struct World {
   cells: {u64: value}
   properties: [text]              // property names
   relations: [Relation]           // see 5.2
+  links: {(thing, property, thing): value}  // values carried by links, see 5.2
   owners: {property: [thing]}     // classes a property is restricted to
   plurals: {text: thing}          // second names for classes, used if `names` has none
   it: value?                      // the implicit subject, see 5.4
@@ -295,9 +298,11 @@ The machine keeps the two ends consistent: `b` is in `a.ends[0]` exactly when `a
 
 The standard library declares `location` and `contents` this way.
 
+A link can carry a value. `links` holds it under the object, `ends[0]` and the object that holds. An undirected link is stored both ways round, with the same value. Removing a link removes its value. Setting the value of a link that doesn't exist faults. Watches treat all values carried by links from one object as one location.
+
 ### 5.3 Objects as property keys
 
-A property key of `2^30 + n` denotes object `n`. The library stores room exits under direction objects.
+A property key of `2^30 + n` denotes object `n`. Such a key can be `ends[0]` of a relation. The library makes each direction object a relation between rooms.
 
 ### 5.4 `it`
 
@@ -551,7 +556,7 @@ Cloning copies only references. Objects and tables are copied when first written
 
 Story files (`.cax`) and saves are the same:
 
-1. The bytes `CalmAdventure 18`, then a newline. The number is the format. Readers must reject any other.
+1. The bytes `CalmAdventure 19`, then a newline. The number is the format. Readers must reject any other.
 2. A Brotli stream.
 
 The decompressed data is a [postcard](https://postcard.jamesmunns.com/wire-format) tuple:
@@ -2189,7 +2194,7 @@ singing
 97  declare-relation  name:property inverse name-many:bool inverse-many:bool loops:bool -> (property)  [writes]
 ```
 
-Makes two properties a relation (5.2), and returns the inverse. `inverse` is a property, the same property for an undirected relation, or nothing, which creates one with no entry in `names`. Does nothing if the same relation exists. Faults if any object already has either property, if either is in another relation, or if an undirected relation has different ends or has `loops` false.
+Makes two properties a relation (5.2), and returns the inverse. `name` can also be an object used as a key (5.3); links already stored under it are kept. `inverse` is a property, the same property for an undirected relation, or nothing, which creates one with no entry in `names`. Does nothing if the same relation exists. Faults if any object already has either property, if either is in another relation, or if an undirected relation has different ends or has `loops` false.
 
 ```cas
 holder and held are properties
@@ -3086,4 +3091,77 @@ compile {
 ```
 ```says
 Grik
+```
+
+### 12.14 Links
+
+### link-address
+
+```
+148  link-address  from by to -> (pointer)
+```
+
+Returns a pointer to the value carried by a link (5.2). `by` is a relation, which can be an object used as a key. If it is `ends[1]`, the pointer is to the same value as from the other end. If either object is nothing, reading the pointer gives nothing and writing it faults. Writing nothing removes the value.
+
+```cas
+road is a property
+@declare-relation(road, road, true, true, true)
+Leeds is an item
+York is an item
+Leeds's road is [York]
+@poke(@link-address(Leeds, road, York), 25)
+say @peek(@link-address(York, road, Leeds))
+```
+```says
+25
+```
+
+### link-values
+
+```
+149  link-values  from -> (list)
+```
+
+Returns the values carried by the links from an object, in any relation, without duplicates. A directed link counts only from the object at the start of it. Empty for nothing.
+
+```cas
+road is a property
+@declare-relation(road, road, true, true, true)
+Leeds is an item
+York is an item
+Leeds's road is [York]
+@poke(@link-address(Leeds, road, York), 25)
+say @link-values(York)
+```
+```says
+25
+```
+
+### path
+
+```
+150  path  from to by:list cost -> (any)
+```
+
+Finds the cheapest path between two objects along the links of any of the relations in `by`, using Dijkstra's algorithm. Returns `[cost, steps]`, where each step is `[relation, object it leads to]`, or nothing if there is no path. The path from an object to itself costs 0 and has no steps. If either object is nothing, returns nothing.
+
+`cost` is run at most once for each link in each direction, with `it` bound to `[relation, from, to]`. It must return a number, or nothing or false for a link that can't be followed. A negative number faults. Of paths with equal cost, the one found first is returned; relations are tried in the order of `by`, and links in the order of their list.
+
+```cas
+road is a property
+@declare-relation(road, road, true, true, true)
+Leeds is an item
+York is an item
+Hull is an item
+Leeds's road is [York, Hull]
+York's road contains Hull
+def toll (link) = if @nth(link, 2) is Leeds and @nth(link, 3) is Hull {90} else {30}
+found is @path(Leeds, Hull, [road], {toll it})
+say @nth(found, 1)
+each of @nth(found, 2) as step, say @nth(step, 2)
+```
+```says
+60
+York
+Hull
 ```

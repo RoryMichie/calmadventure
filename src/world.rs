@@ -80,6 +80,9 @@ pub enum Place {
     /// asked of nothing: nothing is nowhere, and holds nothing.
     Property(u32, u32),
     Cell(u64),
+    /// What a link carries: a thing, the first end of a relation, and what
+    /// that holds. The thing is `NOBODY` for one that can't be there.
+    Link(u32, u32, u32),
 }
 
 /// What the holes of a pattern were filled with. Frames never change once
@@ -420,6 +423,9 @@ pub struct World {
     /// Pairs of properties that are kept in step, as location and contents
     /// are.
     pub relations: Rc<Vec<Relation>>,
+    /// What links carry, for those that do, by the numbers of a
+    /// `Place::Link`. An undirected one is here both ways round.
+    pub links: Rc<BTreeMap<(u32, u32, u32), Value>>,
     /// The classes a property is only for. One that isn't here is for
     /// anything.
     pub owners: Rc<BTreeMap<u32, Vec<u32>>>,
@@ -463,7 +469,8 @@ pub const NOBODY: u32 = u32::MAX;
 /// a thing has another in the first, that has it in the second.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Relation {
-    /// The same one twice if it is undirected.
+    /// The same one twice if it is undirected. The first can be a thing
+    /// used as a key, as a direction is.
     pub ends: [u32; 2],
     /// Whether each of those holds a list of things, or only one.
     pub many: [bool; 2],
@@ -535,6 +542,14 @@ impl World {
     /// What a name in source stands for.
     pub fn named(&self, name: &str) -> Option<Entity> {
         self.names.get(name).copied().or_else(|| self.plurals.get(name).map(|class| Entity::Object(*class)))
+    }
+
+    /// What a property is called, or a thing used as one.
+    pub fn key_name(&self, key: u32) -> &str {
+        match key.checked_sub(OBJECT_KEYS) {
+            Some(id) => &self.objects[id as usize].name,
+            None => &self.properties[key as usize],
+        }
     }
 
     /// The relation a property is in, if it is in one, and which end it is.

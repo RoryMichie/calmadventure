@@ -365,7 +365,7 @@ fn is_quiet_call(call: HostCall) -> bool {
         || matches!(
             call,
             Range | Without | Sort | Reverse | Flatten | Possessive | SingularVerb | PluralVerb | Mentioned | OnlyAsking | IsInstance | Instances
-                | VariableAddress | PropertyAddress | Peek | It | Name | Proper | Turn | AddressOf
+                | VariableAddress | PropertyAddress | Peek | It | Name | Proper | Turn | AddressOf | LinkAddress | LinkValues
         )
 }
 

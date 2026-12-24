@@ -11,7 +11,7 @@
 looking is an action of person
 examining is an action of person
 
-def things to notice in (holder) = holder's contents where it is not scenery and it is not player
+def things to notice in (holder) = (holder's contents joined to doors of holder) where it is not scenery and it is not player
 
 when someone looks {
   say "[location of actor]"
@@ -114,6 +114,10 @@ when typing "give [item: held] to [who: visible]", player.give item to who
 going is an action of gen-actor
 waiting is an action of person
 
+when something tries to go {
+  let barrier be the link from actor's location to (the way noun from actor's location) by noun
+  if barrier is a door and barrier is not see-through, refuse player "[The barrier is] closed."
+}
 when something goes, leave by the way noun from actor's location
 def leave by (there) {
   if there is nothing, refuse player "You can't go that way."

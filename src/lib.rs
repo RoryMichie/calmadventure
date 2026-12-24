@@ -14,6 +14,7 @@ pub mod matcher;
 mod modes;
 pub mod name;
 pub mod pack;
+mod path;
 pub mod pattern;
 pub mod play;
 mod relation;

@@ -219,6 +219,20 @@ With no inverse, the VM makes one that can't be named. `undirected` makes the pr
 
 Where things are is `location relates many entities to one entity, with inverse contents, without loops`, a line of `world.cai`. `x is in y` is `x's location is y`.
 
+```
+the link from Leeds to York by roads is 25
+the path from Leeds to Hull by roads
+the distance from Leeds to Hull by roads for Ann
+The oak door is a door between the hall and the study
+the route from the hall to the cellar for the guard
+```
+
+A link can carry a value, kept in the World apart from both ends. It can be named from either end, and it goes when the link does. What belongs to only one end is a property instead.
+
+A path is found by the VM (`path.rs`), with Dijkstra's algorithm. What a link costs is a routine, `cost of (how) from (here) to (there) for (who)`, asked once at most for each link. It gives `nothing` where there is no way, and a cost below 0 is an error. Of paths that cost the same, the answer is always the same one. A rule that watches a path runs again when a link, or anything the costs looked at, changes.
+
+`X is a direction` makes X a many-to-one relation between rooms, kept under the direction itself, so two directions can lead to one room. A door is a value carried by those links, both ways round. It has no location: `everything visible` adds the doors of the room the player is in. `the path` between rooms with no `by` is by every direction, and `the route` is the same as directions.
+
 `let` names something for the rest of the block it is in. It can be changed as a variable can, with `is` and `+=`. Each time through a loop, and each call, has its own. It is a pattern like any other: a hole of the kind `local` makes the name, and what the body gives is its first value. It works only as a line of a block.
 
 A closure or template that uses a `let` can outlive the block, and still finds it. The value is part of the world, so undo and saving include it.

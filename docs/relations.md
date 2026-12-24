@@ -1,24 +1,18 @@
-# Relations: a plan
+# Relations
 
-What is built is described in `design.md`, under "Variables and properties" and "Lists". This is what is left, and why it is the way it is. The syntax is a sketch.
+This was a plan, and all of it is built. How it works is in `design.md`, under "Variables and properties" and "Lists", and in `cavm.md` 5.2. How to use it is in `guide.md`. This is why it is the way it is, and what was left out.
 
-## Done
+## Decisions
 
-1. Conditions on lists without `it`.
-2. Relations in the VM, with `location` and `contents` made one, and `for each dog in the kennel (x)`.
+* **Links aren't things.** One can carry a value, and that is all. It is for what the link shares between its ends: both ways through a doorway carry the same door. What is true of only one end is a property of that end.
+* **Any relation can carry values.** The plan was for a relation to have to ask. It costs nothing where it isn't used, so there is nothing to ask for.
+* **The cost of a link is a routine.** `nothing` means it can't be followed, so a locked door stops those without the key.
+* **A closed door doesn't stop a route**, since whoever is going can open it. It does stop the player from walking through. A story can say otherwise with a version of `cost of`.
+* **Each direction is a relation of its own**, many to one, as north and up can both lead to the attic.
+* **A door is in neither room.** `everything visible` adds the doors of the player's room.
 
-## Pathfinding
+## Left out
 
-The cost of an edge is a routine, and `nothing` means it can't be crossed, so that a locked door stops those without the key. Dijkstra to begin with, and a negative cost is an error. Bellman-Ford could be added without changing the syntax.
-
-A watched route is asked again when its relations change, or anything its costs looked at.
-
-## Values on edges
-
-An edge can carry a value, in relations that ask for it. It is for what edges share: the two edges between a pair of rooms carry the same door. A number can be a weight. What is true of only one edge is a property of something, and not the relation's business.
-
-A door is then in neither room. `everything visible` adds whatever the exits of the room carry.
-
-## Directions
-
-Each direction is a relation of its own, many to one, as north and up can both lead to the attic. Pathfinding can look through several relations at once. For now an exit is still a property of the room, kept under the direction.
+* **Negative costs** are an error. Bellman-Ford would allow them without a change to the syntax.
+* **Nothing opens doors by itself.** A character that follows a route has to be told to open what is in the way.
+* **Finding what is nearest**, or everything within some distance, takes a path to each. It would be one search in the VM, if a story wants it.

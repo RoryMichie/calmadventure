@@ -1,12 +1,13 @@
 //! Relations: pairs of properties that say the same thing from each end, as
 //! location and contents do. Whatever changes one end goes through here, so
 //! that the other always agrees, and so that no more things are related than
-//! there can be: where there is only room for one, the older link goes.
+//! there can be: where there is only room for one, the older link goes. A
+//! link can carry a value, which goes when it does.
 
 use crate::vm::{fault, Outcome, Signal, Vm};
 use crate::watch::Read;
 use crate::world::*;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::rc::Rc;
 
 impl Vm {
@@ -14,18 +15,22 @@ impl Vm {
     /// made one that can't be named, since links have to be found from both
     /// ends.
     pub(crate) fn declare_relation(&mut self, one: u32, inverse: Option<u32>, many: [bool; 2], loops: bool) -> Outcome {
-        let name = |vm: &Vm, id: u32| vm.world.properties[id as usize].clone();
+        let name = |vm: &Vm, id: u32| vm.world.key_name(id).to_string();
         if let Some((relation, 0)) = self.world.relation(one) {
             let same = inverse.map_or_else(|| !self.world.names.contains_key(&name(self, relation.ends[1])), |id| id == relation.ends[1]);
             if same && relation.many == many && relation.loops == loops {
                 return Ok(Value::Property(relation.ends[1]));
             }
         }
+        let has = |vm: &Vm, id: u32| -> Vec<u32> {
+            let all = vm.world.objects.iter().enumerate();
+            all.filter(|(_, o)| o.props.contains_key(&id)).map(|(index, _)| index as u32).collect()
+        };
         for id in [Some(one), inverse].into_iter().flatten() {
             if self.world.relation(id).is_some() {
                 return fault(format!("{} is already in a relation, or has an inverse", name(self, id)));
             }
-            if self.world.objects.iter().any(|o| o.props.contains_key(&id)) {
+            if id < OBJECT_KEYS && !has(self, id).is_empty() {
                 return fault(format!("say what {} relates, or is the inverse of, before giving it to anything", name(self, id)));
             }
         }
@@ -37,12 +42,20 @@ impl Vm {
                 return fault(format!("{} can't be undirected and without loops, since every link in it goes both ways", name(self, one)));
             }
         }
+        // A thing can be used as a key before it is said to be a direction
+        let mut before = Vec::new();
+        for object in if one >= OBJECT_KEYS { has(self, one) } else { Vec::new() } {
+            before.extend(self.world.object_mut(object).props.remove(&one).map(|value| (object, value)));
+        }
         let inverse = inverse.unwrap_or_else(|| {
             let unnamed = format!("inverse of {}", name(self, one));
             Rc::make_mut(&mut self.world.properties).push(unnamed);
             self.world.properties.len() as u32 - 1
         });
         Rc::make_mut(&mut self.world.relations).push(Relation { ends: [one, inverse], many, loops });
+        for (object, value) in before {
+            self.set_related(object, one, value)?;
+        }
         Ok(Value::Property(inverse))
     }
 
@@ -69,7 +82,7 @@ impl Vm {
         if object == NOBODY {
             return fault("nothing has no properties");
         }
-        let name = self.world.properties[key as usize].clone();
+        let name = self.world.key_name(key).to_string();
         let wanted: Vec<u32> = match (value, relation.many[end]) {
             (Value::Nothing, _) => Vec::new(),
             (Value::Object(id), false) => vec![id],
@@ -103,24 +116,28 @@ impl Vm {
         self.before_change()?;
         let mut touched = Vec::new();
         for other in gone {
-            self.unlink(object, key, other, back, &mut touched);
+            self.unlink(object, other, &relation, end, &mut touched);
         }
         for other in new {
             if !relation.many[1 - end] {
                 for last in self.world.related(other, back) {
-                    self.unlink(last, key, other, back, &mut touched);
+                    self.unlink(last, other, &relation, end, &mut touched);
                 }
             }
             self.link(object, key, other, relation.many[end]);
             if (object, key) != (other, back) {
                 self.link(other, back, object, relation.many[1 - end]);
             }
-            touched.extend([(object, key), (other, back)]);
+            touched.extend([Read::Property(object, key), Read::Property(other, back)]);
         }
-        let mut told = HashSet::new();
-        for (object, key) in touched {
-            if told.insert((object, key)) {
-                self.changed(Read::Property(object, key))?;
+        self.all_changed(touched)
+    }
+
+    fn all_changed(&mut self, touched: Vec<Read>) -> Result<(), Signal> {
+        let mut told = BTreeSet::new();
+        for read in touched {
+            if told.insert(read) {
+                self.changed(read)?;
             }
         }
         Ok(())
@@ -135,7 +152,7 @@ impl Vm {
             if at == from {
                 let thing = &self.world.objects[from as usize];
                 let the = if thing.proper { "" } else { "the " };
-                return fault(format!("{the}{}'s {} can't lead back to itself", thing.name, self.world.properties[key as usize]));
+                return fault(format!("{the}{}'s {} can't lead back to itself", thing.name, self.world.key_name(key)));
             }
             if met.insert(at) {
                 left.extend(self.world.related(at, key));
@@ -163,7 +180,9 @@ impl Vm {
         }
     }
 
-    fn unlink(&mut self, object: u32, key: u32, other: u32, back: u32, touched: &mut Vec<(u32, u32)>) {
+    /// Take away the link that a thing has to another from one end.
+    fn unlink(&mut self, object: u32, other: u32, relation: &Relation, end: usize, touched: &mut Vec<Read>) {
+        let (key, back) = (relation.ends[end], relation.ends[1 - end]);
         for (object, key, other) in [(object, key, other), (other, back, object)] {
             let props = &mut self.world.object_mut(object).props;
             match props.get_mut(&key) {
@@ -178,7 +197,52 @@ impl Vm {
                 }
                 _ => {}
             }
-            touched.push((object, key));
+            touched.push(Read::Property(object, key));
+        }
+        let (from, to) = if end == 0 { (object, other) } else { (other, object) };
+        for (from, key, to) in ways_round(relation, from, to) {
+            if self.world.links.contains_key(&(from, key, to)) {
+                Rc::make_mut(&mut self.world.links).remove(&(from, key, to));
+                touched.push(Read::Links(from));
+            }
         }
     }
+
+    // What links carry
+
+    /// The place of what a link carries, named from either end.
+    pub(crate) fn link_place(&self, from: u32, key: u32, to: u32) -> Result<Place, Signal> {
+        match self.world.relation(key) {
+            Some((_, 0)) => Ok(Place::Link(from, key, to)),
+            Some((relation, _)) => Ok(Place::Link(to, relation.ends[0], from)),
+            None => fault(format!("{} isn't a relation, so there are no links by it", self.world.key_name(key))),
+        }
+    }
+
+    pub(crate) fn set_link(&mut self, from: u32, key: u32, to: u32, value: Value) -> Result<(), Signal> {
+        let linked = from != NOBODY && self.world.related(from, key).contains(&to);
+        let Some(relation) = self.world.relation(key).filter(|_| linked).map(|(relation, _)| relation.clone()) else {
+            return fault("those have no link between them, so there is nothing to carry this");
+        };
+        self.before_change()?;
+        let ways = ways_round(&relation, from, to);
+        let links = Rc::make_mut(&mut self.world.links);
+        for way in &ways {
+            match &value {
+                Value::Nothing => links.remove(way),
+                value => links.insert(*way, value.clone()),
+            };
+        }
+        self.all_changed(ways.iter().map(|(from, ..)| Read::Links(*from)).collect())
+    }
+}
+
+/// What a link is kept under: once, or both ways round if it is undirected.
+fn ways_round(relation: &Relation, from: u32, to: u32) -> Vec<(u32, u32, u32)> {
+    let key = relation.ends[0];
+    let mut ways = vec![(from, key, to)];
+    if relation.ends[1] == key && from != to {
+        ways.push((to, key, from));
+    }
+    ways
 }

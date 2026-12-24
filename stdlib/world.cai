@@ -53,7 +53,16 @@ visited is an adjective
 the player's description is "As good-looking as ever."
 the player is scenery
 
-// Directions and the map
+// Directions and the map. Each direction is a relation between rooms, kept
+// under the direction itself: many to one, since two rooms can both be south
+// of the same one.
+
+match at comparison: (x) is a direction = @fact(@is-instance(x, direction), {
+  @set-class(x, direction)
+  x is not abstract
+  @declare-relation(x, nothing, false, true, true)
+  @set-it(x)
+})
 
 opposite is a property
 north is a direction
@@ -95,12 +104,58 @@ match at comparison: (there) is (direction) of (here) = @fact(@equal(the way dir
 })
 def play begins here = move player to it
 
+// Doors. One is carried by the links it is on, so it is in neither room and
+// can be seen from both:
+//
+//   The oak door is a door between the hall and the study
+//   The cellar is down of the hall through the trapdoor
+
+door is a subclass of item
+a door is openable
+a door is fixed
+
+def doors of (room) = @link-values(room) where it is a door
+def ways from (a) to (b) = all instances of direction where (the way it from a) is b
+match at comparison: (door) is between (a) and (b) = @fact(@contains(doors of a, door) and @contains(doors of b, door), put door between a and b)
+match at comparison: (x) is (article: a-or-an) (class) between (a) and (b) = @fact(@is-instance(x, class) and x is between a and b, {
+  @set-class(x, class)
+  x is not abstract
+  put x between a and b
+  @set-it(x)
+})
+match at comparison: (there) is (direction) of (here) through (door) = @fact(there is direction of here and the link from here to there by direction is door, {
+  there is direction of here
+  the link from here to there by direction is door
+  the link from there to here by (direction's opposite) is door
+})
+def put (door) between (a) and (b) {
+  let there be ways from a to b
+  let back be ways from b to a
+  if there is empty and back is empty, @panic("[a] and [b] aren't next to each other. First say which way one is from the other: the study is north of the hall")
+  each of there as way, the link from a to b by way is door
+  each of back as way, the link from b to a by way is door
+}
+
+// Finding the way. The route is the directions to go in, and the path is the
+// rooms: the route from the hall to the cellar for the guard. A locked door
+// stops anyone without its key.
+
+match in journey: from (a: phrase up to call) to (b: phrase up to call) = journey a to b by (all instances of direction) for nothing
+match in journey: from (a: phrase up to call) to (b: phrase up to call) for (who: phrase up to call) = journey a to b by (all instances of direction) for who
+match at call: the route (found: journey) = if found is nothing {nothing} else {each of @nth(found, 2) as step, @nth(step, 1)}
+match at comparison: there is a route (found: journey) = found is not nothing
+match at comparison: there is no route (found: journey) = found is nothing
+def cost of (how) from (here) to (there) for (who) when the link from here to there by how is a door {
+  let barrier be the link from here to there by how
+  if barrier is not locked or (barrier's matching key is held by who) {1} else {nothing}
+}
+
 // What can be reached from where. "In" is straight inside something, and
 // "within" is that and whatever can be seen inside those. A shut container
 // keeps its contents to itself.
 
 def (x) is see-through = x is not openable or x is open
-replace def everything visible = everything within player's location joined to everything within player
+replace def everything visible = everything within player's location joined to doors of player's location joined to everything within player
 def everything in (place) = those in place
 def everything within (holder) {
   holder's contents joined to everything within each of holder's contents
@@ -113,7 +168,7 @@ def (x) is held by (who) = @contains(everything within who, x)
 
 def things held = player's contents
 def things reachable = everything visible
-def things ground = everything within player's location
+def things ground = everything within player's location joined to doors of player's location
 def things directions = all instances of direction
 // All that could be taken leaves out what is in something else that will be
 replace def things all-visible = everything visible where it is not player and it is not scenery

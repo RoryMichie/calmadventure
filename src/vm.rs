@@ -742,6 +742,13 @@ impl Vm {
                     None => Ok(Value::Nothing),
                 }
             }
+            Place::Link(from, key, to) => {
+                self.looked_at(Read::Links(from));
+                match self.world.links.get(&(from, key, to)).cloned() {
+                    Some(value) => self.run_in(value, mode),
+                    None => Ok(Value::Nothing),
+                }
+            }
         }
     }
 
@@ -754,6 +761,7 @@ impl Vm {
         let held = match place {
             Place::Variable(id) => self.world.variables.get_mut(id as usize),
             Place::Cell(id) => Rc::make_mut(&mut self.world.cells).get_mut(&id),
+            Place::Link(..) => None,
             Place::Property(_, key) if self.world.relation(key).is_some() => None,
             Place::Property(object, key) => {
                 let held = self.world.objects[object as usize].props.get(&key);
@@ -765,7 +773,7 @@ impl Vm {
             match place {
                 Place::Variable(id) => self.changed(Read::Variable(id))?,
                 Place::Property(object, key) => self.changed(Read::Property(object, key))?,
-                Place::Cell(_) => {}
+                Place::Cell(_) | Place::Link(..) => {}
             }
             return Ok(result);
         }

@@ -456,6 +456,105 @@ if Ann likes Bob and not Bob likes Ann, say "Oh dear."
 Oh dear.
 ```
 
+### Links and paths
+
+A link can carry a value. It is for what is true of the link, and not of the things at either end, such as how long a road is:
+
+```cas
+city is a subclass of entity
+roads relates many cities to many cities, undirected
+Leeds is a city
+York is a city
+Hull is a city
+Leeds's roads is [York, Hull]
+Hull's roads contains York
+the link from Leeds to York by roads is 25
+the link from Hull to York by roads is 38
+the link from Leeds to Hull by roads is 90
+
+say the path from Leeds to Hull by roads
+say the distance from Leeds to Hull by roads
+```
+```says
+York and Hull
+63
+```
+
+A link that carries nothing is `nothing`, and what one carries goes when the link does. An undirected link carries the same thing both ways.
+
+A path is the cheapest way there is, as a list of the things along it without the first. It and the distance are `nothing` if there is no way, which you can ask with `if there is a path from Leeds to Hull by roads`, or `no path`. To follow any of several relations, give a list: `by [roads, rivers]`.
+
+A link costs the number it carries, or 1. To have it cost something else, write a version of the routine that says so. `nothing` means that there is no way along it, and a cost can't be less than 0. `who` is whoever comes after `for`, if anyone does:
+
+```cas
+city is a subclass of entity
+roads relates many cities to many cities, undirected
+Leeds is a city
+York is a city
+Hull is a city
+Leeds's roads is [York, Hull]
+Hull's roads contains York
+the link from Leeds to Hull by roads is 90
+The tortoise is a person
+def cost of (how) from (here) to (there) for (who) when who is the tortoise and there is York = nothing
+say the path from Leeds to Hull by roads
+say the path from Leeds to Hull by roads for the tortoise
+```
+```says
+York and Hull
+Hull
+```
+
+### Doors and routes
+
+A direction is a relation between rooms. `The study is north of the hall` links them both ways, and `the way north from the hall is the study` one way.
+
+A door is carried by the links between two rooms. It is in neither room, and can be seen from both. Say which way the rooms are from each other, and then where the door is, or do both at once with `through`:
+
+```cas
+The hall is a room
+The study is a room
+The study is north of the hall
+The oak door is a door between the hall and the study
+The cellar is a room
+The trapdoor is a door
+The cellar is down of the hall through the trapdoor
+say doors of the hall
+```
+```says
+oak door and trapdoor
+```
+
+Doors start closed, and can be opened and closed. The player can't go through a closed one. To lock one, make it `lockable` and `locked`, and give it a `matching key`.
+
+A path between rooms needs no `by`. The route is the same, but as the directions to go in:
+
+```cas
+The hall is a room
+The study is a room
+The study is north of the hall
+The cellar is a room
+The cellar is down of the hall
+The oak door is a door between the hall and the study
+The guard is a person in the cellar
+The iron key is a door-key in the hall
+the oak door is lockable
+the oak door is locked
+the oak door's matching key is the iron key
+
+say the route from the cellar to the hall
+if there is no route from the cellar to the study for the guard, say "Locked."
+move the iron key to the guard
+say the route from the cellar to the study for the guard
+```
+```says
+up
+Locked.
+up and north
+```
+
+A locked door stops whoever doesn't have its key, and one that is only closed stops nobody. `when there becomes a route from the hall to the study, ...` is a rule for when a way opens.
+
 ### Descriptions
 
 `someone`, `a lit lamp` and `an item that is not heavy` say what sort of thing, and not which one. You can ask about them:
@@ -1041,7 +1140,7 @@ The library is made of routines too, and your game can have its own in place of 
 def status line = "Score: 0"
 ```
 ```fails
-"status line" is already defined at world.cai:135; write "replace def" to take its place
+"status line" is already defined at world.cai:190; write "replace def" to take its place
 ```
 
 `replace def` says that you mean to. The old routine is gone, and everything that called it calls yours, the library included. It is like overriding a method, except that there is no calling the old one. The heading has to be the same as the old one's, and if there is no such routine, that is an error too.

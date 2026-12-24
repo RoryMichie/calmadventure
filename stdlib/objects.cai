@@ -83,6 +83,37 @@ match at comparison: (owner)'s (list: property) contains (x) = @fact(@contains(@
   unless @contains(@peek(@property-address(owner, list)), x), @append(@property-address(owner, list), x)
 }, @remove(@property-address(owner, list), x))
 
+// What a link carries, if anything: the link from Leeds to York by roads is
+// 25. It is for what is true of the link and not of either end, and goes when
+// the link does.
+match at call: the link from (a: phrase up to call) to (b: phrase up to call) by (how: phrase up to call) = @peek(@link-address(a, how, b))
+
+// The cheapest way from one thing to another by a relation, or by any of a
+// list of them. For the ways to go from room to room, see world.cai.
+//
+//   the path from Leeds to Hull by roads        the things along it, but the first
+//   the distance from Leeds to Hull by roads    what it costs
+//   if there is a path from Leeds to Hull by roads
+//
+// All of these are nothing if there is no way. "For" says who is going, if
+// that matters to what it costs: the path from Leeds to Hull by roads for Ann.
+
+match in journey: from (a: phrase up to call) to (b: phrase up to call) by (how: phrase up to call) = journey a to b by how for nothing
+match in journey: from (a: phrase up to call) to (b: phrase up to call) by (how: phrase up to call) for (who: phrase up to call) = journey a to b by how for who
+def journey (a) to (b) by (how) for (who) = @path(a, b, if type of how is "list" {how} else {[how]}, {cost of (@nth(it, 1)) from (@nth(it, 2)) to (@nth(it, 3)) for who})
+match at call: the path (found: journey) = if found is nothing {nothing} else {each of @nth(found, 2) as step, @nth(step, 2)}
+match at call: the distance (found: journey) = if found is nothing {nothing} else {@nth(found, 1)}
+match at comparison: there is a path (found: journey) = found is not nothing
+match at comparison: there is no path (found: journey) = found is nothing
+
+// What it costs to follow a link: nothing at all if there is no way along it.
+// A story can have versions of this: def cost of (how) from (here) to (there)
+// for (who) when who is a ghost = 1
+def cost of (how) from (here) to (there) for (who) {
+  let carried be the link from here to there by how
+  if carried is a number {carried} else {1}
+}
+
 // Properties. "it" is the thing last introduced, or the one whose property
 // is being read.
 

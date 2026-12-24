@@ -24,6 +24,8 @@ pub enum Read {
     Property(u32, u32),
     Class(u32),
     Name(u32),
+    /// What the links from a thing carry.
+    Links(u32),
     /// Which things there are.
     Things,
     /// What has been done, or was so.

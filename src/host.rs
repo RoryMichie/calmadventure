@@ -70,6 +70,8 @@ host_calls! {
     Characters "characters", Join "join", Uppercase "uppercase", Lowercase "lowercase",
     // Classes
     DeclareOwner "declare-owner", DeclarePlural "declare-plural",
+    // Links
+    LinkAddress "link-address", LinkValues "link-values", Path "path",
 }
 
 use HostCall::*;
@@ -137,7 +139,7 @@ pub fn takes_code(call: HostCall, index: usize, count: usize) -> bool {
         Match => index == 2,
         Type | FindTriggers | FindPastTriggers | JustHappened | SplitCommand => index == 0,
         Watch | WatchEach => true,
-        SearchHistory => index == 3,
+        SearchHistory | Path => index == 3,
         _ => false,
     }
 }
@@ -146,6 +148,15 @@ const MAX_RANGE: i64 = 1_000_000;
 
 fn truth(truth: bool) -> Outcome {
     Ok(Value::Bool(truth))
+}
+
+/// What a property, or a thing used as one, is kept under.
+fn key(value: &Value) -> Option<u32> {
+    match value {
+        Value::Property(id) => Some(*id),
+        Value::Object(id) => Some(OBJECT_KEYS + id),
+        _ => None,
+    }
 }
 
 fn list(items: Vec<Value>) -> Outcome {
@@ -514,11 +525,7 @@ impl Vm {
             },
             PropertyAddress => match args.next()? {
                 Value::Object(object) => {
-                    let key = match args.next()? {
-                        Value::Property(id) => id,
-                        Value::Object(id) => OBJECT_KEYS + id,
-                        _ => return fault("that isn't a property"),
-                    };
+                    let Some(key) = key(&args.next()?) else { return fault("that isn't a property") };
                     Ok(Value::Place(Place::Property(object, key)))
                 }
                 Value::Nothing => match args.next()? {
@@ -539,7 +546,7 @@ impl Vm {
             }
             DeclareRelation => {
                 let one = args.next()?;
-                let (Value::Property(one), inverse @ (Value::Property(_) | Value::Nothing)) = (one, args.next()?) else {
+                let (Some(one), inverse @ (Value::Property(_) | Value::Nothing)) = (key(&one), args.next()?) else {
                     return fault("only a property can be a relation, or the inverse of one");
                 };
                 let inverse = if let Value::Property(id) = inverse { Some(id) } else { None };
@@ -549,6 +556,38 @@ impl Vm {
                     *flag = self.truth(&value);
                 }
                 self.declare_relation(one, inverse, [flags[0], flags[1]], flags[2])
+            }
+            LinkAddress => {
+                let (from, by, to) = (args.next()?, args.next()?, args.next()?);
+                let Some(by) = key(&by) else { return fault("a link has to be by a relation") };
+                match (from, to) {
+                    (Value::Object(from), Value::Object(to)) => self.link_place(from, by, to).map(Value::Place),
+                    (Value::Object(_) | Value::Nothing, Value::Object(_) | Value::Nothing) => Ok(Value::Place(Place::Link(NOBODY, 0, 0))),
+                    _ => fault("only things have links between them"),
+                }
+            }
+            LinkValues => match args.next()? {
+                Value::Object(from) => {
+                    self.looked_at(Read::Links(from));
+                    let mut out: Vec<Value> = Vec::new();
+                    for (_, value) in self.world.links.range((from, 0, 0)..=(from, u32::MAX, u32::MAX)) {
+                        if !out.contains(value) {
+                            out.push(value.clone());
+                        }
+                    }
+                    list(out)
+                }
+                Value::Nothing => list(Vec::new()),
+                _ => fault("only things have links between them"),
+            },
+            Path => {
+                let (from, to, by, cost) = (args.next()?, args.next()?, args.list()?, args.next()?);
+                let Some(by) = by.iter().map(key).collect::<Option<Vec<u32>>>() else { return fault("a path has to be by a relation, or a list of them") };
+                match (from, to) {
+                    (Value::Object(from), Value::Object(to)) => self.path(from, to, &by, &cost),
+                    (Value::Object(_) | Value::Nothing, Value::Object(_) | Value::Nothing) => Ok(Value::Nothing),
+                    _ => fault("a path can only be between things"),
+                }
             }
             DeclareOwner => {
                 let property = args.next()?;
@@ -870,6 +909,7 @@ impl Vm {
                 self.world.variables[id as usize] = value;
                 self.changed(Read::Variable(id))
             }
+            Place::Link(from, key, to) => self.set_link(from, key, to, value),
             Place::Property(object, key) => {
                 // Saying that something isn't so is true of anything
                 if object != NOBODY && !matches!(value, Value::Nothing | Value::Bool(false)) {

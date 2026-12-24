@@ -308,7 +308,7 @@ impl Checker {
             };
             let usage = match (call.name(), index) {
                 ("map" | "with-it", _) => Some(usage),
-                ("filter" | "find", _) | ("watch" | "watch-each", 0) => Some(ASK),
+                ("filter" | "find" | "path", _) | ("watch" | "watch-each", 0) => Some(ASK),
                 ("watch" | "watch-each", 1) | ("match", 2) => Some(TELL),
                 _ => None,
             };
