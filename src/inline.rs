@@ -27,6 +27,9 @@ pub struct Inliner {
     bodies: HashMap<usize, Rc<Node>>,
     /// Those being worked out, which can't be put in themselves.
     busy: HashSet<usize>,
+    /// Those being put in place of a call. One that calls itself would go
+    /// on being put in itself for ever.
+    within: Vec<usize>,
     quiet: HashMap<usize, bool>,
     /// The holes of the definition being worked on that have a value, and
     /// not code.
@@ -278,6 +281,9 @@ impl Inliner {
     }
 
     fn call(&mut self, vm: &mut Vm, index: usize, args: &[(Name, Arg)]) -> Option<Rc<Node>> {
+        if self.within.contains(&index) {
+            return None;
+        }
         let def = vm.world.defs[index].clone();
         let Body::Source { group, .. } = &def.body else { return None };
         // What is wrong in a story is told by its own routines
@@ -300,8 +306,11 @@ impl Inliner {
         let args: Vec<Given> = args.collect();
         let mut names = Vec::new();
         args.iter().for_each(|Given { arg: Arg::Run(n) | Arg::Unrun(n), .. }| names_in(n, &mut names));
+        self.within.push(index);
         let mut filling = Filling { args, names, in_packet: false, looked: false, changed: false, inliner: self, vm };
-        let filled = filling.fill(&body, true)?;
+        let filled = filling.fill(&body, true);
+        filling.inliner.within.pop();
+        let filled = filled?;
         // Those worked out for what they do have to be, even if not wanted
         if filling.args.iter().any(|a| !a.quiet && !a.is_free() && !a.used) {
             return None;

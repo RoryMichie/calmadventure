@@ -56,7 +56,7 @@ A word in a pattern can have alternatives, with slashes between them, as in `one
 
 A `def` with `when` is a version of the routine, whatever its holes are called. Where an answer is wanted, only the closest version whose `when` is true runs. Told, all of them do, from the general to the closest, and `instead` after the `when` leaves out the less close. Told a fact, as `(x) is heavy` is, only the closest runs. Closeness is what it is for rules, below.
 
-`def things <name>` gives a list of things, and is also a scope: `[item: held]` in a command looks in `things held`.
+`def things <name>` gives a list of things, and is also a scope: `[item: held]` in a command looks in `things held`. It can't have the same name as a group, since a hole says only the name.
 
 A hole in a `match` is `(name: kind)`. The kinds:
 

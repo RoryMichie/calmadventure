@@ -1362,7 +1362,15 @@ impl Matcher {
             return things.clone();
         }
         vm.consulted += 1;
-        let things = Rc::new(vm.scope_things(scope).unwrap_or_else(|signal| {
+        // Reading what a scope has in it can come to a pattern that wants
+        // something in that scope. As with a guard, it isn't used there
+        if vm.scoping.contains(scope) {
+            return Rc::default();
+        }
+        vm.scoping.push(*scope);
+        let things = vm.scope_things(scope);
+        vm.scoping.pop();
+        let things = Rc::new(things.unwrap_or_else(|signal| {
             self.fault = Some(signal);
             Vec::new()
         }));

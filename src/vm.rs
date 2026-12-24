@@ -97,6 +97,8 @@ pub struct Vm {
     misunderstanding: bool,
     /// The guards now being compiled, whose patterns can't be used yet.
     pub(crate) guarding: Vec<usize>,
+    /// The scopes being looked in, likewise.
+    pub(crate) scoping: Vec<Name>,
     pub(crate) depth: usize,
     /// What `@bind-name` last named, until it is taken up by what knows it.
     pub(crate) named: BTreeMap<Name, Value>,
@@ -159,6 +161,7 @@ impl Vm {
             stream: Rc::new(Vec::new()),
             misunderstanding: false,
             guarding: Vec::new(),
+            scoping: Vec::new(),
             depth: 0,
             named: BTreeMap::new(),
             struck: false,

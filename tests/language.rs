@@ -65,6 +65,31 @@ fn play(source: &str, seed: u64, lines: &[&str]) -> Vec<String> {
 const THINGS: &str = "The table is a supporter in the den\nthe table is fixed\nThe brass lamp is an item in the table\nThe red coin is an item in the den\nThe blue coin is an item in the den\nThe box is a container in the den\nThe pearl is an item in the box\nThe rug is an item in the den\nthe rug is scenery\nBob is a person in the den\n";
 
 #[test]
+fn a_scope_and_a_group_cant_share_a_name() {
+    for name in ["description", "number", "chosen", "command"] {
+        assert!(error(&format!("def things {name} = everything visible")).contains(&format!("there are already patterns in \"{name}\"")));
+    }
+    assert!(error("def things tasty = everything visible\nmatch in tasty: very").contains("already what \"things tasty\" gives"));
+}
+
+#[test]
+fn a_scope_can_be_wanted_while_it_is_read() {
+    let first = "match first (x: tasty) = x\nwhen typing \"nibble [x: tasty]\", say \"Yum, [x].\"\nThe bun is an item in the den\n";
+    let tasty = "def things tasty = everything within the den where it is the bun";
+    assert_eq!(play(&format!("{first}{tasty}"), 1, &["nibble bun"]), ["Yum, bun."]);
+    // It would have to be known to know it
+    assert!(error(&format!("The den is a room\nplay begins here\n{first}def things tasty = first bun")).contains("I can't read this"));
+}
+
+#[test]
+fn a_pattern_can_use_itself() {
+    let down = "match down from (n) = if n < 1, 0 else down from (n - 1)\nmatch ping (x) = pong x\nmatch pong (x) = ping x\n";
+    let answers = play(&format!("{down}when typing \"count\", say down from 5\nwhen typing \"serve\", say ping 5"), 1, &["count", "serve"]);
+    assert_eq!(answers[0], "0");
+    assert!(answers[1].contains("too deep"), "{}", answers[1]);
+}
+
+#[test]
 fn a_routines_name_can_end_in_when() {
     assert_eq!(says("def ask when = \"Now.\"\nsay ask when"), "Now.\n");
 }

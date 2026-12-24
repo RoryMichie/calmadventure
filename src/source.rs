@@ -549,7 +549,11 @@ impl Vm {
                 def.guard = Some(self.add_def(tested, known)?);
             }
         }
+        // A hole is for one or the other, by its name alone
         if !routine {
+            if self.world.scopes.contains_key(&def.group) {
+                return Err(format!("\"{0}\" is already what \"things {0}\" gives, so it can't have patterns too; call one of them something else", def.group));
+            }
             return self.add_def(def, replace).map(|_| end);
         }
         // `things nearby` is where a hole like `[x: nearby]` looks
@@ -559,6 +563,11 @@ impl Vm {
             }
             _ => None,
         };
+        if let Some(name) = &scope {
+            if self.known_group(name) || self.world.groups.contains_key(&Name::from(name.as_str())) {
+                return Err(format!("there are already patterns in \"{name}\", so a hole couldn't look in \"things {name}\"; call it something else"));
+            }
+        }
         let index = self.add_routine(def, replace)?;
         if let Some(name) = scope {
             self.adding_scope(&name);
