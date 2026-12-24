@@ -163,8 +163,8 @@ A pattern's level is its precedence. From the tightest, they are `primary`, `pos
 Most languages have a lexer, which knows what comments, strings and brackets are before anything else happens. Here those are patterns like any other, so the matcher has three groups that it uses for itself:
 
 * `whitespace`: what counts as space, besides spaces and tabs. Wherever a pattern allows a space, anything in this group can be there too, and is ignored. Comments are the only one: `match in whitespace: //(text: rest)` in `boot.cai`.
-* `delimited`: what a statement can continue through. The compiler has to know where each statement ends before it can read any, and a statement ends at the first line end that isn't inside one of these. The kernel has two, a block in braces and a quote.
-* `string`: a quote. The kernel's `delimited` patterns use it, and so does the check for whether two files are the same, since spacing counts inside quotes.
+* `delimited`: what a statement can continue through. The compiler has to know where each statement ends before it can read any, and a statement ends at the first line end that isn't inside one of these. There are two, a block in braces and a quote.
+* `string`: a quote. The `delimited` patterns use it, and so does the check for whether two files are the same, since spacing counts inside quotes.
 
 To find the end of a statement, the compiler goes along it a character at a time. At each, it passes over any `whitespace`. If it is then at a line end, the statement is over. Otherwise it tries `delimited`: if something there matches, it goes to the end of that, and if not, on by one character. So with
 
@@ -178,7 +178,9 @@ it goes over `"wave"` as a quote, and from `{` to its own `}` as a block, in whi
 
 All that is used is where a match ends, so these are patterns with no body. Nothing is understood at this stage: the end of `{ nonsense }` is found perfectly well, and the mistake is found when the statement is read.
 
-`braces`, `quotes` and `brackets` aren't special. They are helpers in the kernel for what can be inside a block, a quote, and the square brackets in a quote. They are separate because different characters matter in each. They refer to each other, which is how the code in a quote's square brackets can have a quote of its own.
+`braces`, `quotes` and `brackets` aren't special. They are helpers for what can be inside a block, a quote, and the square brackets in a quote. They are separate because different characters matter in each. They refer to each other, which is how the code in a quote's square brackets can have a quote of its own.
+
+All of these are in `boot.cai`, which is read before every story and explains them step by step.
 
 A new kind of bracket or quote only needs to be in `delimited` if it can go over a line end, or have an unmatched brace or quotation mark in it.
 
@@ -192,7 +194,7 @@ The library is in two halves. `ministdlib.cai` is everything that doesn't depend
 
 The small half, in order:
 
-* `kernel.cai`: the language itself.
+* `kernel.cai`: what code means. `boot.cai`, before it, is where things end.
 * `objects.cai`: things, properties, classes and `a new ...`. It needs only the kernel.
 * `names.cai`: `entity`, `item`, `gen-actor`, `person`, the player, the property `description`, and names and pronouns in text.
 * `descriptions.cai`: `someone`, `a lit lamp`.

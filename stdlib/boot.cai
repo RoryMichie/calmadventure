@@ -1,6 +1,124 @@
 match in whitespace: //(text: rest)
 
-// Read before every story, so that it can begin with a comment and a use.
+// The line above is the first thing that every story is built on, and it is
+// what makes this a comment. Nothing could be said before it.
+//
+// This file is read before every story. It teaches the compiler what it has
+// to know to divide a file up: what a comment is, what a line can end inside,
+// and how to use another file. It doesn't say what any code means. That is
+// kernel.cai, which a story uses like any other file.
+//
+// What the compiler knew already:
+//
+// * A statement is one line. It ends at the first line end.
+// * A line that begins with "match in" and the name of a group adds a pattern
+//   to that group. The rest of the line is the pattern.
+// * In a pattern, what is in round brackets is a hole: a name for it, a
+//   colon, and what can fill it. Everything else has to be there as written.
+//
+// These can fill a hole:
+//
+// * rest: everything up to the end of the line.
+// * raw except, and some characters: one or more of any others, line ends
+//   included.
+// * the name of a group: anything that one of its patterns matches.
+// * many, and the name of a group: any number of those, one straight after
+//   another, or none. It goes on until nothing in the group matches.
+//
+// It also looks in some groups without being told to, and this file fills
+// three of them:
+//
+// * whitespace is what to pass over as if it were a space.
+// * delimited is what a line can end inside without ending the statement.
+// * string is a quote. It matters when seeing whether two files are the same,
+//   as spaces count in a quote and nowhere else.
+//
+// A pattern here works from the next line on, so the order matters.
+//
+//
+// How the end of a statement is found
+//
+// The compiler goes along from the start of the statement. At each place:
+//
+// 1. It passes over spaces, and anything in whitespace.
+// 2. If it is at a line end, that is the end of the statement.
+// 3. If something in delimited matches here, it jumps to the end of that.
+// 4. If not, it goes on by one character.
+//
+// So a line end inside a block or a quote is never seen: step 3 has jumped
+// over it. All that matters is how far a pattern goes, not what it means, so
+// the patterns in this file have no = and no meaning.
+//
+//
+// Why quotes and brackets can go inside each other
+//
+// A quotation mark could begin a quote or end one, and it looks the same
+// either way. What it does depends on what it is in, so there is a group for
+// each thing it could be in, and each says what can come next there:
+//
+// * braces: what can be in a block.
+// * quotes: what can be in a quote.
+// * brackets: what can be in the square brackets in a quote.
+//
+// No two patterns in a group can begin with the same character, apart from a
+// comment and a slash, where the longer wins. So there is never a choice to
+// make. And no group has a pattern for the character that ends it. When "many
+// quotes" comes to a quotation mark, nothing in quotes can begin with one, so
+// it stops, and the mark is left to be the end of the quote.
+//
+// In brackets there is a pattern for a quotation mark, and it is a whole
+// quote. So there, a mark begins another one. Take this:
+//
+//     "The [name of "x"] is lit."
+//
+//     "               string begins, and wants many quotes
+//     The             quotes: raw text
+//     [               quotes: a bracket, which wants many brackets
+//     name of         brackets: raw text
+//     "x"             brackets: a string, with one of its own inside
+//     ]               nothing in brackets begins with this, so it ends them
+//     is lit.         quotes: raw text
+//     "               nothing in quotes begins with this, so it ends the quote
+//
+// The third mark ends "x" and the last ends the whole, and nothing had to
+// count them. Each pattern waits for its own ending while those inside it
+// find theirs, so this works however deep it goes.
+//
+// If an ending is missing, the pattern doesn't match at all. Step 4 then goes
+// past the opening mark as if it were a letter, and the statement ends with
+// its line. The mistake is found when that line is read for its meaning.
 
+
+// What can be in a block: a comment, since a brace or a quotation mark in one
+// doesn't count; a quote, for the same reason; another block; and anything
+// else. A slash is by itself because it could begin a comment.
+match in braces: (comment: whitespace)
+match in braces: (quote: string)
+match in braces: {(inside: many braces)}
+match in braces: (text: raw except {}"/)
+match in braces: /
+
+// What can be in the square brackets in a quote: a quote, more square
+// brackets, as a list has, and anything else.
+match in brackets: (quote: string)
+match in brackets: [(inside: many brackets)]
+match in brackets: (text: raw except "[])
+
+// What can be in a quote: code in square brackets, and anything else.
+match in quotes: [(inside: many brackets)]
+match in quotes: (text: raw except "[)
+
+// The two things that a line can end inside. Until these lines, a quotation
+// mark or a brace is only a character, which is how the patterns above can
+// have single ones in them.
+match in delimited: {(inside: many braces)}
+match in delimited: (quote: string)
+match in string: "(inside: many quotes)"
+
+
+// Using another file. A file is read twice: once for its declarations, which
+// are what it defines, and then for its statements. The first of these reads
+// the other file as a declaration. The line is still there the second time,
+// so the second says that it does nothing then.
 match in declaration: use (file: line) = @use(file)
 match use (file: line) = @nothing()

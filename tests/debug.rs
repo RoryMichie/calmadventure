@@ -115,7 +115,7 @@ fn everything_is_in_the_tree() {
         assert_eq!(game.line(&round), "up, thing, attic");
         // and so is a pattern
         let pile = ["pattern pile", "phrase", "(x) + (y)", "x, hole, phrase", "(x) * (y)", "y, hole, phrase", "if (test: question) (body: tail using test),"];
-        assert!(game.line(&pile).ends_with(", match, kernel.cai line 219"));
+        assert!(game.line(&pile).ends_with(", match, kernel.cai line 179"));
         let things = game.at(&["pattern pile", "command", "examine", "item, hole, visible"]);
         assert_eq!(game.texts(&things), ["player", "lamp", "box", "Bob"]);
     });

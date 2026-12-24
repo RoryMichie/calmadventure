@@ -1,6 +1,6 @@
-// The language, made from match, def and host calls. The first part says how
-// text is divided up, so it counts from the line after each match and its
-// order matters.
+// The language, made from match, def and host calls. Boot.cai has been read
+// before this, and says where comments, blocks and quotes end. This says what
+// they mean, and everything else.
 //
 // A match says how words are read. A def makes a routine, which only has to
 // say what it is given. Most of this file is matches, since it is where the
@@ -25,46 +25,6 @@
 // level power is before multiplicative
 //
 // A hole can say how loose a phrase it takes: (place: phrase up to postfix)
-
-// Where a statement ends.
-//
-// A file has to be cut into statements before any of them can be read. A
-// statement ends at the end of its line, unless the line end is inside a
-// block or a quote. These patterns find where blocks and quotes end, without
-// reading what is in them. The compiler tries the group called delimited at
-// each place in a line, and jumps to the end of whatever it matches.
-//
-// Only where a match ends is used, so these are patterns alone, with no = and
-// nothing that they mean.
-//
-// "many" is any number of a group, one straight after another, or none.
-// "raw except" is one or more characters that aren't any of those listed.
-
-// What can be inside braces: a comment, which could have a brace or a quote
-// in it that doesn't count; a quote, likewise; more braces; a run of anything
-// else; and a slash that didn't begin a comment. Whitespace is the group for
-// comments, which is in boot.cai.
-match in braces: (comment: whitespace)
-match in braces: (quote: string)
-match in braces: {(inside: many braces)}
-match in braces: (text: raw except {}"/)
-match in braces: /
-
-// The two things a line can end inside: a block and a quote
-match in delimited: {(inside: many braces)}
-match in delimited: (quote: string)
-
-// What can be inside a quote: words, and code in square brackets. That code
-// can have quotes of its own, as in "[name of "x"]", which is why finding the
-// next quotation mark isn't enough.
-match in brackets: (text: raw except "])
-match in brackets: (quote: string)
-match in quotes: (text: raw except "[)
-match in quotes: [(inside: many brackets)]
-
-// A whole quote. This is what makes a quotation mark mean anything, so it is
-// after the lines above, which have single ones in them.
-match in string: "(inside: many quotes)"
 
 // Code to be run by the compiler. The top level is already, so this only
 // marks it.

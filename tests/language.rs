@@ -750,6 +750,14 @@ fn nothing_cares_about_case_but_quotes() {
 }
 
 #[test]
+fn quotes_and_brackets_go_inside_each_other() {
+    // The brace in a quote, after a list, isn't the end of the block
+    assert_eq!(says("if true {\n  say \"[[\"a\", \"b\"] joined by \"}\"]\"\n  say \"after\"\n}"), "A}b\nafter\n");
+    assert_eq!(says("if true {\n  say \"<[\"([\"}\"])\"]>\" // }\n  say \"after\"\n}"), "<(})>\nafter\n");
+    assert_eq!(says("say \"[[\"a\", \"b\"] joined by \"\n\"]\""), "A\nb\n");
+}
+
+#[test]
 fn new_punctuation_can_be_defined() {
     let source = "match in delimited: <<(text: raw except <>)>>\nmatch <<(text: raw except <>)>> = @concat-text(\"*\", text, \"*\")\nsay <<one, two { three>>";
     assert_eq!(says(source), "*one, two { three*\n");
