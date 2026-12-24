@@ -474,6 +474,32 @@ Oh dear.
 * The verb goes from the thing with the property to what the property holds. For one that goes the other way, use the inverse: with `owner relates many items to one person, with inverse belongings`, write `to own means belongings`.
 * Write what the relation is above the line that gives it verbs. The verbs themselves can be used anywhere in the file.
 * A verb can have only one meaning, and can't be an action's, as `take` is.
+* Each verb has a plural too, for a thing that is several: `the guards use the ring`, `the guards aren't using the ring`.
+
+Alone after `when`, a verb is about the moment it comes true:
+
+```cas
+using relates many people to many items, with inverse users
+to use and to be using mean using
+Bob is a person in the den
+The spoon is an item in the den
+when Bob uses the spoon, say "Clink."
+when someone (called x) doesn't use the spoon, say "[The x] puts the spoon down."
+when waiting and Bob is using the spoon, say "Slurp."
+when typing "feed", Bob uses the spoon
+when typing "stop", Bob doesn't use the spoon
+```
+```play
+>feed
+Clink.
+>wait
+Slurp.
+Time passes.
+>stop
+Bob puts the spoon down.
+```
+
+With anything else beside it, as in the third rule, it is only something that has to be so, and the rule needs an action or event as well. To check more at the moment itself, put an `if` in the rule. One end can be a description, but not both.
 
 ### Links and paths
 

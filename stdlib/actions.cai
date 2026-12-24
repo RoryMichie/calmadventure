@@ -210,6 +210,21 @@ match when (change: change) (body: tail using change) {
   }
 }
 
+// The verb of a relation, alone, is a moment as well: when Bob uses the ring.
+// With anything else it is only something that is so, as in "when taking the
+// lamp and Bob uses the ring". These go before reading it as a condition since
+// that takes one more pattern.
+
+match when (x: closure phrase up to clause) (how: relating) (y: closure phrase up to clause) (body: tail) = @watch({link of x to y by how}, body)
+match when (x: closure phrase up to clause) (how: unrelating) (y: closure phrase up to clause) (body: tail) = @watch({not (link of x to y by how)}, body)
+match when (what: closure indefinite) (how: relating) (y: closure phrase up to clause) (body: tail using what) = @watch-each({it is not abstract and what and link of it to y by how}, body)
+match when (what: closure indefinite) (how: unrelating) (y: closure phrase up to clause) (body: tail using what) = @watch-each({it is not abstract and what and not (link of it to y by how)}, body)
+match when (x: closure phrase up to clause) (how: relating) (what: closure indefinite) (body: tail using what) = @watch-each({it is not abstract and what and link of x to it by how}, body)
+match when (x: closure phrase up to clause) (how: unrelating) (what: closure indefinite) (body: tail) = @watch({not (there is one of (linked to x by how) where @closure(what))}, body)
+match when (who: closure indefinite) (how: relating) (what: closure indefinite) (body: tail) = one end needs a name
+match when (who: closure indefinite) (how: unrelating) (what: closure indefinite) (body: tail) = one end needs a name
+def one end needs a name = @panic("a rule for when this starts has to say which thing is at one end or the other: when someone uses the ring, or when Bob uses something")
+
 // Performing. A deed is a list, as above. The answer is whether it worked:
 // false if a rule stopped it in the trying or the doing.
 

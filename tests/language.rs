@@ -1462,6 +1462,51 @@ fn verbs_of_relations_work_in_play() {
 }
 
 #[test]
+fn verbs_of_relations_can_be_plural() {
+    let guards = "The guards is a person\nthe guards's pronouns are plural\n";
+    for (told, asked, wanted) in [
+        ("the guards use the ring", yes("the guards are using the ring and the guards don't use the orb"), "1"),
+        ("the guards are using the ring", yes("the guards aren't using the ring or the guards are not using the ring"), "0"),
+        ("the guards use the ring\nthe guards do not use the ring", yes("the guards use the ring"), "0"),
+        ("the guards look up to Bob", yes("the guards are fond of Bob"), "1"),
+    ] {
+        assert_eq!(says(&format!("{PEOPLE}{USING}{guards}{told}\n{asked}\n{VERBS}")), format!("{wanted}\n"), "{told}: {asked}");
+    }
+}
+
+#[test]
+fn verbs_of_relations_are_moments() {
+    let source = format!("{PEOPLE}{USING}{VERBS}\
+        when Bob uses the ring, say \"on\"\nwhen Bob isn't using the ring, say \"off\"\n\
+        when someone (called x) uses the ring, say \"[x] has it\"\nwhen someone (called x) doesn't use the ring, say \"[x] lets go\"\n\
+        when Bob uses something (called y), say \"Bob: [y]\"\nwhen Bob doesn't use anything, say \"idle\"\n\
+        when Ann sits at the orb, say \"sat\"\n\
+        when waiting and Bob uses the ring, say \"still\"\n\
+        when typing \"use\", Bob uses the ring\nwhen typing \"orb\", Bob is using the orb\nwhen typing \"stop\", Bob doesn't use the ring\n\
+        when typing \"drop\", Bob's using is []\nwhen typing \"ann\", the ring's users contains Ann\nwhen typing \"sit\", Ann sits at the orb");
+    let said = play(&source, 1, &["use", "use", "z", "orb", "stop", "z", "drop", "ann", "sit"]);
+    let lines = |at: usize| {
+        let mut lines: Vec<&str> = said[at].lines().collect();
+        lines.sort_unstable();
+        lines
+    };
+    assert_eq!(lines(0), ["Bob has it", "Bob: ring", "on"]);
+    assert_eq!(said[1], "");
+    assert!(said[2].contains("still"), "{}", said[2]);
+    assert_eq!(said[3], "Bob: orb");
+    assert_eq!(lines(4), ["Bob lets go", "off"]);
+    assert!(!said[5].contains("still"), "{}", said[5]);
+    assert_eq!(said[6..], ["idle", "Ann has it", "sat"]);
+}
+
+#[test]
+fn moments_of_verbs_can_be_wrong() {
+    let wrong = |rule: &str| error(&format!("{PEOPLE}{USING}{VERBS}when {rule}, say 1"));
+    assert!(wrong("someone uses something").contains("which thing is at one end"));
+    assert!(wrong("Bob uses the ring and Ann likes Bob").contains("needs something that happens"));
+}
+
+#[test]
 fn relations_are_watched_and_undone() {
     let source = format!("{PEOPLE}def (x) likes (y) = x's liking contains y\n\
         when Ann's friends becomes empty, say \"Alone.\"\n\

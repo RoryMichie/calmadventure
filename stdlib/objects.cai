@@ -98,14 +98,16 @@ match in relation-verbs: (verb: relation-verb) = @list(verb)
 match in relation-verbs: (verb: relation-verb), (rest: relation-verbs) = @concat-lists(@list(verb), rest)
 match in relation-verbs: (verb: relation-verb) and (rest: relation-verbs) = @concat-lists(@list(verb), rest)
 match in relation-verbs: (verb: relation-verb), and (rest: relation-verbs) = @concat-lists(@list(verb), rest)
-match in relation-verb: to (verb: naming) = @list(@singular-verb(verb), @concat-text("does not ", verb), @concat-text("doesn't ", verb))
-match in relation-verb: to be (what: naming) = @list(@concat-text("is ", what), nothing, @concat-text("isn't ", what))
+// Each is a list of its forms, and a list of those that deny it. "Is not
+// using" is read without its not. The guards use what the guard uses.
+match in relation-verb: to (verb: naming) = @list([@singular-verb(verb), verb], verb after each of ["does not ", "doesn't ", "do not ", "don't "])
+match in relation-verb: to be (what: naming) = @list(what after each of ["is ", "are "], what after each of ["isn't ", "aren't "])
+def (words) after each of (starts) = each of starts as start, @concat-text(start, words)
 
 // One that already means something else is an error
 def give (verb) to (relation) {
-  @match("relating", @nth(verb, 1), relation)
-  unless @nth(verb, 2) is nothing, @match("unrelating", @nth(verb, 2), relation)
-  @match("unrelating", @nth(verb, 3), relation)
+  each of @nth(verb, 1) as form, @match("relating", form, relation)
+  each of @nth(verb, 2) as form, @match("unrelating", form, relation)
 }
 // Only a relation has links to ask for
 def check (name) is a relation {
