@@ -12,9 +12,9 @@ play begins here
 
 `tests/guide.rs` runs them all and checks what they say. In the examples of play, the lines that start with `>` are typed.
 
-## Telling and asking
+## Statements and expressions
 
-A line of code tells. Anywhere else, code asks.
+Code on a line of its own is a statement, and it makes something happen. Code anywhere else, such as after `if`, is an expression, and it has a value. The same words can be either: `the lamp is lit` makes the lamp lit as a statement, and is true or false as an expression.
 
 ```cas
 The lamp is an item
@@ -34,20 +34,20 @@ There is only one `is`, and only one `is lit`. Where you write it decides which 
 
 At the top level, `gold is 5` also declares `gold` if nothing else has that name. Inside code, a name you haven't declared is an error.
 
-Some things can be told and asked:
+These can be both statements and expressions:
 
 * what a variable or property is: `gold is 5`, `the lamp's weight is 3`
 * where something is: `the lamp is in the den`, `Bob has the lamp`
 * what something is: `the lamp is lit`, `Rex is a dog`
 * any of those joined with `and`, or with `not`
 
-Some can only be asked, because it isn't clear what would make them true: `gold > 5`, `gold is 1 or gold is 2`, `the lamp is visible`. On a line of their own, these are errors.
+Some can only be expressions, because it isn't clear what would make them true: `gold > 5`, `gold is 1 or gold is 2`, `the lamp is visible`. On a line of their own, these are errors.
 
-Some can only be told, because they do something and have no answer: `say "Hello"`, `move the lamp to the den`. In an `if`, these are errors too.
+Some can only be statements, because they do something and have no value: `say "Hello"`, `move the lamp to the den`. In an `if`, these are errors too.
 
-Doing something is a bit of both. `the guard takes the lamp` tells the guard to. `if the guard takes the lamp` asks whether that is happening now.
+An action can be both. As a statement, `the guard takes the lamp` makes the guard do it. In `if the guard takes the lamp`, it is true if that is happening now.
 
-`is` comes before `and`. To keep the answer to a longer question, put it in brackets:
+`is` comes before `and`. To store the value of a longer condition, put it in brackets:
 
 ```cas
 gold is 5
@@ -61,7 +61,7 @@ Rich.
 
 ## Routines
 
-`def` makes a routine. The words are yours, and each name in brackets is a hole, to be filled with a value. Writing `shout "hello"` deploys it, with `words` filled by `"hello"`. What it comes to is its answer.
+`def` makes a routine. The words are yours, and each name in brackets is a hole, to be filled with a value. Writing `shout "hello"` deploys it, with `words` filled by `"hello"`. A routine can return a value, as `twice` does here.
 
 ```cas
 def shout (words) = say "[words]!"
@@ -86,7 +86,7 @@ Hi!
 minus
 ```
 
-The body is one thing after `=`, or lines in braces. The last line is the answer, if one is wanted.
+The body is one piece of code after `=`, or lines in braces. If the routine is used as an expression, the value of the last line is what it returns.
 
 A routine takes as little as it can: `twice 5 - 1` is `(twice 5) - 1`. Use brackets to give it more, as in `twice (5 - 1)`.
 
@@ -131,7 +131,7 @@ when typing "soak", the pin's weight is 11
 It sinks into the floor.
 ```
 
-If everything in it can be told, so can the whole:
+If every fact in the body can be a statement, so can the routine. Then using it as one makes them all true:
 
 ```cas
 The safe is a container
@@ -170,9 +170,9 @@ a bark
 a yip
 ```
 
-Where an answer is wanted, the closest version gives it. Spot is a dog too, but every puppy is a dog, so the one about puppies is closer. If neither of two is closer, it is the newer one.
+In an expression, only the closest version runs, and its value is returned. Spot is a dog too, but every puppy is a dog, so the one about puppies is closer. If neither of two is closer, it is the newer one.
 
-Where it is told, every version that fits runs, from the most general to the closest. `instead` leaves out the more general ones.
+In a statement, every version that fits runs, from the most general to the closest. `instead` leaves out the more general ones.
 
 ```cas
 dog is a subclass of item
@@ -218,7 +218,7 @@ say Tripod's legs
 
 A property is looked for on the thing, then on its class, then on that class's parent. Nothing is copied when a thing is made, so changing the class changes everything that hasn't a value of its own. A property nobody has set is `nothing`.
 
-`Rex.legs` is another way to write `Rex's legs`, and `Tom.wild` asks whether Tom is wild. If the word is also an action, it is the action: `box.open` tells the box to open something, so ask `if the box is open`.
+`Rex.legs` is another way to write `Rex's legs`, and `Tom.wild` is true if Tom is wild. If the word is also an action, it is the action: `box.open` makes the box open something, so to test whether it is open, write `if the box is open`.
 
 A class has one parent, or none if it `is a class`. For something that cuts across classes, use an adjective, which any thing can have.
 
@@ -260,7 +260,7 @@ the mat's suit is "hearts"
 "suit" belongs to cards, and the mat isn't one
 ```
 
-You can still ask about it for anything, and it is `nothing` or false for what isn't a card. That way `all marked items` works, though not every item is a card.
+You can still read it for anything, and it is `nothing` or false for what isn't a card. That way `all marked items` works, though not every item is a card.
 
 Leave out the `of` for one that anything can have. For one that two classes have, say it for each of them.
 
@@ -431,7 +431,7 @@ The player can use the name at once, but the source can't, since code only knows
 
 ### Relations
 
-A relation is a property that holds other things, and that can be asked about from either end. Say how many there can be at each:
+A relation is a property that holds other things, and that can be used from either end. Say how many there can be at each:
 
 ```cas
 owner relates many items to one person, with inverse belongings
@@ -469,7 +469,7 @@ An end that can have one is a thing, or nothing. An end that can have many is a 
 
 Where things are is a relation too: `location relates many entities to one entity, with inverse contents, without loops`.
 
-To give one verbs, say what they mean. They can be told as well as asked:
+To give one verbs, say what they mean. They can be used in statements as well as in expressions:
 
 ```cas
 using relates many people to many items, with inverse users
@@ -553,7 +553,7 @@ York and Hull
 
 A link that carries nothing is `nothing`, and what one carries goes when the link does. An undirected link carries the same thing both ways.
 
-A path is the cheapest way there is, as a list of the things along it without the first. It and the distance are `nothing` if there is no way, which you can ask with `if there is a path from Leeds to Hull by roads`, or `no path`. To follow any of several relations, give a list: `by [roads, rivers]`.
+A path is the cheapest way there is, as a list of the things along it without the first. It and the distance are `nothing` if there is no way, which you can test for with `if there is a path from Leeds to Hull by roads`, or `no path`. To follow any of several relations, give a list: `by [roads, rivers]`.
 
 A link costs the number it carries, or 1. To have it cost something else, write a version of the routine that says so. `nothing` means that there is no way along it, and a cost can't be less than 0. `who` is whoever comes after `for`, if anyone does:
 
@@ -628,7 +628,7 @@ A locked door stops whoever doesn't have its key, and one that is only closed st
 
 ### Descriptions
 
-`someone`, `a lit lamp` and `an item that is not heavy` say what sort of thing, and not which one. You can ask about them:
+`someone`, `a lit lamp` and `an item that is not heavy` say what sort of thing, and not which one. You can use them in conditions:
 
 ```cas
 lit is an adjective
@@ -648,7 +648,7 @@ if the lamp is a lit item, say 4
 4
 ```
 
-`random` picks one, which can be told things: `someone random takes a random treasure`.
+`random` picks one, which can be used in a statement: `someone random takes a random treasure`.
 
 What can follow the class: an adjective, `that is ...`, `which is ...` or `who is ...`, `whose worth > 5`, `in the den`, `other than Bob`, and `(called x)`, which names what was found.
 
@@ -975,7 +975,7 @@ It's jammed.
 
 `mill.grind grain` is another way to write `the mill grinds the grain`.
 
-Taking can be from something: a container, a supporter or a person. A rule about that is asked whatever is taken, and even if there turns out to be nothing:
+Taking can be from something: a container, a supporter or a person. A rule about that is considered whatever is taken, and even if there turns out to be nothing:
 
 ```cas
 Bob is a person in the den
@@ -1017,7 +1017,7 @@ Make it a subclass of `person`, not of `gen-actor`. Of the library's actions, a 
 
 ### Whether it worked
 
-With a dot, an action has an answer: true if it was done, and false if a rule stopped it while it was being tried or done.
+With a dot, an action returns a value: true if it was done, and false if a rule stopped it while it was being tried or done.
 
 ```cas+
 when typing "send robot for [x: visible]" {
@@ -1036,9 +1036,9 @@ Good robot!
 Nothing happens.
 ```
 
-This does the action. `if Dusty takes the mat` doesn't: it asks whether that is happening now. So don't use the dot in the test of a rule, or it would be done each time the rule is considered.
+This does the action. `if Dusty takes the mat` doesn't: it tests whether that is happening now. So don't use the dot in the test of a rule, or it would be done each time the rule is considered.
 
-True and false are the only answers an action has, since many rules can run for one. To work something out, write a routine, which can have versions for a class.
+An action can only return true or false, since many rules can run for one. To work something out, write a routine, which can have versions for a class.
 
 ## Other rules
 
@@ -1068,7 +1068,7 @@ The lamp hisses.
 * An event is like an action with nobody doing it. `happen` sets it off.
 * `becomes` runs straight after the change, whatever made it.
 * `each turn` runs after each command.
-* `when typing` answers the player.
+* `when typing` responds to a command.
 
 A hole in `when typing` says where to look for what was named. `held`, `visible`, `reachable`, `ground` and `directions` are in the library. Each is a routine called `things` and the word, that gives a list, so you can make your own:
 
@@ -1165,7 +1165,7 @@ It stopped.
 Done.
 ```
 
-To leave a routine with an answer, arrange it as `if` and `else`.
+There is no way to return a value early. Arrange the routine as `if` and `else` instead, so that the value is on the last line of whichever part runs.
 
 ## Asking the player something
 
@@ -1339,7 +1339,7 @@ What a hole can take:
 
 * nothing: any value, worked out first
 * `closure`: any code, not run until it is named
-* `question`: something asked, as after `if`. `closure question` is not asked until it is named.
+* `question`: a condition, as after `if`. `closure question` is not evaluated until it is named.
 * `tail`: a closure, written as a comma and some code, or braces
 * `fresh`: a new name. `tail using item` on a later hole puts the name `item` in scope there.
 * `property`, `variable`: the name of one
@@ -1352,7 +1352,7 @@ A pattern's level is its precedence. The list of levels is at the top of `kernel
 
 `when` chooses between versions by value, so it can only be used if every hole is a plain name. To choose by what was written, use `provided` in the same place: if the test after it fails, the words are read in some other way.
 
-`design.md` has the rest, including how to define something that can be both a question and a change.
+`design.md` has the rest, including how to define something that can be both a statement and an expression.
 
 ### New quotes, brackets and comments
 

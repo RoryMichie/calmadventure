@@ -23,7 +23,9 @@ How things are said:
 What happens:
 
 * **Deploy**: to put a pattern to work, with its holes filled. You make a `say`, and then you deploy it. Each time is a **deployment**.
-* **Answer**: what a deployment comes to.
+* **Return value**: the value that a deployment produces, if it produces one.
+* **Fact**: code that is true or false, such as `the lamp is lit`. To **evaluate** a fact is to find out whether it is true. To **assert** it is to make it true, and to **retract** it is to make it false.
+* **Statement**: code on a line of its own. A fact that is a statement is asserted. Code anywhere else is an **expression**, and is evaluated.
 * **Opcode**: a step of the machine's own, below any pattern.
 
 ## Streams
@@ -83,7 +85,7 @@ One with the same head as another is an error unless it says `replace`, and then
 
 A word in a pattern can have alternatives, with slashes between them, as in `one/a`; `\/` is a slash. `when typing "hug [x: visible]"` is another way to write `def in command: hug (x: visible)`, and works during play too. Both are `@define(group, pattern, body)`, where the pattern is a text with its holes in square brackets.
 
-A `def` with `when` is a version of a routine, whatever its holes are called. It has to be a routine, with holes that all take values, since the test is of what those values are. All the versions of a routine are at the same level. Where an answer is wanted, only the closest version whose `when` is true runs. Told, all of them do, from the general to the closest, and `instead` after the `when` leaves out the less close. Told a fact, as `(x) is heavy` is, only the closest runs. Closeness is what it is for rules, below.
+A `def` with `when` is a version of a routine, whatever its holes are called. It has to be a routine, with holes that all take values, since the test is of what those values are. All the versions of a routine are at the same level. In an expression, only the closest version whose `when` is true runs, and its value is returned. In a statement, all the versions whose `when` is true run, from the most general to the closest, and `instead` after the `when` leaves out the more general ones. A routine that is a fact, such as `(x) is heavy`, is the exception: asserting it runs only the closest version. Closeness is worked out as it is for rules, below.
 
 `def things <name>` gives a list of things, and is also a scope: `[item: held]` in a command looks in `things held`. It can't have the same name as a group, since a hole says only the name.
 
@@ -113,31 +115,33 @@ Some holes read their words as if they were others, so that a fact is only writt
 
 A `kept` hole holds the number of a memory of its fact, for `@was-true-since`. Names introduced in a `private` hole can't be used outside it. `using <hole>` after a group puts the names introduced in an earlier hole in scope in this one, which is how the body of `when typing "take [item: held]"` can say `item`.
 
-## Telling and asking
+## Statements and expressions
 
-Code is run in one of two ways. A line of a block, or of a file, is told. Everything else is asked: what is in brackets, what a hole is given, what comes after `if`. The last line of a block is its answer, so it is run the way the block is.
+The same code can do two different jobs, depending on where it is written. On a line of its own, in a file or a block, `the lamp is lit` is a statement, and it makes the lamp lit. Anywhere else, it is an expression, and its value is whether the lamp is lit. Code is an expression in brackets, in a hole, and after a word such as `if`.
 
-Most host calls do the same either way. These are how a definition says otherwise:
+The last line of a block is what the block returns, so it is a statement if the block is one, and an expression if the block is one.
 
-* `@fact(ask, tell, untell)` runs the first when asked, the second to make it so, and the third to make it not so. Without the second or third, that is an error.
-* `@and(a, b)` told tells both. `@or` can't be told.
-* `@not(a)` told untells `a`, and untold tells it.
-* `@if` and `@run` pass on whichever it is.
-* `@tell(a)` tells it either way.
-* `@deed(ask, tell)` is a fact that happens each time, as an action does.
+Most host calls do the same in both. A definition uses these when the two should differ:
 
-If any part of a fact is only a `@panic`, using it that way is an error when the story is compiled, with that message. `move x to y` has `no answer` to ask for, so `if move x to y` is refused.
+* `@fact(value, assert, retract)` has a piece of code for each job. The first gives its value as an expression. The second runs to make the fact true, and the third to make it false. The second and third can be left out, and then using the fact in that way is an error.
+* `@and(a, b)`, when asserted, asserts both. `@or` can't be asserted, since it wouldn't be clear which side to make true.
+* `@not(a)`, when asserted, retracts `a`. When it is retracted, it asserts `a`.
+* `@if` and `@run` treat the code they run in the way that they were used themselves.
+* `@tell(a)` runs `a` as a statement, even inside an expression.
+* `@deed(value, do)` is for something that happens, such as an action. The second runs every time, even if the first is already true.
+
+If one of these pieces is only a `@panic`, then using the definition in that way is an error when the story is compiled, with that message. `move x to y` returns nothing, and is made with `no answer` as its first piece, so `if move x to y` is refused.
 
 ```
 def at comparison: (where: closure) is (value) = @fact(@equal(where, value), @poke(@address-of(where), value))
 def (x) is secure = x is locked and x is not open
 ```
 
-So nothing is written twice, and a routine made of facts can be told if they can. `@address-of(code)` is a pointer to what the code names: a variable, a property, where something is, or anything defined as one of those. `@peek` reads what a pointer points at and `@poke` changes it. `@property-address(thing, property)` and `@variable-address(variable)` make one from a property or variable held in a hole.
+So nothing is written twice, and a routine made of facts can be asserted if all of them can. `@address-of(code)` is a pointer to what the code names: a variable, a property, where something is, or anything defined as one of those. `@peek` reads what a pointer points at and `@poke` changes it. `@property-address(thing, property)` and `@variable-address(variable)` make one from a property or variable held in a hole.
 
-`modes.rs` finds what is told and can only be asked, or asked and only does something, when the story is compiled. It also refuses to ask a block that would make several things so and only ask the last. Code that a story makes in play is checked as it runs.
+When the story is compiled, `modes.rs` finds statements that have only a value, and expressions that have none. It also refuses a block used as an expression if its earlier lines are facts, since those would be asserted and only the last evaluated. Code that a story makes in play is checked as it runs.
 
-A description told gives the thing itself, if it names one. That is how `the guard takes the lamp` gets its guard and its lamp from the same words that ask about them.
+A description is a test when it is evaluated: `the guard` is whether something is the guard. In a statement, it is the thing itself, if it names one. That is how `the guard takes the lamp` finds its guard and its lamp, using the same words as a rule about them.
 
 ## Guards
 
@@ -157,7 +161,7 @@ A list is narrowed the same way, as in `everything in the den where edible`. Wha
 
 The reading with the most literal characters; then the one with more things named in full; then the one that passed more guards; then the one using fewer patterns. So a command for `[n: even]` goes before one for `[n: number]`, which can say what was wrong with the rest. A tie after that is an error in source that shows each reading, and a question in play.
 
-Where a phrase or declaration has `is`, `was` or `has`, the source can say `are`, `were` or `have`: `(x) is heavy` reads `the guards are heavy`. It counts as the singular would, which is fewer characters, so a pattern that does say `are` goes first. `becomes` can be `become`. Nothing checks which of the two suits a name. A class is one thing, so `coins are lit` gives every coin a property when it is told, and when it is asked is only about the class.
+Where a phrase or declaration has `is`, `was` or `has`, the source can say `are`, `were` or `have`: `(x) is heavy` reads `the guards are heavy`. It counts as the singular would, which is fewer characters, so a pattern that does say `are` goes first. `becomes` can be `become`. Nothing checks which of the two suits a name. A class is one thing, so `coins are lit` gives every coin a property when it is asserted, but is only about the class when it is evaluated.
 
 A pattern's level is its precedence. From the tightest, they are `primary`, `postfix`, `call`, `infix`, `multiplicative`, `additive`, `clause`, `comparison`, `not`, `and`, `or`, `assignment` and `statement`; the top of `kernel.cai` says what goes at each. A hole at the edge of a pattern, of the pattern's own group, takes only what binds at least as tightly. Operators are left associative. Without `at`, a pattern for code is `primary` if it is closed at both ends, `call` if it only ends with a hole, `infix` if it begins with one, and `comparison` if it begins with one and has `is` or `are` in it. In any other group, a pattern is `statement` if it is open at an edge, and `primary` if it isn't. So `count of things + 1` adds to the count, and `flag is a and b` is `(flag is a) and b`.
 
@@ -243,7 +247,7 @@ let d be a new dog named "Rex" with age 3
 
 At the top level, `chips is 100` declares a variable if nothing else in the file has that name, wherever in it that is. What follows `is` has to be a value, so `the lmap is lit` is an error and not a new variable. Inside a block, a rule or a routine, an unknown name is always an error. `gold is a number` declares one too, starting at 0; the types say only what a variable starts as. A property given to a class is inherited by everything of that class.
 
-`suit is a property of cards`, or `wild is an adjective of animals`, says which class one belongs to. Giving it to anything else is an error, when the story is compiled if it is done there, and otherwise in play. Asking for it is never an error, and nor is saying that it isn't so: `the mat's suit` is nothing, and `the mat is not wild` changes nothing. It can be said more than once, for several classes. In the library, `open`, `openable`, `locked`, `lockable`, `fixed`, `scenery`, `edible` and `matching key` belong to items.
+`suit is a property of cards`, or `wild is an adjective of animals`, says which class one belongs to. Giving it to anything else is an error, when the story is compiled if it is done there, and otherwise in play. Reading it is never an error, and nor is retracting it: `the mat's suit` is nothing, and `the mat is not wild` changes nothing. It can be said more than once, for several classes. In the library, `open`, `openable`, `locked`, `lockable`, `fixed`, `scenery`, `edible` and `matching key` belong to items.
 
 A class can be called by its plural wherever its name could be, unless something else has that name: a variable, thing, routine or hole does. It is worked out from the name, and `the plural of octopus is octopodes` adds another.
 
@@ -274,7 +278,7 @@ the route from the hall to the cellar for the guard
 
 A link can carry a value, kept in the World apart from both ends. It can be named from either end, and it goes when the link does. What belongs to only one end is a property instead.
 
-A path is found by the VM (`path.rs`), with Dijkstra's algorithm. What a link costs is a routine, `cost of (how) from (here) to (there) for (who)`, asked once at most for each link. It gives `nothing` where there is no way, and a cost below 0 is an error. Of paths that cost the same, the answer is always the same one. A rule that watches a path runs again when a link, or anything the costs looked at, changes.
+A path is found by the VM (`path.rs`), with Dijkstra's algorithm. What a link costs is a routine, `cost of (how) from (here) to (there) for (who)`, called once at most for each link. It returns `nothing` where there is no way, and a cost below 0 is an error. Of paths that cost the same, the same one is always chosen. A rule that watches a path runs again when a link, or anything the costs looked at, changes.
 
 `X is a direction` makes X a many-to-one relation between rooms, kept under the direction itself, so two directions can lead to one room. A door is a value carried by those links, both ways round. It has no location: `everything visible` adds the doors of the room the player is in. `the path` between rooms with no `by` is by every direction, and `the route` is the same as directions.
 
@@ -290,7 +294,7 @@ Pronouns are kept in the property `pronouns`, as the name of a set or a list of 
 
 `[about x]` mentions `x` and says nothing.
 
-`[the actor takes]` is read as a name and a verb, and not as asking whether the actor takes something.
+`[the actor takes]` is read as a name and a verb, and not as a test of whether the actor takes something.
 
 `[, takes]`, `[and takes]` and `[, and takes]` give another verb to whoever had the last one, and mention them as a pronoun would. The words that can be there are the group `conjunction`, and `def in conjunction: plus = "plus"` adds one. The variable `last subject` holds who that was, and not `@mentioned()`, so that things named in between make no difference. `last agreement` is whether the verb was as it is with *they*: a name and a pronoun can differ in that for the same person. `[about x]` changes neither.
 
@@ -325,7 +329,7 @@ The contents of something, such as a room or what the player carries, are listed
 
 ## Types
 
-A value is nothing, a bool, number, text, template, closure, thing, property, variable, pointer, list or stream. Values have types, and variables and holes don't. `@type(x)` and `type of x` give the name of one, and `x is a number` asks. A template counts as a text when asked that way. Naming a hole runs it, so asking about a closure in one takes `type of @closure(hole)`.
+A value is nothing, a bool, number, text, template, closure, thing, property, variable, pointer, list or stream. Values have types, and variables and holes don't. `@type(x)` and `type of x` return the name of one, and `x is a number` tests for one. A template counts as a text in that test. Naming a hole runs it, so finding the type of a closure in one takes `type of @closure(hole)`.
 
 ## While matching
 
@@ -405,21 +409,21 @@ The library refuses in the trying what is wrong at the moment, such as a box bei
 
 A rule takes any condition with something happening in it, and it can be written in any order. The rule is kept with whichever actions could make its condition true, so with `or` each side needs an action, and `and` can't join two. `has` is a moment only if nothing else in the condition is one: `when dropping the lamp and the player has taken the crown` is about dropping.
 
-The preposition is not checked: a rule about putting in the box also answers putting on it.
+The preposition is not checked: a rule about putting in the box also runs for putting on it.
 
 ## Doing
 
-An action and what follows it is a fact. Told, it happens: `the guard takes the lamp`. Asked, it is true while that is going on: `if the guard is taking the lamp`, or `takes`. `Take` means the same as `takes`. With no subject it is about the player: `if taking the lamp`. There is no passive.
+An action and what follows it is a fact. As a statement, `the guard takes the lamp` does the action. As an expression, it is true while the action is being done: `if the guard is taking the lamp`, or `takes`. `Take` means the same as `takes`. With no subject it is about the player: `if taking the lamp`. There is no passive.
 
-`player.take lamp` does it whether it is told or asked. Its answer is whether it worked: false if something stopped it in the trying or the doing. The action is found from the -ing form of `take`.
+`player.take lamp` does the action in an expression as well as in a statement. It returns whether the action worked: false if something stopped it in the trying or the doing. The action is found from the -ing form of `take`.
 
 `lamp.weight` is the lamp's weight, if there is no action of that name. An action's words count as named in full and a property's don't, so the action wins wherever each is declared.
 
 ## Descriptions
 
-`someone`, `a lit lamp` and `some visible person other than the player` are descriptions: patterns for things, as holes are for words. Asking matches things against them. `(called thief)` after one names what matched, for the rest of the condition and the body, but not out of `or` or `not`. As the subject of a state, a description asks if there is such a thing: `if someone is asleep`.
+`someone`, `a lit lamp` and `some visible person other than the player` are descriptions: patterns for things, as holes are for words. Evaluating one tests a thing against it. `(called thief)` after one names what matched, for the rest of the condition and the body, but not out of `or` or `not`. As the subject of a state, a description is true if there is any such thing: `if someone is asleep`.
 
-Telling needs a thing. `random` makes a description into one, as in `someone random in the den takes the lamp`, and it is an error if nothing fits. `someone takes the lamp` and `the guard takes a treasure` can be asked and not told.
+A statement has to be about a particular thing. `random` makes a description into one, as in `someone random in the den takes the lamp`, and it is an error if nothing fits. `someone takes the lamp` and `the guard takes a treasure` can only be expressions, as in the test of a rule.
 
 A class alone is the exception. `a dog is fierce` on a line of its own is about the class, and so about every dog.
 
@@ -448,23 +452,23 @@ if the player has taken the crown, say "You still feel its weight."
 
 What was done is what worked: a player stopped from waiting was not waiting, but `was trying to wait`. Every different thing done is kept in the world, with the last turns it was tried and it worked. The descriptions in a question about the past are matched as things are now.
 
-Whether something was so, as in `the lamp was lit`, is followed from the start of play, so what is asked must be known when the story is compiled. The thing itself needn't be: `x was lit` follows it for every thing. `the lamp was in x` is an error, and so is asking about anything but a thing.
+Whether something was so, as in `the lamp was lit`, is followed from the start of play, so the fact must be known when the story is compiled. The thing itself needn't be: `x was lit` follows it for every thing. `the lamp was in x` is an error, and so is using it with anything but a thing.
 
 The library knows the pasts of common irregular verbs. `"shewn" is the past of showing` adds one.
 
 ## Looking into conditions
 
-A closure can be asked about without being run. `@find-triggers(condition, pointer)` is each way a condition could be true, as what a variable would have to be, and `@run-rules(rules, general first)` runs a list of rules as above, which means finding whether one condition being true implies another is. They unfold a condition through every definition in it, so it doesn't matter what words it is written in. What they can't work out, such as `x > 5` implying `x > 3`, they treat as unrelated.
+A closure can be examined without being run. `@find-triggers(condition, pointer)` returns each way a condition could be true, as what a variable would have to be, and `@run-rules(rules, general first)` runs a list of rules as above, which means finding whether one condition being true implies another is. They unfold a condition through every definition in it, so it doesn't matter what words it is written in. What they can't work out, such as `x > 5` implying `x > 3`, they treat as unrelated.
 
-`@watch(condition, body)` notes everything a condition looks at while it is asked, and asks again when one of those changes. `@watch-each` asks it of every thing, as `it`. The answers are not kept in the world, but worked out again from it after undo or restore.
+`@watch(condition, body)` notes everything a condition looks at while it is evaluated, and evaluates it again when one of those changes. `@watch-each` evaluates it for every thing, as `it`. The results are not kept in the world, but worked out again from it after undo or restore.
 
 ## Limits
 
 * `def` works only at the top level of a file. `when typing` works anywhere, play included.
 * A hole with no kind holds a value, so a routine can't change a variable that it is given. That takes a `closure` hole.
-* `>` and the like need numbers, so `(x) is heavy` can only be asked of what has a weight. Give the class one.
+* `>` and the like need numbers, so `(x) is heavy` can only be used with what has a weight. Give the class one.
 * Numbers are whole.
-* `act is taking` asks whether `act` is doing the taking, as `the guard is taking` does. To ask which action a variable holds, put the action first: `taking is act`. To put one in a variable, say `act is the action taking`.
+* `act is taking` tests whether `act` is doing the taking, as `the guard is taking` does. To test which action a variable holds, put the action first: `taking is act`. To put one in a variable, say `act is the action taking`.
 * There are no doors, light, clothing or conversation in the library.
 * `else` goes on the line its `if` ends on.
 * An error in the middle of a long block can name what was expected without saying which pattern wanted it.
