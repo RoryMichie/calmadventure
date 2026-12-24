@@ -28,40 +28,43 @@ macro_rules! host_calls {
 }
 
 // Their order is their numbers in a story file, so a change to it needs
-// another version of `file::MAGIC`. `@packet(x)` is read by the matcher.
+// another version of `file::MAGIC`. `@closure(x)` is read by the matcher.
 host_calls! {
     // Values
-    Nothing "nothing", True "true", False "false", Number "number", Quote "quote", Character "character", Text "text",
-    Concat "concat", List "list", Stream "stream",
+    Nothing "nothing", True "true", False "false", ParseNumber "parse-number", Template "template",
+    CharFromCode "char-from-code", Render "render", ConcatText "concat-text", List "list", CurrentTokens "current-tokens",
     // Arithmetic and comparison
     Add "add", Subtract "subtract", Multiply "multiply", Divide "divide", Remainder "remainder", Less "less", Equal "equal",
     Not "not", Type "type",
     // Running
-    If "if", While "while", Run "run", Attempt "attempt", Stop "stop", Fail "fail", And "and", Or "or", Fact "fact",
-    Deed "deed", Tell "tell", Place "place",
+    If "if", While "while", Run "run", CatchStop "catch-stop", Stop "stop", Panic "panic", And "and", Or "or", Fact "fact",
+    Deed "deed", Tell "tell",
+    // Memory
+    AddressOf "address-of", VariableAddress "variable-address", PropertyAddress "property-address", Peek "peek", Poke "poke",
     // Lists
-    Append "append", Prepend "prepend", TakeFirst "take-first", TakeOut "take-out", Flatten "flatten", Map "map",
-    Filter "filter", Join "join", Count "count", Item "item", Contains "contains", From "from", Range "range",
-    Without "without", Shuffle "shuffle", Sort "sort", Reverse "reverse",
+    Append "append", Prepend "prepend", PopFirst "pop-first", Remove "remove", Flatten "flatten", Map "map",
+    Filter "filter", ConcatLists "concat-lists", Count "count", Nth "nth", Contains "contains", SliceFrom "slice-from",
+    Range "range", Without "without", Shuffle "shuffle", Sort "sort", Reverse "reverse",
     // English
-    Indefinite "indefinite", EnglishList "english-list", Capital "capital", Possessive "possessive",
+    Indefinite "indefinite", EnglishList "english-list", Possessive "possessive",
     SingularVerb "singular-verb", PluralVerb "plural-verb", Mention "mention", Mentioned "mentioned", OnlyAsking "only-asking",
     // The world
-    Variable "variable", Property "property", Object "object", Create "create", Become "become", IsA "is-a",
-    Instances "instances", KindOf "kind-of", Reference "reference", Get "get", Set "set", Has "has", Move "move",
-    Location "location", Contents "contents", It "it", SetIt "set-it", Name "name", Proper "proper", Rename "rename",
-    Alias "alias", Random "random",
+    DeclareVariable "declare-variable", DeclareProperty "declare-property", DeclareObject "declare-object",
+    DeclareVerb "declare-verb", Instantiate "instantiate", SetClass "set-class", IsInstance "is-instance",
+    Instances "instances", Move "move", Location "location", Contents "contents", It "it", SetIt "set-it", Name "name",
+    Proper "proper", Rename "rename", Alias "alias", Random "random",
     // Patterns and streams
-    Command "command", Use "use", Compile "compile", Execute "execute", Retry "retry",
-    Several "several",
+    Match "match", Use "use", Tokenize "tokenize", Execute "execute", Retry "retry", SplitCommand "split-command",
     // Conditions, looked into as well as run
-    Verb "verb", About "about", Call "call", Find "find", Moments "moments", Pasts "pasts", Mark "mark", Implies "implies",
-    Follow "follow", Watch "watch", WatchEach "watch-each", BeginWatching "begin-watching",
+    WithIt "with-it", BindName "bind-name", Find "find", FindTriggers "find-triggers",
+    FindPastTriggers "find-past-triggers", TriggerTag "trigger-tag", RunRules "run-rules", Watch "watch",
+    WatchEach "watch-each", BeginWatching "begin-watching",
     // The past
-    Turn "turn", Did "did", Recall "recall", Freshly "freshly", WasSo "was-so", PastOf "past-of",
+    Turn "turn", RecordAction "record-action", SearchHistory "search-history", JustHappened "just-happened",
+    WasTrueSince "was-true-since", PastOf "past-of",
     // The host
-    Print "print", PrintOn "print-on", EndLine "end-line", BeginTurn "begin-turn", FixDice "fix-dice", Undo "undo", Restart "restart",
-    Quit "quit", Save "save", Restore "restore",
+    PrintLine "print-line", Print "print", EndLine "end-line", BeginTurn "begin-turn", FixRandomSeed "fix-random-seed",
+    Undo "undo", Restart "restart", Quit "quit", Save "save", Restore "restore",
 }
 
 use HostCall::*;
@@ -74,38 +77,38 @@ impl HostCall {
     /// Whether it says when its arguments run, and how. These are how
     /// telling something reaches what it is made of.
     pub fn is_form(self) -> bool {
-        matches!(self, If | While | And | Or | Fact | Deed | Not | Run | Tell | Attempt | Place)
+        matches!(self, If | While | And | Or | Fact | Deed | Not | Run | Tell | CatchStop | AddressOf)
     }
 
     /// Whether it would change a snapshot, so can't happen while matching.
     pub fn writes(self) -> bool {
         matches!(
             self,
-            Variable | Property | Object | Create | Become | Set | Append | Prepend | TakeFirst | TakeOut | Move | SetIt | Rename | Alias
-                | Random | Shuffle | Command | Use | Verb | Watch | WatchEach | BeginWatching | Did | PastOf | FixDice | Undo | Restart
-                | Quit | Save | Restore
+            DeclareVariable | DeclareProperty | DeclareObject | DeclareVerb | Instantiate | SetClass | Poke | Append | Prepend
+                | PopFirst | Remove | Move | SetIt | Rename | Alias | Random | Shuffle | Match | Use | Watch | WatchEach
+                | BeginWatching | RecordAction | PastOf | FixRandomSeed | Undo | Restart | Quit | Save | Restore
         )
     }
 
     /// Whether it changes what is in a place, which may be one that `let`
     /// made and so no part of the world.
     pub fn changes_place(self) -> bool {
-        matches!(self, Set | Append | Prepend | TakeFirst | TakeOut)
+        matches!(self, Poke | Append | Prepend | PopFirst | Remove)
     }
 
     /// Whether it depends on nothing but what it is given.
     pub fn is_settled(self) -> bool {
         matches!(
             self,
-            Nothing | True | False | Number | Quote | Character | Text | Concat | List | Add | Subtract | Multiply | Divide | Remainder
-                | Less | Equal | Not | Type | If | Run | Join | Count | Item | Contains | From | Indefinite | EnglishList | Capital | And
-                | Or
+            Nothing | True | False | ParseNumber | Template | CharFromCode | Render | ConcatText | List | Add | Subtract | Multiply
+                | Divide | Remainder | Less | Equal | Not | Type | If | Run | ConcatLists | Count | Nth | Contains | SliceFrom
+                | Indefinite | EnglishList | And | Or
         )
     }
 
     /// Whether it only does something, so there is nothing to ask.
     pub fn only_does(self) -> bool {
-        matches!(self, Print | PrintOn | EndLine | Move | Alias | Rename | Did | Command | Watch | WatchEach)
+        matches!(self, PrintLine | Print | EndLine | Move | Alias | Rename | RecordAction | Match | Watch | WatchEach)
     }
 
     /// Whether it can be run in this way.
@@ -113,8 +116,8 @@ impl HostCall {
         match mode {
             Mode::Ask => true,
             // These only answer, so there is nothing to tell them
-            Mode::Tell => !matches!(self, Less | Equal | Contains | IsA | Has | Or | Implies | Recall | WasSo | Freshly | Find),
-            Mode::Untell => matches!(self, About | Get | Map),
+            Mode::Tell => !matches!(self, Less | Equal | Contains | IsInstance | Or | SearchHistory | WasTrueSince | JustHappened | Find),
+            Mode::Untell => matches!(self, WithIt | Peek | Map),
         }
     }
 }
@@ -124,10 +127,11 @@ impl HostCall {
 pub fn takes_code(call: HostCall, index: usize, count: usize) -> bool {
     match call {
         Map | Filter => index + 1 == count,
-        Set | About | Find | Command => index == 1,
-        Type | Moments | Pasts | Freshly | Several => index == 0,
-        Implies | Watch | WatchEach => true,
-        Recall => index == 3,
+        Poke | WithIt | Find => index == 1,
+        Match => index == 2,
+        Type | FindTriggers | FindPastTriggers | JustHappened | SplitCommand => index == 0,
+        Watch | WatchEach => true,
+        SearchHistory => index == 3,
         _ => false,
     }
 }
@@ -144,9 +148,9 @@ fn list(items: Vec<Value>) -> Outcome {
 
 impl Vm {
     /// Take apart a command that was given several things: a list of each
-    /// thing with a packet that does the command to it alone. It is nothing
+    /// thing with a closure that does the command to it alone. It is nothing
     /// if the command was given one.
-    fn several(&self, line: &Code) -> Outcome {
+    fn split_command(&self, line: &Code) -> Outcome {
         let mut node = line.read(Some(&self.world));
         while let Node::Line(_, inner) = &*node {
             node = inner.clone();
@@ -189,19 +193,19 @@ impl Vm {
             Nothing => Ok(Value::Nothing),
             True => truth(true),
             False => truth(false),
-            Number => {
+            ParseNumber => {
                 let text = args.next()?;
                 let text = self.render(&text)?;
                 text.trim().parse().map(Value::Number).or_else(|_| fault(format!("\"{text}\" is not a number I can hold")))
             }
-            Quote => Ok(Value::Quote { parts: args.list()?, it: None }),
-            Character => {
+            Template => Ok(Value::Quote { parts: args.list()?, it: None }),
+            CharFromCode => {
                 let code = args.number()?;
                 let c = u32::try_from(code).ok().and_then(char::from_u32);
                 c.map(|c| Value::Text(c.to_string().into())).ok_or_else(|| Signal::Fault(format!("{code} is not a character")))
             }
-            Text => Ok(Value::Text(args.text(self)?.into())),
-            Concat => {
+            Render => Ok(Value::Text(args.text(self)?.into())),
+            ConcatText => {
                 let mut out = String::new();
                 while let Some(value) = args.values.next() {
                     out.push_str(&self.render(&value)?);
@@ -209,7 +213,7 @@ impl Vm {
                 Ok(Value::Text(out.into()))
             }
             List => list(args.values.collect()),
-            Stream => Ok(Value::Stream(self.stream.clone())),
+            CurrentTokens => Ok(Value::Stream(self.stream.clone())),
 
             Add | Subtract | Multiply | Divide | Remainder => {
                 let (a, b) = (args.number()?, args.number()?);
@@ -231,8 +235,8 @@ impl Vm {
             Type => Ok(Value::Text(args.next()?.type_name().into())),
 
             Stop => Err(Signal::Stop),
-            Fail => fault(args.text(self)?),
-            If | While | And | Or | Fact | Deed | Not | Run | Tell | Attempt | Place => fault(format!("@{} has to be run as a form", call.name())),
+            Panic => fault(args.text(self)?),
+            If | While | And | Or | Fact | Deed | Not | Run | Tell | CatchStop | AddressOf => fault(format!("@{} has to be run as a form", call.name())),
 
             Map | Filter => {
                 let items = args.list()?;
@@ -255,7 +259,7 @@ impl Vm {
                 }
                 list(out)
             }
-            Join => {
+            ConcatLists => {
                 let mut out = Vec::new();
                 while args.values.len() > 0 {
                     out.extend(args.list()?.iter().cloned());
@@ -269,14 +273,14 @@ impl Vm {
                 self.change_list(place, call, |items| if front { items.push_front(value) } else { items.push_back(value) })?;
                 Ok(Value::Nothing)
             }
-            TakeFirst => {
+            PopFirst => {
                 let place = args.place()?;
                 match self.change_list(place, call, |items| items.pop_front())? {
                     Some(first) => self.run(first),
                     None => fault("there is nothing left to draw"),
                 }
             }
-            TakeOut => {
+            Remove => {
                 let (place, unwanted) = (args.place()?, args.next()?);
                 // Comparing can run code, so it is done before the change
                 let items = Args::of(call, vec![self.get(place)?]).list()?;
@@ -357,12 +361,12 @@ impl Vm {
                 list(numbered.into_iter().map(|(_, item)| item).collect())
             }
             Reverse => list(args.list()?.iter().rev().cloned().collect()),
-            Item => {
+            Nth => {
                 let items = args.list()?;
                 let index = args.number()?;
                 Ok(usize::try_from(index - 1).ok().and_then(|i| items.get(i).cloned()).unwrap_or(Value::Nothing))
             }
-            From => {
+            SliceFrom => {
                 let items = args.list()?;
                 let index = args.number()?.max(1) as usize - 1;
                 list(items.iter().skip(index).cloned().collect())
@@ -387,7 +391,6 @@ impl Vm {
                 let and = if args.values.len() > 0 { args.text(self)? } else { "and".into() };
                 Ok(Value::Text(english::list(&texts, &and).into()))
             }
-            Capital => Ok(Value::Text(english::capital(&args.text(self)?).into())),
             // The guard's, but the guards'
             Possessive => {
                 let name = args.text(self)?;
@@ -408,7 +411,7 @@ impl Vm {
             // Whether this is only being asked, so that nothing may change
             OnlyAsking => truth(self.matching > 0),
 
-            Variable => {
+            DeclareVariable => {
                 let name = plain_name(&args.text(self)?);
                 let value = args.next()?;
                 match self.world.names.get(&name) {
@@ -422,7 +425,7 @@ impl Vm {
                 }
                 Ok(Value::Nothing)
             }
-            Property => {
+            DeclareProperty => {
                 let name = plain_name(&args.text(self)?);
                 match self.world.names.get(&name) {
                     Some(Entity::Property(id)) => Ok(Value::Property(*id)),
@@ -435,11 +438,11 @@ impl Vm {
                     }
                 }
             }
-            Object => {
+            DeclareObject => {
                 let written = args.text(self)?;
                 self.named_object(&written)
             }
-            Create => {
+            Instantiate => {
                 let kind = args.object()?;
                 let name = self.world.objects[kind as usize].name.clone();
                 self.before_change()?;
@@ -448,7 +451,7 @@ impl Vm {
                 self.created(id)?;
                 Ok(Value::Object(id))
             }
-            Become => {
+            SetClass => {
                 let (object, kind) = (args.object()?, args.object()?);
                 if self.world.is_a(kind, object) {
                     return fault("a thing can't be a kind of itself");
@@ -458,7 +461,7 @@ impl Vm {
                 self.changed(Read::Kind(object))?;
                 Ok(Value::Object(object))
             }
-            IsA => match (args.next()?, args.next()?) {
+            IsInstance => match (args.next()?, args.next()?) {
                 (Value::Object(object), Value::Object(kind)) => {
                     self.looked_up(object, None);
                     truth(self.world.is_a(object, kind))
@@ -471,42 +474,34 @@ impl Vm {
                 let all = 0..self.world.objects.len() as u32;
                 list(all.filter(|id| *id != kind && self.world.is_a(*id, kind)).map(Value::Object).collect())
             }
-            KindOf => {
-                let object = args.object()?;
-                self.looked_at(Read::Kind(object));
-                Ok(self.world.objects[object as usize].parent.map_or(Value::Nothing, Value::Object))
-            }
-            Reference => match args.next()? {
-                Value::Variable(id) => Ok(Value::Place(crate::world::Place::Variable(id))),
-                place @ Value::Place(crate::world::Place::Cell(_)) => Ok(place),
+            VariableAddress => match args.next()? {
+                Value::Variable(id) => Ok(Value::Place(Place::Variable(id))),
+                // One made by `let`
+                place @ Value::Place(Place::Cell(_)) => Ok(place),
+                _ => fault("that isn't a variable"),
+            },
+            PropertyAddress => match args.next()? {
                 Value::Object(object) => {
                     let key = match args.next()? {
                         Value::Property(id) => id,
                         Value::Object(id) => OBJECT_KEYS + id,
                         _ => return fault("that isn't a property"),
                     };
-                    Ok(Value::Place(crate::world::Place::Property(object, key)))
+                    Ok(Value::Place(Place::Property(object, key)))
                 }
                 Value::Nothing => fault("nothing has no properties"),
                 _ => fault("only things have properties"),
             },
-            Get => {
+            Peek => {
                 let place = args.place()?;
                 self.get(place)
             }
-            Set => {
+            Poke => {
                 let (place, value) = (args.place()?, args.next()?);
                 self.set(place, value)?;
                 // Nothing, since a packet would be taken for more to run
                 Ok(Value::Nothing)
             }
-            Has => match args.place()? {
-                crate::world::Place::Property(object, key) => {
-                    self.looked_up(object, Some(key));
-                    truth(self.world.property(object, key).is_some())
-                }
-                _ => truth(true),
-            },
             Move => {
                 let (object, to) = (args.object()?, args.next()?);
                 self.move_to(object, to)?;
@@ -571,18 +566,21 @@ impl Vm {
                 Ok(Value::Number(self.random(low, high)))
             }
 
-            Command => {
+            // A `match in` whose pattern is a text, so its holes are in
+            // square brackets
+            Match => {
+                let group = args.text(self)?;
                 let pattern = args.text(self)?;
                 let body = args.next()?;
-                let elems = parse_pattern(&chars(&pattern), true).or_else(fault)?;
+                let elems = parse_pattern(&chars(&pattern), true, &self.world.levels).or_else(fault)?;
                 self.add_def(Def {
-                    group: "command".into(),
-                    level: OPEN,
+                    file: format!("in {group}").into(),
+                    group: group.to_lowercase().into(),
+                    level: STATEMENT,
                     head: pattern.to_lowercase(),
                     params: params(&elems),
                     elems,
                     body: Body::Packet(body),
-                    file: "a command".into(),
                     ..Def::default()
                 }, true).or_else(fault)?;
                 Ok(Value::Nothing)
@@ -591,13 +589,13 @@ impl Vm {
                 let file = args.text(self)?;
                 self.use_file(file.trim()).map(|_| Value::Nothing).or_else(fault)
             }
-            Compile => {
+            Tokenize => {
                 let text = args.text(self)?;
                 Ok(Value::Stream(Rc::new(self.read_source(&text))))
             }
             Execute => match args.next()? {
                 Value::Stream(stream) => self.execute(stream),
-                _ => fault("only a stream can be executed; compile text first"),
+                _ => fault("only a stream can be executed; tokenize text first"),
             },
             Retry => {
                 let report = args.list()?;
@@ -611,12 +609,12 @@ impl Vm {
                 self.execute(stream)
             }
 
-            Several => {
+            SplitCommand => {
                 let line = args.code()?;
-                self.several(&line)
+                self.split_command(&line)
             }
 
-            Verb => {
+            DeclareVerb => {
                 let written = args.text(self)?;
                 let named = self.named_object(&written)?;
                 if let Value::Object(id) = named {
@@ -624,11 +622,12 @@ impl Vm {
                 }
                 Ok(named)
             }
-            About => {
+            WithIt => {
                 let (it, packet) = (args.next()?, args.next()?);
                 self.run_about(it, packet, mode)
             }
-            Call => {
+            // Give `it` a name, for whatever is `using` this
+            BindName => {
                 let name = plain_name(&args.text(self)?);
                 let it = self.world.it.clone().unwrap_or(Value::Nothing);
                 self.named.insert(name.into(), it);
@@ -645,30 +644,31 @@ impl Vm {
                 Ok(Value::Nothing)
             }
             // Each way a condition could be true, as a list of what a
-            // variable would be and what @mark says, or nothing for either
-            Moments => {
+            // variable would be and what @trigger-tag says, or nothing for
+            // either
+            FindTriggers => {
                 let condition = args.code()?;
-                let crate::world::Place::Variable(variable) = args.place()? else { return fault("@moments only knows about variables") };
+                let Place::Variable(variable) = args.place()? else { return fault("@find-triggers only knows about variables") };
                 let term = self.requirements(&condition);
                 let or_nothing = |v: Option<Value>| v.unwrap_or(Value::Nothing);
                 let moments = logic::moments(&term, variable).into_iter();
                 list(moments.map(|(value, mark)| Value::list(vec![or_nothing(value), or_nothing(mark)])).collect())
             }
             // The same variable in what a condition says has been done
-            Pasts => {
+            FindPastTriggers => {
                 let condition = args.code()?;
-                let crate::world::Place::Variable(variable) = args.place()? else { return fault("@pasts only knows about variables") };
+                let Place::Variable(variable) = args.place()? else { return fault("@find-past-triggers only knows about variables") };
                 let term = self.requirements(&condition);
                 let mut found = Vec::new();
                 logic::pasts(&term, variable, &mut found);
                 list(found)
             }
-            // Always true: a sign for @moments to find
-            Mark => truth(true),
+            // Always true: a sign for @find-triggers to find
+            TriggerTag => truth(true),
 
             Turn => Ok(Value::Number(self.world.turn)),
             // Something was tried, or done: the first is whether it worked
-            Did => {
+            RecordAction => {
                 let worked = args.next()?;
                 let what: Vec<Value> = args.list()?.iter().cloned().collect();
                 let turn = self.world.turn;
@@ -686,14 +686,14 @@ impl Vm {
                 self.changed(Read::Past)?;
                 Ok(Value::Nothing)
             }
-            Recall => {
+            SearchHistory => {
                 let which = args.text(self)?;
                 let (since, places, test) = (args.number()?, args.list()?, args.next()?);
                 truth(self.recall(which == "tried", since, &places, &test)?)
             }
             // Whether a condition is true, and what is being done now is
             // one of the things that it says has been done
-            Freshly => {
+            JustHappened => {
                 let test = args.code()?;
                 // Where only one thing has to have been done, it can only
                 // be this one, so there is no need to go through the rest
@@ -705,7 +705,7 @@ impl Vm {
                 let struck = std::mem::replace(&mut self.struck, outer);
                 truth(self.truth(&result?) && struck)
             }
-            WasSo => {
+            WasTrueSince => {
                 let Value::Object(object) = args.next()? else { return fault("only things are remembered, so nothing else can be asked what it was") };
                 let (index, since) = (args.number()?, args.number()?);
                 truth(self.was_so(index as usize, object, since)?)
@@ -715,12 +715,7 @@ impl Vm {
                 Rc::make_mut(&mut self.world.verbs).insert(format!("has {}", plain_name(&word)), action);
                 Ok(Value::Nothing)
             }
-            Implies => {
-                let (a, b) = (args.code()?, args.code()?);
-                let (a, b) = (self.requirements(&a), self.requirements(&b));
-                truth(logic::implies(&self.world, &a, &b))
-            }
-            Follow => {
+            RunRules => {
                 let rules = args.list()?;
                 let general_first = args.next()?;
                 let general_first = self.truth(&general_first);
@@ -736,12 +731,12 @@ impl Vm {
                 Ok(Value::Nothing)
             }
 
-            Print | PrintOn => {
+            PrintLine | Print => {
                 let value = args.next()?;
                 let mut out = String::new();
                 self.render_into(&value, &mut out, true)?;
                 self.out.push_str(&out);
-                if call == Print {
+                if call == PrintLine {
                     self.out.push('\n');
                 }
                 Ok(Value::Nothing)
@@ -753,7 +748,7 @@ impl Vm {
                 }
                 Ok(Value::Nothing)
             }
-            FixDice => {
+            FixRandomSeed => {
                 self.world.fixed_dice = true;
                 Ok(Value::Nothing)
             }
@@ -872,10 +867,10 @@ impl Args {
             Value::Bool(_) => "a bool",
             Value::Number(_) => "a number",
             Value::Text(_) | Value::Quote { .. } => "text",
-            Value::Code(_) => "a packet",
+            Value::Code(_) => "a closure",
             Value::Object(_) => "a thing",
             Value::Property(_) => "a property",
-            Value::Variable(_) | Value::Place(_) | Value::Cell(_) => "a place",
+            Value::Variable(_) | Value::Place(_) | Value::Cell(_) => "a pointer",
             Value::List(_) => "a list",
             Value::Stream(_) => "a stream",
         };
@@ -899,7 +894,7 @@ impl Args {
     fn code(&mut self) -> Result<Rc<Code>, Signal> {
         match self.next()? {
             Value::Code(code) => Ok(code),
-            other => self.wrong("a packet", &other),
+            other => self.wrong("a closure", &other),
         }
     }
 
@@ -914,7 +909,7 @@ impl Args {
     fn place(&mut self) -> Result<crate::world::Place, Signal> {
         match self.next()? {
             Value::Place(place) => Ok(place),
-            other => self.wrong("a place", &other),
+            other => self.wrong("a pointer", &other),
         }
     }
 

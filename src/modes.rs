@@ -249,8 +249,8 @@ impl Checker {
         // The ones that run what they are given
         match (call.name(), args, usage) {
             ("run", [what], _) => return self.part(vm, what, usage, inside),
-            ("place", [what], _) => return self.check(vm, what, Use::Place, inside),
-            ("get" | "location", [of], Use::Place) => return self.check(vm, of, ASK, inside),
+            ("address-of", [what], _) => return self.check(vm, what, Use::Place, inside),
+            ("peek" | "location", [of], Use::Place) => return self.check(vm, of, ASK, inside),
             (_, _, Use::Place) => return refused(usage),
             ("fact" | "deed", [ask, ..], ASK) => return self.part(vm, ask, ASK, inside),
             ("fact" | "deed", _, _) => {
@@ -282,8 +282,8 @@ impl Checker {
                 self.part(vm, test, ASK, inside)?;
                 return self.part(vm, body, TELL, inside);
             }
-            ("quote", _, TELL) => return wrong("this text is never said. To say it, put \"say\" before it"),
-            ("tell" | "attempt", [what], _) => return self.part(vm, what, TELL, inside),
+            ("template", _, TELL) => return wrong("this text is never said. To say it, put \"say\" before it"),
+            ("tell" | "catch-stop", [what], _) => return self.part(vm, what, TELL, inside),
             _ => {}
         }
         let can = match usage {
@@ -302,9 +302,9 @@ impl Checker {
                 }
             };
             let usage = match (call.name(), index) {
-                ("map" | "about", _) => Some(usage),
+                ("map" | "with-it", _) => Some(usage),
                 ("filter" | "find", _) | ("watch" | "watch-each", 0) => Some(ASK),
-                ("watch" | "watch-each" | "command", 1) => Some(TELL),
+                ("watch" | "watch-each", 1) | ("match", 2) => Some(TELL),
                 _ => None,
             };
             if let (Some(held), Some(usage), true) = (held, usage, takes_code(call, index, args.len())) {
@@ -352,9 +352,9 @@ fn is_fact(vm: &mut Vm, node: &Rc<Node>) -> bool {
 fn fails(vm: &mut Vm, node: &Rc<Node>) -> Option<String> {
     let node = single(node);
     let only_fails = match &*node {
-        Node::Host { name, .. } => *name == HostCall::Fail,
+        Node::Host { name, .. } => *name == HostCall::Panic,
         Node::Call { def, args } if args.is_empty() => {
-            matches!(&*single(&vm.compiled(*def).ok()?), Node::Host { name: HostCall::Fail, .. })
+            matches!(&*single(&vm.compiled(*def).ok()?), Node::Host { name: HostCall::Panic, .. })
         }
         _ => false,
     };

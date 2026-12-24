@@ -101,8 +101,23 @@ fn a_storys_own_commands_can_take_several() {
     assert_eq!(said[5..7], ["Box: Yum.", "Brass lamp: It hums.\nRed coin:"]);
     // Nothing more is done once it is over
     assert!(!said[7].contains("lamp") && said[7].ends_with("Box: *** You have won ***"), "{}", said[7]);
-    assert!(error("match lick (x: each held) = x").contains("only a hole in something typed can say each"));
     assert!(error("when typing \"tie [x: each held] to [y: each held]\", say x").contains("only one hole can say each"));
+}
+
+#[test]
+fn every_way_to_write_a_pattern_can_do_the_same() {
+    // The same command three ways
+    let ways = [
+        "when typing \"lick/taste [x: each visible]\", say \"Yum.\"",
+        "match in command: lick/taste (x: each visible) = say \"Yum.\"",
+        "match add \"(pattern: raw except \")\" to (group: word) (body: tail using pattern) = @match(group, pattern, body)\nadd \"lick/taste [x: each visible]\" to command, say \"Yum.\"",
+    ];
+    for source in ways {
+        let said = play(&format!("{THINGS}{source}"), 1, &["lick rug", "taste rug and box"]);
+        assert_eq!(said, ["Yum.", "Rug: Yum.\nBox: Yum."], "{source}");
+    }
+    assert_eq!(says("match in size: big/large = 2\nmatch in size: and\\/or = 3\nmatch size (n: size) = n\nsay size big\nsay size large\nsay size and/or"), "2\n2\n3\n");
+    assert!(error("match in size: and\\/or = 3\nmatch size (n: size) = n\nsay size or").contains("can't read this"));
 }
 
 #[test]
@@ -113,17 +128,17 @@ fn putting_code_where_it_is_used_changes_nothing() {
     assert_eq!(zap(&format!("{list}when typing \"zap\", say (draw from L) - (draw from L) * (draw from L)")), "-2");
     // What a routine is given is worked out once, however often it is used
     assert_eq!(zap(&format!("{list}def thrice (x) = x + x + x\nwhen typing \"zap\", say \"[thrice (draw from L)], [draw from L]\"")), "30, 3");
-    assert_eq!(zap(&format!("{list}match at b1: doubled (x) = x + x\nwhen typing \"zap\", say \"[doubled (draw from L)], [draw from L]\"")), "20, 3");
+    assert_eq!(zap(&format!("{list}match at call:doubled (x) = x + x\nwhen typing \"zap\", say \"[doubled (draw from L)], [draw from L]\"")), "20, 3");
     // And even if it isn't used at all
-    assert_eq!(zap(&format!("{list}match at b1: ignoring (x) = 7\nwhen typing \"zap\", say \"[ignoring (draw from L)], [draw from L]\"")), "7, 3");
-    assert_eq!(zap(&format!("{list}match at b1: if-so (x) or-else (y) = @if(x, x, y)\nwhen typing \"zap\", say \"[if-so 0 or-else (draw from L)], [draw from L]\"")), "10, 3");
+    assert_eq!(zap(&format!("{list}match at call:ignoring (x) = 7\nwhen typing \"zap\", say \"[ignoring (draw from L)], [draw from L]\"")), "7, 3");
+    assert_eq!(zap(&format!("{list}match at call:if-so (x) or-else (y) = @if(x, x, y)\nwhen typing \"zap\", say \"[if-so 0 or-else (draw from L)], [draw from L]\"")), "10, 3");
     // It is worked out before the body changes anything
     assert_eq!(zap("n starts at 1\nmatch bump by (x) {\n  n is 5\n  say x\n}\nwhen typing \"zap\", bump by (n + 1)"), "2");
     // A loop in a pattern keeps its name to itself
-    assert_eq!(zap("match at b1: tripled (x: code) = @map([1, 2, 3], \"i\", {x})\nwhen typing \"zap\" {\n  for each i in [8, 9], say tripled i\n}"), "8, 8, and 8\n9, 9, and 9");
-    // A packet that gives a packet is run only as often as it was
-    let held = "match at b1: held (x: code) = @packet(x)\nmatch at b1: value of (x) = x\n";
-    assert_eq!(zap(&format!("{held}when typing \"zap\", say \"[@type(held 5)], [@type(value of held 5)], [@type(@run(held held 5))]\"")), "Packet, number, packet");
+    assert_eq!(zap("match at call:tripled (x: closure) = @map([1, 2, 3], \"i\", {x})\nwhen typing \"zap\" {\n  for each i in [8, 9], say tripled i\n}"), "8, 8, and 8\n9, 9, and 9");
+    // A closure that gives a closure is run only as often as it was
+    let held = "match at call:held (x: closure) = @closure(x)\nmatch at call:value of (x) = x\n";
+    assert_eq!(zap(&format!("{held}when typing \"zap\", say \"[@type(held 5)], [@type(value of held 5)], [@type(@run(held held 5))]\"")), "Closure, number, closure");
 }
 
 #[test]
@@ -135,16 +150,23 @@ fn arithmetic_binds_as_usual() {
 }
 
 #[test]
-fn levels_are_letters_and_near_them() {
+fn a_story_can_add_levels() {
     // Just before *, just after it, and just before +, which are in order
-    let defs = "match at c-1: (x) pow (y) = x * x\nmatch at c1: (x) then (y) = x * 10 + y\nmatch at d-1: (x) plus (y) = x + y\n";
+    let defs = "level power is before multiplicative\nlevel digits is after multiplicative // like this\nlevel sum is before additive\n\
+        match at power: (x) pow (y) = x * x\nmatch at digits: (x) then (y) = x * 10 + y\nmatch at sum: (x) plus (y) = x + y\n";
     assert_eq!(says(&format!("{defs}say 2 * 3 pow 2")), "18\n");
     assert_eq!(says(&format!("{defs}say 1 then 2 * 3")), "16\n");
     assert_eq!(says(&format!("{defs}say 1 plus 2 then 3")), "24\n");
-    for wrong in ["40", "b10", "b-", "bb", "b0"] {
+    // One between a story's own
+    assert_eq!(says(&format!("{defs}level close is before power\nmatch at close: (x) up (y) = x + y\nsay 3 up 1 pow 2")), "16\n");
+    for wrong in ["40", "b", "tight"] {
         let message = error(&format!("match at {wrong}: (x) plus (y) = x"));
-        assert!(message.contains("is not a level"), "{message}");
+        assert!(message.contains("is not a level; from the tightest, they are primary, postfix, call,"), "{message}");
     }
+    assert!(error("match go (x: phrase up to 5) = x").contains("is not a level"));
+    assert!(error("level power is before powder").contains("\"powder\" is not a level"));
+    assert!(error("level call is before additive").contains("there is already a level called call"));
+    assert!(error("level name is before primary").contains("nothing can group before primary"));
 }
 
 #[test]
@@ -172,7 +194,7 @@ fn each_time_round_and_each_call_has_a_let_of_its_own() {
 }
 
 #[test]
-fn a_packet_waits_however_it_is_first_kept() {
+fn a_closure_waits_however_it_is_first_kept() {
     let source = "n starts at 1\nlater starts as {n * 10}\ndog is a kind of item\nage, twice are properties\ncompile {\n  let soon be {n + 1}\n  let d be a new dog with age 4, twice {its age * 2} and description \"[it], [its age]\"\n  n is 5\n  say later\n  say soon\n  say d's twice\n  d's age is 6\n  say d's twice\n  say d's description\n}";
     assert_eq!(says(source), "50\n6\n8\n12\nDog, 6\n");
 }
@@ -335,8 +357,8 @@ fn what_only_does_something_is_not_asked() {
 #[test]
 fn a_routine_groups_tightly() {
     assert_eq!(says("def twice (n) = n * 2\nsay twice 5 - 1\nsay 3 * twice 5\nsay twice twice 2"), "9\n30\n8\n");
-    assert!(error("def at b: twice (n) = n * 2").contains("is a match"));
-    assert!(error("def twice (n: tight phrase) = n * 2").contains("is a match"));
+    assert!(error("def at postfix: twice (n) = n * 2").contains("is a match"));
+    assert!(error("def twice (n: phrase up to postfix) = n * 2").contains("is a match"));
 }
 
 const BEASTS: &str = "dog is a kind of item\npuppy is a kind of dog\nRex is a dog\nSpot is a puppy\nThe cat is an item\n";
@@ -523,7 +545,7 @@ fn a_mistyped_action_is_found_before_play() {
 
 #[test]
 fn a_control_word_can_be_made_in_the_language() {
-    let source = "n is a number\nmatch repeat (body: tail) until (test: unrun question) {\n  body\n  while not test, body\n}\nrepeat {n += 1} until n > 3\nsay n";
+    let source = "n is a number\nmatch repeat (body: tail) until (test: closure question) {\n  body\n  while not test, body\n}\nrepeat {n += 1} until n > 3\nsay n";
     assert_eq!(says(source), "4\n");
 }
 
@@ -547,7 +569,7 @@ fn nothing_cares_about_case_but_quotes() {
 
 #[test]
 fn new_punctuation_can_be_defined() {
-    let source = "match in skim: <<(text: raw except <>)>> = nothing\nmatch <<(text: raw except <>)>> = @concat(\"*\", text, \"*\")\nsay <<one, two { three>>";
+    let source = "match in skim: <<(text: raw except <>)>> = nothing\nmatch <<(text: raw except <>)>> = @concat-text(\"*\", text, \"*\")\nsay <<one, two { three>>";
     assert_eq!(says(source), "*one, two { three*\n");
 }
 
@@ -588,8 +610,8 @@ fn a_quote_from_a_property_routine_is_about_its_owner() {
 #[test]
 fn a_value_can_be_asked_its_type() {
     let source = "The lamp is an item\nn is a number\nv is a variable\nsay type of n\nsay type of \"a\"\nsay type of text of \"a\"\nsay type of lamp\nsay type of {n}\nsay type of v\nsay type of empty list";
-    assert_eq!(says(source), "number\nquote\ntext\nthing\npacket\nnothing\nlist\n");
-    let source = "The lamp is an item\nn is a number\nif n is a number, say 1\nif n is not a text, say 2\nif \"a\" is a text, say 3\nif lamp is a thing and lamp is an item, say 4\nif {n} is a packet, say 5\nif lamp is a number, say 6\nn is \"five\"\nif n is a text, say 7\ndone is a bool\nif done is a bool and not done, say 8\nsay type of (not done)";
+    assert_eq!(says(source), "number\ntemplate\ntext\nthing\nclosure\nnothing\nlist\n");
+    let source = "The lamp is an item\nn is a number\nif n is a number, say 1\nif n is not a text, say 2\nif \"a\" is a text, say 3\nif lamp is a thing and lamp is an item, say 4\nif {n} is a closure, say 5\nif lamp is a number, say 6\nn is \"five\"\nif n is a text, say 7\ndone is a bool\nif done is a bool and not done, say 8\nsay type of (not done)";
     assert_eq!(says(source), "1\n2\n3\n4\n5\n7\n8\nbool\n");
 }
 
@@ -602,7 +624,7 @@ fn where_picks_from_a_list_by_it() {
 
 #[test]
 fn a_guard_decides_whether_a_pattern_fits() {
-    let source = "The brass key is an item in the den\nThe iron key is an item in the den\nthe iron key is edible\nmatch in amount: (n: digits) = @number(n)\nmatch in size: (n: amount) provided n mod 2 is 0 = \"even\"\nmatch in size: (n: amount) provided n mod 2 is not 0 = \"odd\"\nmatch in small: (n: amount) provided n < 10 = n\nmatch in snack: (thing: visible) provided thing is edible = thing\nwhen typing \"judge [s: size]\", say s\nwhen typing \"count [n: small]\", say n + 1\nwhen typing \"nibble [x: snack]\", say \"You nibble [the x].\"";
+    let source = "The brass key is an item in the den\nThe iron key is an item in the den\nthe iron key is edible\nmatch in amount: (n: digits) = @parse-number(n)\nmatch in size: (n: amount) provided n mod 2 is 0 = \"even\"\nmatch in size: (n: amount) provided n mod 2 is not 0 = \"odd\"\nmatch in small: (n: amount) provided n < 10 = n\nmatch in snack: (thing: visible) provided thing is edible = thing\nwhen typing \"judge [s: size]\", say s\nwhen typing \"count [n: small]\", say n + 1\nwhen typing \"nibble [x: snack]\", say \"You nibble [the x].\"";
     let answers = play(source, 1, &["judge 6", "judge 7", "count 9", "count 10", "nibble key", "nibble brass"]);
     assert_eq!(answers, ["even", "odd", "10", "I don't understand that sentence.", "You nibble the iron key.", "I don't understand that sentence."]);
 }
@@ -624,7 +646,7 @@ fn numbers_can_be_typed_in_digits_or_words() {
 
 #[test]
 fn a_general_command_answers_what_a_guarded_one_refuses() {
-    let source = "The apple is an item in the den\nthe apple is edible\nThe fence is an item in the den\nmatch in amount: (n: digits) = @number(n)\nmatch in even: (n: amount) provided n mod 2 is 0 = n\nmatch in snack: (x: visible) provided x is edible = x\nwhen typing \"split [n: amount]\", say \"That's not even.\"\nwhen typing \"split [n: even]\", say n / 2\nwhen typing \"nibble [x: snack]\", say \"Yum.\"\nwhen typing \"nibble [x: visible]\", say \"[the x] would break your teeth.\"";
+    let source = "The apple is an item in the den\nthe apple is edible\nThe fence is an item in the den\nmatch in amount: (n: digits) = @parse-number(n)\nmatch in even: (n: amount) provided n mod 2 is 0 = n\nmatch in snack: (x: visible) provided x is edible = x\nwhen typing \"split [n: amount]\", say \"That's not even.\"\nwhen typing \"split [n: even]\", say n / 2\nwhen typing \"nibble [x: snack]\", say \"Yum.\"\nwhen typing \"nibble [x: visible]\", say \"[the x] would break your teeth.\"";
     let answers = play(source, 1, &["split 6", "split 7", "split hairs", "nibble apple", "nibble fence", "nibble moon"]);
     assert_eq!(answers, ["3", "That's not even.", "I don't understand that sentence.", "Yum.", "The fence would break your teeth.", "You can't see any such thing."]);
 }
@@ -954,7 +976,7 @@ fn a_line_that_took_no_turn_is_not_undone() {
 #[test]
 fn text_can_be_compiled_and_executed_on_purpose() {
     // A door to the programmer's language, left open for debugging
-    let source = "match in root: #debug (line: phrase) #debug-end = say line\nwhen typing \"debug [words: rest]\", @execute(@compile(@concat(\"\\#debug \", words, \" \\#debug-end\")))";
+    let source = "match in root: #debug (line: phrase) #debug-end = say line\nwhen typing \"debug [words: rest]\", @execute(@tokenize(@concat-text(\"\\#debug \", words, \" \\#debug-end\")))";
     assert_eq!(play(source, 1, &["debug 2 + 2"]), ["4"]);
 }
 
@@ -1021,7 +1043,7 @@ fn a_story_file_has_only_what_play_can_reach() {
     assert!(small < length("", false));
     assert!(small < 12_000, "{small}");
     // Compiling what is typed needs every pattern there is
-    let typed = "match #x (code: phrase) = code\nwhen typing \"do [words: rest]\", @execute(@compile(\"\\#x [words]\"))";
+    let typed = "match #x (code: phrase) = code\nwhen typing \"do [words: rest]\", @execute(@tokenize(\"\\#x [words]\"))";
     assert!(length(typed, true) > small * 3 / 2);
 }
 
@@ -1031,7 +1053,7 @@ fn a_story_can_be_listed() {
         let (world, _) = compile(&format!("{ROOM}The cup is an item in the den\ngold starts at 5\nwhen taking the cup, gold += 1")).unwrap();
         calmadventure::list::story(&world, 0)
     });
-    for wanted in [": cup, a kind of ", ": gold: 5", "\nPackets\n1\n", "\n#command-start", "@add"] {
+    for wanted in [": cup, a kind of ", ": gold: 5", "\nClosures\n1\n", "\n#command-start", "@add"] {
         assert!(text.contains(wanted) || text.contains(&wanted.replace("\n#", ": #")), "no {wanted}");
     }
 }

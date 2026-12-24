@@ -84,7 +84,7 @@ impl Vm {
         }
     }
 
-    /// A frame of those of some names that `@call` has given to things.
+    /// A frame of those of some names that `@bind-name` has given to things.
     fn knowing(&self, names: &[Name], parent: Env) -> Env {
         let (names, values): (Vec<Name>, Vec<Value>) = names.iter().filter_map(|n| self.named.get(n).map(|v| (*n, v.clone()))).unzip();
         framed(names.into(), values, parent)
@@ -366,7 +366,7 @@ impl Vm {
             }
             (HostCall::Run, _) => self.part(chunk, first, env, mode),
             (HostCall::Tell, _) => self.part(chunk, first, env, Mode::Tell),
-            (HostCall::Attempt, _) => match self.part(chunk, first, env, Mode::Tell) {
+            (HostCall::CatchStop, _) => match self.part(chunk, first, env, Mode::Tell) {
                 Ok(_) => Ok(Value::Bool(true)),
                 Err(Signal::Stop) => Ok(Value::Bool(false)),
                 Err(signal) => Err(signal),
@@ -423,7 +423,7 @@ impl Vm {
                 }
             }
             op if op >= HOST && chunk.count(at) == 1 => match HostCall::ALL[(op - HOST) as usize] {
-                HostCall::Get => match self.exec(chunk, at, env, Mode::Ask)? {
+                HostCall::Peek => match self.exec(chunk, at, env, Mode::Ask)? {
                     Value::Place(place) => Ok(place),
                     _ => fault("this can't be changed"),
                 },
@@ -503,7 +503,7 @@ impl Vm {
             }
             chosen.push(version);
             // One like `(x) is heavy` is a fact, and is made so once
-            if mode != Mode::Tell || def.instead || def.level == ASKING {
+            if mode != Mode::Tell || def.instead || def.level == COMPARISON {
                 break;
             }
         }
@@ -533,7 +533,7 @@ impl Vm {
         if let Some(node) = &*def.compiled.borrow() {
             return Ok(node.clone());
         }
-        let Body::Source { text, line, group } = &def.body else { return Err("a packet needs no matching".into()) };
+        let Body::Source { text, line, group } = &def.body else { return Err("a closure needs no matching".into()) };
         let known = def.code.borrow().as_ref().map(|code| read(code, &mut 0, Some(&self.world)));
         let node = match known {
             Some(node) => node,

@@ -614,7 +614,7 @@ impl Matcher {
                 };
                 let fits = |level: Level| match binding {
                     // Only a fact: "whose worth" has to say what it is
-                    _ if respelled => level <= ASKING && level > ASKING - STEP / 2,
+                    _ if respelled => level <= COMPARISON && level > CLAUSE,
                     Binding::Any => level <= latest,
                     binding => binding.fits(level),
                 };
@@ -963,7 +963,7 @@ impl Matcher {
         let mut matcher = Matcher::new(Rc::new(line), Vec::new());
         matcher.locals = self.locals.clone();
         matcher.runs_now = self.runs_now;
-        matcher.most = ASKING;
+        matcher.most = COMPARISON;
         let found = matcher.group(vm, 0, group, locals);
         let copy = matcher.input.clone();
         self.fault = self.fault.take().or(matcher.fault);
@@ -1062,12 +1062,12 @@ impl Matcher {
                     }
                 };
                 let score = Score { literal: words.len() as u32, patterns: 1, ..Score::default() };
-                add(found, pos, Reading { end, level: CLOSED, score, node: Rc::new(node), verb: pos });
+                add(found, pos, Reading { end, level: PRIMARY, score, node: Rc::new(node), verb: pos });
             }
         }
         if let Some(Meta::Value(value)) = self.at(pos).and_then(|s| vm.world.meta_of(s)) {
             let score = Score { literal: 1, patterns: 1, ..Score::default() };
-            add(found, pos, Reading { end: pos + 1, level: CLOSED, score, node: Rc::new(Node::Literal(value.clone())), verb: pos });
+            add(found, pos, Reading { end: pos + 1, level: PRIMARY, score, node: Rc::new(Node::Literal(value.clone())), verb: pos });
         }
     }
 
@@ -1081,18 +1081,18 @@ impl Matcher {
             return;
         }
         let call = HostCall::of(&name);
-        if name != "packet" && call.is_none() {
+        if name != "closure" && call.is_none() {
             self.note(pos + 1, || format!("the name of a host call, which {name} isn't"), None);
             return;
         }
         at += 1;
-        if name == "packet" {
+        if name == "closure" {
             let from = self.past_article(at, ARTICLES).unwrap_or(at);
             let inside = self.words(from).iter().find(|(end, words)| self.is(*end, ')') && self.locals[locals].iter().any(|l| **l == **words)).cloned();
             match inside {
                 Some((end, words)) => add(found, pos, Reading {
                     end: end + 1,
-                    level: CLOSED,
+                    level: PRIMARY,
                     score: Score::literal(end + 1 - pos),
                     node: Rc::new(Node::Packet(words.as_str().into())),
                     verb: pos,
@@ -1124,7 +1124,7 @@ impl Matcher {
                 at = self.skip_lines(vm, at + 1);
             }
         }
-        add(found, pos, Reading { end: at + 1, level: CLOSED, score, node: Rc::new(Node::Host { name: call, args }), verb: pos });
+        add(found, pos, Reading { end: at + 1, level: PRIMARY, score, node: Rc::new(Node::Host { name: call, args }), verb: pos });
     }
 
     /// A thing in a scope, by any of its words, by a pronoun, or as a
@@ -1219,7 +1219,7 @@ impl Matcher {
         let mut found = Vec::new();
         if let Some(Meta::Value(Value::Object(id))) = self.at(pos).and_then(|s| vm.world.meta_of(s)) {
             if things.contains(id) {
-                found.push(Reading { end: pos + 1, level: CLOSED, score: Score::literal(1), node: Rc::new(Node::Object(*id)), verb: pos });
+                found.push(Reading { end: pos + 1, level: PRIMARY, score: Score::literal(1), node: Rc::new(Node::Object(*id)), verb: pos });
             }
             return found;
         }
@@ -1233,7 +1233,7 @@ impl Matcher {
                     continue;
                 }
                 let score = Score { literal: words.len() as u32, exact: names.contains(&words) as u32, patterns: 1, guards: 0 };
-                add(&mut found, pos, Reading { end, level: CLOSED, score, node: Rc::new(Node::Object(id)), verb: pos });
+                add(&mut found, pos, Reading { end, level: PRIMARY, score, node: Rc::new(Node::Object(id)), verb: pos });
             }
         }
         if vm.world.groups.contains_key("pronoun") {

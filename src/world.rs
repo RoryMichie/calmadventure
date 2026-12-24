@@ -60,15 +60,15 @@ impl Value {
             Value::Bool(_) => "bool",
             Value::Number(_) => "number",
             Value::Text(_) => "text",
-            Value::Quote { .. } => "quote",
-            Value::Code(_) => "packet",
+            Value::Quote { .. } => "template",
+            Value::Code(_) => "closure",
             Value::Object(_) => "thing",
             Value::Property(_) => "property",
             Value::Variable(_) => "variable",
-            Value::Place(_) => "place",
+            Value::Place(_) => "pointer",
             Value::List(_) => "list",
             Value::Stream(_) => "stream",
-            Value::Cell(_) => "place",
+            Value::Cell(_) => "pointer",
         }
     }
 }
@@ -113,7 +113,7 @@ pub enum Node {
     Call { def: usize, args: Vec<(Name, Arg)> },
     /// `@name(...)`, a request to the VM.
     Host { name: HostCall, args: Vec<Rc<Node>> },
-    /// `@packet(x)`: what is in a hole, without running it.
+    /// `@closure(x)`: what is in a hole, without running it.
     Packet(Name),
     Local(Name),
     /// Where something made by `let` is kept, for changing it.
@@ -126,7 +126,7 @@ pub enum Node {
     /// A statement of a block whose value the rest know by a name.
     Let(Name, Rc<Node>),
     List(Vec<Rc<Node>>),
-    /// Code that can use what `@call` has just named.
+    /// Code that can use what `@bind-name` has just named.
     Named(Vec<Name>, Rc<Node>),
     /// Code giving a packet, which can do so when it is run.
     Deferred(Vec<Name>, Rc<Node>),
@@ -172,51 +172,57 @@ pub enum Elem {
     Hole { name: Name, kind: Kind },
 }
 
-/// When a pattern groups: the smaller, the sooner. A letter is `STEP`
-/// after the one before it, and `b1` and `b-1` are one either side of `b`.
+/// A pattern's precedence: the smaller, the more tightly it binds. There is
+/// room between these for a story's own.
 pub type Level = i16;
-pub const STEP: Level = 20;
+const STEP: Level = 1000;
 
-/// The level of a letter alone.
-pub const fn letter(letter: u8) -> Level {
-    (letter - b'a') as Level * STEP
-}
+/// The names of the levels every story has, the tightest first. They are
+/// known here because `def`s, and matches that don't say, are given one.
+pub const LEVELS: [&str; 13] = [
+    "primary", "postfix", "call", "infix", "multiplicative", "additive", "clause", "comparison", "not", "and", "or", "assignment", "statement",
+];
 
 /// Names, numbers, and patterns closed at both ends.
-pub const CLOSED: Level = letter(b'a');
+pub const PRIMARY: Level = 0;
+/// Routines, as in `count of L`.
+pub const CALL_LEVEL: Level = 2 * STEP;
+/// Routines that begin with what they are given. One takes any that don't,
+/// so `x outweighs weight of y` needs no brackets.
+pub const INFIX: Level = 3 * STEP;
+pub const CLAUSE: Level = 6 * STEP;
+/// The latest that anything asking one question groups, so that `its` and
+/// `becoming` stop short of `and`.
+pub const COMPARISON: Level = 7 * STEP;
 /// Patterns with a phrase at an edge.
-pub const OPEN: Level = letter(b'h');
+pub const STATEMENT: Level = 12 * STEP;
 
-/// What a hole takes by level, when it says: `tight` only what groups by
-/// `TIGHT`, `loose` only the rest.
+/// The levels a story has added, by name.
+pub type Levels = BTreeMap<String, Level>;
+
+pub fn level_named(name: &str, added: &Levels) -> Option<Level> {
+    let known = LEVELS.iter().position(|l| *l == name).map(|index| index as Level * STEP);
+    known.or_else(|| added.get(name).copied())
+}
+
+/// What a hole takes by level, when it says: `phrase up to postfix`, or
+/// `phrase after postfix`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum Binding {
     Any,
-    Loose,
-    Tight,
-    /// Only names, and what is in brackets or as good as.
-    Closed,
+    UpTo(Level),
+    After(Level),
 }
 
 impl Binding {
     pub fn fits(self, level: Level) -> bool {
         match self {
             Binding::Any => true,
-            Binding::Loose => level > TIGHT,
-            Binding::Tight => level <= TIGHT,
-            Binding::Closed => level <= CLOSED,
+            Binding::UpTo(most) => level <= most,
+            Binding::After(least) => level > least,
         }
     }
 }
-
-pub const TIGHT: Level = letter(b'b');
-/// The latest that anything asking one question groups, so that `its` and
-/// `becoming` stop short of `and`.
-pub const ASKING: Level = letter(b'e');
-/// Routines, which don't say. One that joins two things takes any that
-/// don't, so `x outweighs weight of y` needs no brackets.
-pub const ROUTINE: Level = TIGHT + 1;
-pub const JOINING: Level = TIGHT + 2;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Kind {
@@ -249,7 +255,7 @@ pub enum Kind {
     /// What can follow `it is` and ends there, as `heavy` can if there is
     /// an `(x) is heavy`.
     Quality,
-    /// Words that `@call` will name something by.
+    /// Words that `@bind-name` will name something by.
     Naming,
     /// An action as in `taking`, or an event.
     Doing,
@@ -405,6 +411,7 @@ pub struct World {
     pub defs: Rc<Vec<Rc<Def>>>,
     pub groups: Rc<BTreeMap<Name, Vec<usize>>>,
     pub scopes: Rc<BTreeMap<Name, usize>>,
+    pub levels: Rc<Levels>,
     pub names: Rc<BTreeMap<String, Entity>>,
     pub objects: Vec<Rc<Object>>,
     /// How many times something has been moved in play.

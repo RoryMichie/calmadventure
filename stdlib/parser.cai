@@ -7,7 +7,7 @@ last command is a variable // a stream
 turns is a number
 last noun is a variable
 
-match when typing "(pattern: raw except ")" (body: tail knowing pattern) = @command(pattern, body)
+match when typing "(pattern: raw except ")" (body: tail using pattern) = @match("command", pattern, body)
 
 match in root: #play-start = begin play
 
@@ -16,16 +16,16 @@ match in root: #play-start = begin play
 match in root: #status = say status line without a new line
 def status line = "[location of player]     Turns: [turns]"
 
-match in root: #command-start (line: unrun command) #command-end {
+match in root: #command-start (line: closure command) #command-end {
   pending is nothing
-  let several be @several(line)
+  let several be @split-command(line)
   if game over {
     say "The story is over. You can restart, undo or quit."
   } else if several is not nothing and several is empty {
     say "There is nothing to do that with."
   } else {
     @begin-turn()
-    last command is @stream()
+    last command is @current-tokens()
     turns += 1
     if several is nothing {line} else {do each of several}
     unless game over, happen every turn
@@ -34,13 +34,13 @@ match in root: #command-start (line: unrun command) #command-end {
 
 // A command given several things is done to each in turn, all in one turn
 // of play, with the thing's name before whatever is said. A list of them
-// has the thing, and a packet that does it to that one.
+// has the thing, and a closure that does it to that one.
 
 def do each of (several) {
   for each one in several {
     unless game over {
       say "[@name(first of one)]: " without a new line
-      @attempt({@run(last of one)})
+      @catch-stop({@run(last of one)})
       @end-line()
     }
   }
@@ -48,10 +48,8 @@ def do each of (several) {
 
 // How the player says so, where a hole says each: [item: each held]
 
-match in everything: all = nothing
-match in everything: everything = nothing
-match in except: but = nothing
-match in except: except = nothing
+match in everything: all/everything = nothing
+match in except: but/except = nothing
 match in except: except for = nothing
 match in and-more: and = nothing
 match in and-more: , = nothing
@@ -59,20 +57,18 @@ match in and-more: , and = nothing
 
 // These don't take a turn, and work when the story is over
 
-match in root: #command-start (line: unrun always) #command-end = line
+match in root: #command-start (line: closure always) #command-end = line
 match in always: undo = @undo()
 match in always: restart = @restart()
-match in always: quit = @quit()
-match in always: q = @quit()
+match in always: quit/q = @quit()
 match in always: save = @save()
 match in always: restore = @restore()
-match in always: again = repeat last command
-match in always: g = repeat last command
+match in always: again/g = repeat last command
 def repeat (what) = if what is nothing, say "There is nothing to repeat." else @execute(what)
 
 // An answer to "Which do you mean"
 
-def things choice = if pending is nothing, empty list else @item(pending, 4)
+def things choice = if pending is nothing, empty list else @nth(pending, 4)
 match in root: #command-start (answer: choice) #command-end = @retry(pending, answer)
 
 // Where the things a command names are looked for. A hole such as
@@ -100,9 +96,7 @@ def things to take at (one) {
 }
 def (x) is held by (who) = @contains(everything in who, x)
 
-match in pronoun: me = player
-match in pronoun: myself = player
-match in pronoun: self = player
+match in pronoun: me/myself/self = player
 match in pronoun: it = last noun
 // Of those these could mean, the last to be named that is in the right place
 match in pronoun: him = mentioned as "he"
@@ -112,10 +106,10 @@ def mentioned as (set) = @mentioned() where it is not player and its pronouns is
 
 // A line that couldn't be read
 
-def reason of (report) = @item(report, 1)
-def failed scope of (report) = @item(report, 2)
-def choices of (report) = @item(report, 4)
-def line of (report) = @item(report, 8)
+def reason of (report) = @nth(report, 1)
+def failed scope of (report) = @nth(report, 2)
+def choices of (report) = @nth(report, 4)
+def line of (report) = @nth(report, 8)
 
 match in root: #misunderstood (report: symbol) {
   if reason of report is "which" {

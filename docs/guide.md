@@ -578,11 +578,11 @@ say Rex's appetite
 6
 ```
 
-`@about(x, code)` runs some code with `x` as `it`.
+`@with-it(x, code)` runs some code with `x` as `it`.
 
 ## Leaving early
 
-`stop` is not `return` or `break`. It ends everything that is going on, as far out as the action being performed, or the whole turn if there is none. That is what `refuse` uses. `@attempt` holds it in, and is false if something stopped:
+`stop` is not `return` or `break`. It ends everything that is going on, as far out as the action being performed, or the whole turn if there is none. That is what `refuse` uses. `@catch-stop` catches it, and is false if something stopped:
 
 ```cas
 def count to three {
@@ -592,7 +592,7 @@ def count to three {
 	}
 }
 when typing "count" {
-	if not @attempt({count to three}), say "It stopped."
+	if not @catch-stop({count to three}), say "It stopped."
 	say "Done."
 }
 ```
@@ -639,12 +639,12 @@ A `def` is given values, and works on them as the game runs. A `match` is given 
 `if` and `for each` are matches, in `kernel.cai`.
 
 ```cas
-match double up (where: code) = @set(@place(where), where * 2)
+match double up (where: closure) = @poke(@address-of(where), where * 2)
 gold starts at 5
 double up gold
 say gold
 
-match repeat (body: tail) until (test: unrun question) {
+match repeat (body: tail) until (test: closure question) {
 	body
 	while not test, body
 }
@@ -653,12 +653,13 @@ repeat {
 } until gold > 12
 say gold
 
-match in speeds: slowly = 1
+match in speeds: slowly/carefully = 1
 match in speeds: at full speed = 10
 match distance walked (speed: speeds) = speed * 3
 say distance walked at full speed
 
-match at b-1: (x) to the power (n) {
+level power is before multiplicative
+match at power: (x) to the power (n) {
 	let result be 1
 	repeat n times, result is result * x
 	result
@@ -675,15 +676,17 @@ say 2 * 3 to the power 2
 What a hole can take:
 
 * nothing: any value, worked out first
-* `code`: any code, not run until it is named
-* `question`: something asked, as after `if`. `unrun question` is not asked until it is named.
-* `tail`: a comma and some code, or braces
-* `fresh`: a new name. `knowing item` on a later hole lets the code there use it.
+* `closure`: any code, not run until it is named
+* `question`: something asked, as after `if`. `closure question` is not asked until it is named.
+* `tail`: a closure, written as a comma and some code, or braces
+* `fresh`: a new name. `tail using item` on a later hole puts the name `item` in scope there.
 * `property`, `variable`: the name of one
 * `word`, `digits`, `rest`: text
 * the name of a group, like `speeds` above, which `match in` adds to
 
-`at` says how tightly it groups, from `a` to `h`. The list is at the top of `kernel.cai`.
+A command can be written this way too: `when typing "hug [x: visible]"` is `match in command: hug (x: visible)`.
+
+`at` gives its precedence, by the name of a level. The list is at the top of `kernel.cai`, and `level` adds one, before the matches that use it.
 
 `design.md` has the rest, including how to say what can be told as well as asked.
 

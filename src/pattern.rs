@@ -46,17 +46,28 @@ pub fn hole_names(text: &str) -> Vec<Name> {
     (0..text.len()).filter_map(|at| hole_at(&text, at, '[', ']')).map(|(name, _, _)| name.into()).collect()
 }
 
-pub fn parse_kind(text: &str) -> Result<Kind, String> {
+pub fn parse_kind(text: &str, levels: &Levels) -> Result<Kind, String> {
     let lowered = text.to_lowercase();
     if lowered.starts_with("raw except ") {
         return Ok(Kind::RawExcept(chars(&text["raw except ".len()..])));
     }
     let mut words: Vec<&str> = lowered.split_whitespace().collect();
     let mut knowing = None;
-    if let Some(at) = words.iter().position(|w| *w == "knowing") {
+    if let Some(at) = words.iter().position(|w| *w == "using") {
         knowing = Some(words[at + 1..].join(" ").into());
         words.truncate(at);
     }
+    let binding = match words[..] {
+        [.., "up", "to", level] => {
+            words.truncate(words.len() - 3);
+            Binding::UpTo(parse_level(level, levels)?)
+        }
+        [.., "after", level] => {
+            words.truncate(words.len() - 2);
+            Binding::After(parse_level(level, levels)?)
+        }
+        _ => Binding::Any,
+    };
     let mut take = |word: &str| {
         let found = words.first() == Some(&word);
         if found {
@@ -64,7 +75,7 @@ pub fn parse_kind(text: &str) -> Result<Kind, String> {
         }
         found
     };
-    let mut unrun = take("unrun");
+    let mut unrun = take("closure");
     let private = take("private");
     let kept = take("kept");
     let past = take("past");
@@ -72,21 +83,13 @@ pub fn parse_kind(text: &str) -> Result<Kind, String> {
     let its = take("its");
     let whose = take("whose");
     let denied = take("denied");
-    let binding = if take("loose") {
-        Binding::Loose
-    } else if take("tight") {
-        Binding::Tight
-    } else if take("closed") {
-        Binding::Closed
-    } else {
-        Binding::Any
-    };
     let many = take("many");
     let each = take("each");
     let mut question = false;
     let group = match words[..] {
         [] => "phrase",
-        ["code"] => {
+        // As in `private closure`
+        ["closure"] => {
             unrun = true;
             "phrase"
         }
@@ -122,10 +125,10 @@ pub fn parse_kind(text: &str) -> Result<Kind, String> {
     })
 }
 
-/// Read a pattern. One the player's words are matched against has its
-/// holes in square brackets, and may give alternatives with a slash.
-pub fn parse_pattern(text: &[Sym], for_player: bool) -> Result<Vec<Elem>, String> {
-    let (open, close) = if for_player { ('[', ']') } else { ('(', ')') };
+/// Read a pattern. A word can have alternatives, with slashes between them;
+/// `\/` is a slash. One from a quote has its holes in square brackets.
+pub fn parse_pattern(text: &[Sym], quoted: bool, levels: &Levels) -> Result<Vec<Elem>, String> {
+    let (open, close) = if quoted { ('[', ']') } else { ('(', ')') };
     let mut elems: Vec<Elem> = Vec::new();
     let mut at = 0;
     while at < text.len() {
@@ -139,15 +142,10 @@ pub fn parse_pattern(text: &[Sym], for_player: bool) -> Result<Vec<Elem>, String
             }
             at += 1;
         } else if let Some((name, kind, end)) = hole_at(text, at, open, close) {
-            let kind = parse_kind(&kind)?;
+            let kind = parse_kind(&kind, levels)?;
             let is_each = |kind: &Kind| matches!(kind, Kind::Group { each: true, .. });
-            if is_each(&kind) {
-                if !for_player {
-                    return Err("only a hole in something typed can say each".into());
-                }
-                if elems.iter().any(|e| matches!(e, Elem::Hole { kind, .. } if is_each(kind))) {
-                    return Err("only one hole can say each".into());
-                }
+            if is_each(&kind) && elems.iter().any(|e| matches!(e, Elem::Hole { kind, .. } if is_each(kind))) {
+                return Err("only one hole can say each".into());
             }
             elems.push(Elem::Hole { name: name.into(), kind });
             at = end;
@@ -162,9 +160,21 @@ pub fn parse_pattern(text: &[Sym], for_player: bool) -> Result<Vec<Elem>, String
             {
                 at += 1;
             }
-            let word: Vec<Sym> = text[start..at].iter().map(|c| lower(*c)).collect();
-            let choices: Vec<Vec<Sym>> = word.split(|c| *c == '/' as Sym).map(|w| w.to_vec()).collect();
-            if for_player && choices.len() > 1 && choices.iter().all(|w| !w.is_empty()) {
+            let slash = '/' as Sym;
+            let mut word: Vec<Sym> = Vec::new();
+            let mut choices: Vec<Vec<Sym>> = vec![Vec::new()];
+            let mut written = text[start..at].iter().map(|c| lower(*c)).peekable();
+            while let Some(sym) = written.next() {
+                let escaped = sym == '\\' as Sym && written.next_if_eq(&slash).is_some();
+                let sym = if escaped { slash } else { sym };
+                word.push(sym);
+                if sym == slash && !escaped {
+                    choices.push(Vec::new());
+                } else if let Some(choice) = choices.last_mut() {
+                    choice.push(sym);
+                }
+            }
+            if choices.len() > 1 && choices.iter().all(|w| !w.is_empty()) {
                 elems.push(Elem::Either(choices));
             } else {
                 elems.push(Elem::Literal(word));
@@ -183,28 +193,56 @@ pub fn parse_pattern(text: &[Sym], for_player: bool) -> Result<Vec<Elem>, String
     Ok(elems)
 }
 
-/// Read a level: a letter, or a little after or before one, as in b1 and
-/// b-1.
-pub fn parse_level(text: &str) -> Result<Level, String> {
-    let wrong = || format!("\"{text}\" is not a level; one is a letter, like b, or up to 9 after or before it, like b1 or b-1");
-    let first = text.bytes().next().filter(u8::is_ascii_lowercase).ok_or_else(wrong)?;
-    let (digits, sign) = match text[1..].strip_prefix('-') {
-        Some(rest) => (rest, -1),
-        None => (&text[1..], 1),
+/// All the levels there are, the tightest first.
+fn in_order(added: &Levels) -> Vec<(Level, &str)> {
+    let known = LEVELS.iter().filter_map(|name| Some((level_named(name, added)?, *name)));
+    let mut all: Vec<(Level, &str)> = known.chain(added.iter().map(|(name, level)| (*level, name.as_str()))).collect();
+    all.sort_unstable();
+    all
+}
+
+/// Read the name of a level.
+pub fn parse_level(text: &str, added: &Levels) -> Result<Level, String> {
+    level_named(text, added).ok_or_else(|| {
+        let names: Vec<&str> = in_order(added).into_iter().map(|(_, name)| name).collect();
+        format!("\"{text}\" is not a level; from the tightest, they are {}", names.join(", "))
+    })
+}
+
+/// Read a line that adds a level, if this is one: `level power is before
+/// multiplicative`. Gives its name, and where it goes.
+pub fn new_level(line: &str, added: &Levels) -> Option<Result<(String, Level), String>> {
+    let line = line.split("//").next().unwrap_or(line).to_lowercase();
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let ["level", name, "is", side @ ("before" | "after"), other] = words[..] else { return None };
+    if level_named(name, added).is_some() {
+        return Some(Err(format!("there is already a level called {name}")));
+    }
+    let beside = match parse_level(other, added) {
+        Ok(level) => level,
+        Err(message) => return Some(Err(message)),
     };
-    let offset = match digits.as_bytes() {
-        [] if sign == 1 => 0,
-        [digit @ b'1'..=b'9'] => (digit - b'0') as Level,
-        _ => return Err(wrong()),
+    let all = in_order(added);
+    let next = if side == "after" {
+        all.iter().map(|(level, _)| *level).find(|level| *level > beside)
+    } else {
+        all.iter().map(|(level, _)| *level).rfind(|level| *level < beside)
     };
-    Ok(letter(first) + sign * offset)
+    let Some(next) = next else { return Some(Err(format!("nothing can group {side} {other}"))) };
+    // The hole after an infix takes only what is one less, so the space
+    // between two has to be more than that
+    let between = beside + (next - beside) / 2;
+    if (next - beside).abs() < 4 {
+        return Some(Err(format!("there is no more room {side} {other}")));
+    }
+    Some(Ok((name.to_string(), between)))
 }
 
 /// When a pattern groups if it doesn't say: late with a phrase at either
 /// edge, and as soon as a name when closed at both.
 pub fn default_level(elems: &[Elem]) -> Level {
     let open = |e: Option<&Elem>| matches!(e, Some(Elem::Hole { kind: Kind::Group { .. }, .. }));
-    if open(elems.first()) || open(elems.last()) { OPEN } else { CLOSED }
+    if open(elems.first()) || open(elems.last()) { STATEMENT } else { PRIMARY }
 }
 
 /// When a routine groups, which it can't say: tightly, so that `twice 5 - 1`
@@ -213,10 +251,10 @@ pub fn routine_level(elems: &[Elem]) -> Level {
     let hole = |e: Option<&Elem>| matches!(e, Some(Elem::Hole { .. }));
     let is = |e: &Elem| matches!(e, Elem::Literal(text) if [chars("is"), chars("are")].contains(text));
     match (hole(elems.first()), hole(elems.last())) {
-        (true, _) if elems.iter().any(is) => ASKING,
-        (true, _) => JOINING,
-        (false, true) => ROUTINE,
-        (false, false) => CLOSED,
+        (true, _) if elems.iter().any(is) => COMPARISON,
+        (true, _) => INFIX,
+        (false, true) => CALL_LEVEL,
+        (false, false) => PRIMARY,
     }
 }
 

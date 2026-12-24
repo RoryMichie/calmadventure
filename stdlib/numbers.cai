@@ -2,8 +2,8 @@
 // when typing "count to [limit: number]". In source, (n: number) would take
 // only a number written there; a plain (n) takes anything.
 
-match in number: (n: digits) = @number(n)
-match in number: -(n: digits) = -@number(n)
+match in number: (n: digits) = @parse-number(n)
+match in number: -(n: digits) = -@parse-number(n)
 match in number: zero = 0
 match in number: (n: below-thousand) = n
 match in number: (n: thousands) = n

@@ -39,14 +39,14 @@ impl Deref for ChunkRef {
     }
 }
 
-/// A packet: where its code is, and what the holes in it held when it was
+/// A closure, called a packet throughout the source: where its code is, and what the holes in it held when it was
 /// made.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Code {
     pub chunk: ChunkRef,
     pub at: u32,
     pub env: Env,
-    /// What it can use of what `@call` has just named.
+    /// What it can use of what `@bind-name` has just named.
     pub knowing: Vec<Name>,
 }
 
@@ -435,7 +435,7 @@ pub fn list(chunk: &Chunk, at: &mut usize, depth: usize, world: &World, packets:
         PLACE => format!("place {}", chunk.name(at)),
         PACKET => {
             inside = 1;
-            format!("packet, {} bytes", chunk.number(at))
+            format!("closure, {} bytes", chunk.number(at))
         }
         BLOCK | LETS | LIST => {
             inside = chunk.count(at);
@@ -447,7 +447,7 @@ pub fn list(chunk: &Chunk, at: &mut usize, depth: usize, world: &World, packets:
         }
         KNOWING | DEFERRED => {
             inside = 1;
-            format!("{} {}", if op == KNOWING { "knowing" } else { "deferred, knowing" }, names(chunk.names(at)))
+            format!("{} {}", if op == KNOWING { "using" } else { "deferred, using" }, names(chunk.names(at)))
         }
         CALL => {
             let def = chunk.count(at);
@@ -489,7 +489,7 @@ pub fn show_value(value: &Value, world: &World, packets: &dyn Fn(&Code) -> Strin
         Value::Bool(truth) => truth.to_string(),
         Value::Number(number) => number.to_string(),
         Value::Text(text) => format!("{text:?}"),
-        Value::Quote { parts, .. } => format!("quote [{}]", all(parts)),
+        Value::Quote { parts, .. } => format!("template [{}]", all(parts)),
         Value::Code(code) => packets(code),
         Value::Object(id) => format!("{id}: {}", world.objects.get(*id as usize).map_or("", |o| &o.name)),
         Value::Property(id) => format!("property {}", world.properties.get(*id as usize).map_or("", |p| p)),

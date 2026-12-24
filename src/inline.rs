@@ -72,10 +72,11 @@ fn is_plain(node: &Node) -> bool {
         Node::Host { name: If, args } => args[1..].iter().all(|n| is_plain(n)),
         Node::Host { name, .. } => matches!(
             name,
-            Number | Quote | Character | Text | Concat | List | Add | Subtract | Multiply | Divide | Remainder | Less | Equal | Not | Type | Map
-                | Filter | Join | Flatten | Count | Contains | From | Range | Without | Shuffle | Sort | Reverse | Indefinite | EnglishList | Capital
-                | Possessive | SingularVerb | PluralVerb | Mentioned | OnlyAsking | Object | Create | IsA | Instances | KindOf | Location
-                | Contents | Name | Proper | Random | Turn | Recall | Freshly | WasSo | Print | PrintOn | Set | Move | While | Attempt | Place
+            ParseNumber | Template | CharFromCode | Render | ConcatText | List | Add | Subtract | Multiply | Divide | Remainder | Less | Equal
+                | Not | Type | Map | Filter | ConcatLists | Flatten | Count | Contains | SliceFrom | Range | Without | Shuffle | Sort | Reverse
+                | Indefinite | EnglishList | Possessive | SingularVerb | PluralVerb | Mentioned | OnlyAsking | DeclareObject | Instantiate
+                | IsInstance | Instances | Location | Contents | Name | Proper | Random | Turn | SearchHistory | JustHappened | WasTrueSince
+                | PrintLine | Print | Poke | Move | While | CatchStop | AddressOf
         ),
         Node::Once(inner) => is_plain(inner),
         _ => false,
@@ -251,7 +252,7 @@ impl Inliner {
         if name.is_form() {
             for arg in &mut args {
                 if let Node::Packed(code) = &**arg {
-                    *arg = if name == HostCall::Place { code.clone() } else { once(code) };
+                    *arg = if name == HostCall::AddressOf { code.clone() } else { once(code) };
                 }
             }
             if let (HostCall::Run, [what]) = (name, &args[..]) {
@@ -363,8 +364,8 @@ fn is_quiet_call(call: HostCall) -> bool {
     call.is_settled()
         || matches!(
             call,
-            Range | Without | Sort | Reverse | Flatten | Possessive | SingularVerb | PluralVerb | Mentioned | OnlyAsking | IsA | Instances | KindOf
-                | Reference | Get | Has | Location | Contents | It | Name | Proper | Turn | Place
+            Range | Without | Sort | Reverse | Flatten | Possessive | SingularVerb | PluralVerb | Mentioned | OnlyAsking | IsInstance | Instances
+                | VariableAddress | PropertyAddress | Peek | Location | Contents | It | Name | Proper | Turn | AddressOf
         )
 }
 
@@ -540,7 +541,7 @@ impl Filling<'_> {
     fn part(&mut self, call: HostCall, node: &Rc<Node>, asked: bool) -> Option<Rc<Node>> {
         let filled = self.fill(node, asked)?;
         Some(match &**node {
-            _ if call == HostCall::Place => filled,
+            _ if call == HostCall::AddressOf => filled,
             _ if node.is_run_once() => once(&filled),
             _ => still_run(filled),
         })
@@ -639,7 +640,7 @@ impl Filling<'_> {
                 ways.extend(rest.iter().map(|n| (n, false)));
                 self.either(name, &ways, false)?
             }
-            (Not | Run | Tell | Attempt | Place, [what]) => vec![self.part(name, what, asked && matches!(name, Not | Run))?],
+            (Not | Run | Tell | CatchStop | AddressOf, [what]) => vec![self.part(name, what, asked && matches!(name, Not | Run))?],
             _ if name.is_form() => return None,
             // One with a name for each item gives that to the code it runs,
             // which could then hide another

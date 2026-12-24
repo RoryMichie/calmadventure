@@ -21,7 +21,7 @@ impl Packets {
             known.push(code.clone());
             known.len() - 1
         });
-        format!("packet {}", index + 1)
+        format!("closure {}", index + 1)
     }
 }
 
@@ -121,7 +121,7 @@ pub fn story(world: &World, length: usize) -> String {
         }
     }
 
-    out.push_str("\nPackets\n");
+    out.push_str("\nClosures\n");
     let mut index = 0;
     // Listing one can come across more
     loop {
@@ -137,7 +137,7 @@ pub fn story(world: &World, length: usize) -> String {
             env = &frame.parent;
         }
         if !packet.knowing.is_empty() {
-            let _ = write!(out, ", knowing {}", packet.knowing.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", "));
+            let _ = write!(out, ", using {}", packet.knowing.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", "));
         }
         out.push('\n');
         code::list(&packet.chunk, &mut (packet.at as usize), 0, world, &number, &mut out);

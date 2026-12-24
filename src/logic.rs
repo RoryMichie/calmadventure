@@ -216,7 +216,7 @@ impl Unfolder<'_> {
             ("nothing", []) => Held::Fixed(Value::Nothing),
             ("it", []) => Held::Term(self.it.clone()),
             // What it is to ask it comes first
-            ("run" | "freshly" | "fact" | "deed", [what, ..]) => {
+            ("run" | "just-happened" | "fact" | "deed", [what, ..]) => {
                 let held = self.unfold(what, scope);
                 self.run(held)
             }
@@ -230,7 +230,7 @@ impl Unfolder<'_> {
                 Held::Term(joined([x, y], false, self.vm))
             }
             // Out of a list that is already made, as a rule is
-            ("item", [items, place]) => {
+            ("nth", [items, place]) => {
                 let (items, place) = (self.unfold(items, scope), self.unfold(place, scope));
                 let (items, place) = (self.term(items), self.term(place));
                 if let (Known(Value::List(values)), Known(Value::Number(place))) = (&*items, &*place) {
@@ -238,9 +238,9 @@ impl Unfolder<'_> {
                         return Held::Fixed(value.clone());
                     }
                 }
-                Held::Term(Rc::new(Host("item".into(), vec![items, place])))
+                Held::Term(Rc::new(Host("nth".into(), vec![items, place])))
             }
-            ("about", [value, _]) => {
+            ("with-it", [value, _]) => {
                 let value = self.unfold(value, scope);
                 let value = self.term(value);
                 let packet = self.given(Some(call), args, 1, scope);
@@ -249,7 +249,7 @@ impl Unfolder<'_> {
                 self.it = outer;
                 held
             }
-            ("call", [called]) => {
+            ("bind-name", [called]) => {
                 let called = self.unfold(called, scope);
                 if let Known(Value::Text(text)) = &*self.term(called) {
                     let name = crate::matcher::plain_name(text);
@@ -277,17 +277,17 @@ impl Unfolder<'_> {
                     _ => Rc::new(Host("if".into(), vec![test, yes, no])),
                 })
             }
-            ("get", [place]) => {
+            ("peek", [place]) => {
                 let place = self.unfold(place, scope);
                 let place = self.term(place);
                 if let Host(name, args) = &*place {
-                    if let ("reference", [of]) = (name.as_str(), &args[..]) {
+                    if let ("variable-address", [of]) = (name.as_str(), &args[..]) {
                         if let Known(Value::Variable(id)) = **of {
                             return Held::Term(Rc::new(Variable(id)));
                         }
                     }
                 }
-                Held::Term(Rc::new(Host("get".into(), vec![place])))
+                Held::Term(Rc::new(Host("peek".into(), vec![place])))
             }
             _ => self.opaque(call.name(), Some(call), args, scope),
         }
@@ -302,8 +302,8 @@ impl Unfolder<'_> {
         // Numbers and plain quotes, as they are written
         let fixed = |t: &Rc<Term>| if let Known(Value::Text(text)) = &**t { Some(text.to_string()) } else { None };
         let known = match (name, &args[..]) {
-            ("number", [text]) => fixed(text).and_then(|t| t.trim().parse().ok()).map(Value::Number),
-            ("quote", [parts]) => match &**parts {
+            ("parse-number", [text]) => fixed(text).and_then(|t| t.trim().parse().ok()).map(Value::Number),
+            ("template", [parts]) => match &**parts {
                 Host(list, parts) if list == "list" => parts.iter().map(fixed).collect::<Option<String>>().map(|t| Value::Text(t.into())),
                 _ => None,
             },
@@ -341,7 +341,7 @@ impl Unfolder<'_> {
                 let held = self.run(code);
                 let inside = self.term(held);
                 self.it = outer;
-                Rc::new(Host("packet".into(), vec![inside]))
+                Rc::new(Host("closure".into(), vec![inside]))
             }
         }
     }
@@ -372,7 +372,7 @@ pub fn implies(world: &World, a: &Term, b: &Term) -> bool {
     }
     // Having taken a crown is having taken a treasure
     if let (Host(x, xs), Host(y, ys)) = (a, b) {
-        if let (true, [x_which, x_since, _, x_test], [y_which, y_since, _, y_test]) = (x == "recall" && y == "recall", &xs[..], &ys[..]) {
+        if let (true, [x_which, x_since, _, x_test], [y_which, y_since, _, y_test]) = (x == "search-history" && y == "search-history", &xs[..], &ys[..]) {
             let inside = |term: &Term| if let Host(_, inside) = term { inside.first().cloned() } else { None };
             return x_which == y_which
                 && x_since == y_since
@@ -382,8 +382,8 @@ pub fn implies(world: &World, a: &Term, b: &Term) -> bool {
     }
     let object = |term: &Term| if let Known(Value::Object(id)) = term { Some(*id) } else { None };
     // A crown is a treasure, and the gold crown is a crown
-    if let Some((what, wide)) = b.host("is-a") {
-        let narrow = match (a.host("is-a"), a.host("equal")) {
+    if let Some((what, wide)) = b.host("is-instance") {
+        let narrow = match (a.host("is-instance"), a.host("equal")) {
             (Some((x, kind)), _) if x == what && x.known() => object(kind),
             (_, Some((x, y))) if x == what && x.known() => object(y),
             (_, Some((x, y))) if y == what && y.known() => object(x),
@@ -402,7 +402,7 @@ fn is_false(value: &Value) -> bool {
 }
 
 /// A way for a condition to be true: what a variable has to be, and what
-/// `@mark` says, so far as it says either.
+/// `@trigger-tag` says, so far as it says either.
 pub type Moment = (Option<Value>, Option<Value>);
 
 /// Every such way. None at all means that it can never be true.
@@ -438,7 +438,7 @@ pub fn moments(term: &Term, variable: u32) -> Vec<Moment> {
             }
             all
         }
-        Host(name, args) if name == "mark" => match args.first().map(|a| &**a) {
+        Host(name, args) if name == "trigger-tag" => match args.first().map(|a| &**a) {
             Some(Known(mark)) => vec![(None, Some(mark.clone()))],
             _ => vec![(None, None)],
         },
@@ -453,7 +453,7 @@ pub fn moments(term: &Term, variable: u32) -> Vec<Moment> {
 /// a condition to be true.
 pub fn most_recalled(term: &Term) -> usize {
     match term {
-        Host(name, _) if name == "recall" => 1,
+        Host(name, _) if name == "search-history" => 1,
         And(parts) | Host(_, parts) => parts.iter().map(|p| most_recalled(p)).sum(),
         Or(parts) => parts.iter().map(|p| most_recalled(p)).max().unwrap_or(0),
         Not(inner) => most_recalled(inner),
@@ -466,7 +466,7 @@ pub fn most_recalled(term: &Term) -> usize {
 pub fn pasts(term: &Term, variable: u32, found: &mut Vec<Value>) {
     match term {
         And(parts) | Or(parts) => parts.iter().for_each(|p| pasts(p, variable, found)),
-        Host(name, args) if name == "recall" => {
+        Host(name, args) if name == "search-history" => {
             let [which, since, _, test] = &args[..] else { return };
             let ever = **which == Known(Value::Text("done".into())) && **since == Known(Value::Number(0));
             let Host(_, inside) = &**test else { return };

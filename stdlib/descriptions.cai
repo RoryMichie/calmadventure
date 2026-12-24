@@ -11,77 +11,79 @@ match in some: any = nothing
 // What can come before the kind: a visible lit lamp. A quality is anything
 // that a match or def says something can be, as "(x) is heavy" does.
 
-match in qualified at a: (kind: closed phrase) = @fact(@is-a(it, kind), kind)
-match in qualified at a: (quality: property) (rest: qualified) = rest and @get(@reference(it, quality))
-match in qualified at a: (quality: quality) (rest: qualified) = rest and quality
+match in qualified at primary: (kind: phrase up to primary) = @fact(@is-instance(it, kind), kind)
+match in qualified at primary: (quality: property) (rest: qualified) = rest and @peek(@property-address(it, quality))
+match in qualified at primary: (quality: quality) (rest: qualified) = rest and quality
 
 // And what can come after: someone asleep in the den other than Bob. What
 // follows "who" and "that" is read as if it began with "it", and what
 // follows "whose" as if it began with "its".
 
-match in trait at b: (quality: property) = @get(@reference(it, quality))
-match in trait at b: (quality: quality) = quality
-match in trait at b: who (fact: its phrase) = fact
-match in trait at b: that (fact: its phrase) = fact
-match in trait at b: whose (fact: whose phrase) = fact
-match in trait at b: other than (x: tight phrase) = not (it suits x)
-match in trait at b: (called (name: naming)) = @call(name)
-match in trait at c: in (place: tight phrase) = @location(it) suits place
-match in trait at c: on (place: tight phrase) = @location(it) suits place
+match in trait at postfix: (quality: property) = @peek(@property-address(it, quality))
+match in trait at postfix: (quality: quality) = quality
+match in trait at postfix: who (fact: its phrase) = fact
+match in trait at postfix: that (fact: its phrase) = fact
+match in trait at postfix: whose (fact: whose phrase) = fact
+match in trait at postfix: other than (x: phrase up to postfix) = not (it suits x)
+match in trait at postfix: (called (name: naming)) = @bind-name(name)
+match in trait at clause: in (place: phrase up to postfix) = @location(it) suits place
+match in trait at clause: on (place: phrase up to postfix) = @location(it) suits place
 
-// Those that don't say which thing. The ones ending in a place group at c,
-// so that in "putting an item in the box" the box is the second noun.
+// Those that don't say which thing. The ones ending in a place are clauses,
+// so that in "putting an item in the box" the box is the second noun. Each
+// way of adding a trait is written so that there is only one way to read
+// several of them.
 
-match in indefinite at a: someone = @is-a(it, person)
-match in indefinite at a: somebody = @is-a(it, person)
-match in indefinite at a: anyone = @is-a(it, person)
-match in indefinite at a: something = @is-a(it, entity)
-match in indefinite at a: anything = @is-a(it, entity)
-match in indefinite at a: (article: some) (what: unrun qualified) = @run(what)
-match in indefinite at a: ((what: loose indefinite)) = what
-match in indefinite at b: (what: unrun tight indefinite) (more: unrun tight trait) = @and(what, more)
-match in indefinite at c: (what: unrun indefinite) (more: unrun loose trait) = @and(what, more)
-match in indefinite at c: (what: unrun loose indefinite) (more: unrun tight trait) = @and(what, more)
+match in indefinite at primary: someone = @is-instance(it, person)
+match in indefinite at primary: somebody = @is-instance(it, person)
+match in indefinite at primary: anyone = @is-instance(it, person)
+match in indefinite at primary: something = @is-instance(it, entity)
+match in indefinite at primary: anything = @is-instance(it, entity)
+match in indefinite at primary: (article: some) (what: closure qualified) = @run(what)
+match in indefinite at primary: ((what: indefinite after postfix)) = what
+match in indefinite at postfix: (what: closure indefinite up to postfix) (more: closure trait up to postfix) = @and(what, more)
+match in indefinite at clause: (what: closure indefinite) (more: closure trait after postfix) = @and(what, more)
+match in indefinite at clause: (what: closure indefinite after postfix) (more: closure trait up to postfix) = @and(what, more)
 
 // One made into a thing: someone random in the den, a random lit lamp
 
-match in chosen at a: someone random = @is-a(it, person)
-match in chosen at a: something random = @is-a(it, entity)
-match in chosen at a: (article: some) random (what: qualified) = what
-match in chosen at b: (what: unrun tight chosen) (more: unrun tight trait) = @and(what, more)
-match in chosen at c: (what: unrun chosen) (more: unrun loose trait) = @and(what, more)
-match in chosen at c: (what: unrun loose chosen) (more: unrun tight trait) = @and(what, more)
-match at b: (what: unrun tight chosen) = one of (all instances of entity where what)
-match at b1: (what: unrun loose chosen) = one of (all instances of entity where what)
+match in chosen at primary: someone random = @is-instance(it, person)
+match in chosen at primary: something random = @is-instance(it, entity)
+match in chosen at primary: (article: some) random (what: qualified) = what
+match in chosen at postfix: (what: closure chosen up to postfix) (more: closure trait up to postfix) = @and(what, more)
+match in chosen at clause: (what: closure chosen) (more: closure trait after postfix) = @and(what, more)
+match in chosen at clause: (what: closure chosen after postfix) (more: closure trait up to postfix) = @and(what, more)
+match at postfix: (what: closure chosen up to postfix) = one of (all instances of entity where what)
+match at call: (what: closure chosen after postfix) = one of (all instances of entity where what)
 def one of (items) {
-  if items is empty, @fail("there is nothing here that fits, so none can be picked at random")
+  if items is empty, @panic("there is nothing here that fits, so none can be picked at random")
   random item of items
 }
 
 // Either those or a particular thing. A kind stands for all of it. Asked,
 // a description is a test of "it". Told, it is the thing itself.
 
-match at e: (x) suits (wanted) = @or(@is-a(x, wanted), @equal(x, wanted))
-match in description at a: (one: tight phrase) = @fact(it suits one, one)
-match in description at b: (what: unrun tight indefinite) = @fact(what, no telling which)
-match in description at c: (what: unrun loose indefinite) = @fact(what, no telling which)
-match in description at c: (what: unrun loose chosen) = @fact(what, one of (all instances of entity where what))
-def no telling which = @fail("this could be about any of several things, and making it so needs to know which one. To pick one, say random: a random treasure, someone random")
+match at comparison: (x) suits (wanted) = @or(@is-instance(x, wanted), @equal(x, wanted))
+match in description at primary: (one: phrase up to postfix) = @fact(it suits one, one)
+match in description at postfix: (what: closure indefinite up to postfix) = @fact(what, no telling which)
+match in description at clause: (what: closure indefinite after postfix) = @fact(what, no telling which)
+match in description at clause: (what: closure chosen after postfix) = @fact(what, one of (all instances of entity where what))
+def no telling which = @panic("this could be about any of several things, and making it so needs to know which one. To pick one, say random: a random treasure, someone random")
 
 // Asking about one asks whether there is such a thing: if someone visible
 // is asleep. Telling works for a kind alone, and is about the kind itself:
 // "A dog is an item" and "a dog is fierce". A description on the next line
 // is then of that.
 
-match at e: (what: unrun indefinite) (fact: unrun its phrase knowing what) = @fact(there is one of (all instances of entity) where {what and fact}, {
+match at comparison: (what: closure indefinite) (fact: closure its phrase using what) = @fact(there is one of (all instances of entity) where {what and fact}, {
   let meant be @tell(what)
-  @about(meant, fact)
+  @with-it(meant, fact)
   @set-it(meant)
 })
-match at e: (x) exists = @is-a(x, entity)
-match at e: (x) is (what: unrun indefinite) = @fact(@about(x, what))
-match at e: (x) has (what: unrun indefinite) = there is one of @contents(x) where @packet(what)
-match at e: (items) contains (what: unrun indefinite) = there is one of items where @packet(what)
-match at e: (x) is in (what: unrun indefinite) = @fact(@about(@location(x), what))
-match at e: (x) is on (what: unrun indefinite) = @fact(@about(@location(x), what))
+match at comparison: (x) exists = @is-instance(x, entity)
+match at comparison: (x) is (what: closure indefinite) = @fact(@with-it(x, what))
+match at comparison: (x) has (what: closure indefinite) = there is one of @contents(x) where @closure(what)
+match at comparison: (items) contains (what: closure indefinite) = there is one of items where @closure(what)
+match at comparison: (x) is in (what: closure indefinite) = @fact(@with-it(@location(x), what))
+match at comparison: (x) is on (what: closure indefinite) = @fact(@with-it(@location(x), what))
 def there is one of (items) where (test) = @not(@equal(@find(items, test), nothing))

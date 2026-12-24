@@ -17,7 +17,7 @@ use std::rc::{Rc, Weak};
 /// Why running something stopped early.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Signal {
-    /// `@stop()`, caught by `@attempt`.
+    /// `@stop()`, caught by `@catch-stop`.
     Stop,
     /// Something only the host can do. The turn that asked is over.
     Host(Request),
@@ -81,11 +81,11 @@ pub struct Vm {
     pub(crate) stream: Rc<Vec<Sym>>,
     misunderstanding: bool,
     pub(crate) depth: usize,
-    /// What `@call` last named, until it is taken up by what knows it.
+    /// What `@bind-name` last named, until it is taken up by what knows it.
     pub(crate) named: BTreeMap<Name, Value>,
-    /// Whether what `@recall` last found is what is being done now.
+    /// Whether what `@search-history` last found is what is being done now.
     pub(crate) struck: bool,
-    /// Whether `@recall` need only look at what is being done now.
+    /// Whether `@search-history` need only look at what is being done now.
     pub(crate) only_current: bool,
     /// What has been looked at, while a watched condition is asked.
     pub(crate) reads: Option<BTreeSet<Read>>,
@@ -693,7 +693,7 @@ impl Vm {
 
     pub(crate) fn get_in(&mut self, place: Place, mode: Mode) -> Outcome {
         match place {
-            Place::Location(_) => fault("a place a thing is in is asked for by @location"),
+            Place::Location(_) => fault("where a thing is is asked for by @location"),
             Place::Cell(id) => match self.world.cells.get(&id).cloned() {
                 Some(value) => self.run_in(value, mode),
                 None => fault("this was made by let in a block that has ended"),

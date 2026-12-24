@@ -239,12 +239,20 @@ impl Vm {
         hash
     }
 
-    // match and def
+    // match, def and level
 
-    /// Take in the `match` or `def` at `pos`, if there is one. Gives where
-    /// it ends.
+    /// Take in the `match`, `def` or `level` at `pos`, if there is one.
+    /// Gives where it ends.
     fn definition(&mut self, matcher: &mut Matcher, pos: usize, file: &str, line: usize) -> Option<Result<usize, String>> {
         let input = matcher.input.clone();
+        let line_end = (pos..input.len()).find(|p| input[*p] == '\n' as Sym).unwrap_or(input.len());
+        let written: String = input[pos..line_end].iter().filter_map(|c| char_of(*c)).collect();
+        if let Some(level) = new_level(&written, &self.world.levels) {
+            return Some(level.map(|(name, level)| {
+                Rc::make_mut(&mut self.world.levels).insert(name, level);
+                line_end
+            }));
+        }
         let starts = |at: usize, text: &str| {
             let text = chars(text);
             input.len() >= at + text.len() && text.iter().zip(&input[at..]).all(|(a, b)| *a == lower(*b))
@@ -279,12 +287,12 @@ impl Vm {
                     true
                 }
                 ["at", written] => {
-                    level = Some(parse_level(written)?);
+                    level = Some(parse_level(written, &self.world.levels)?);
                     true
                 }
                 ["in", name, "at", written] => {
                     group = name.into();
-                    level = Some(parse_level(written)?);
+                    level = Some(parse_level(written, &self.world.levels)?);
                     true
                 }
                 _ => false,
@@ -324,7 +332,7 @@ impl Vm {
             }
         };
         let end = matcher.skim_line(self, body_start, None);
-        let elems = parse_pattern(&input[at..test.unwrap_or(head_end)], false)?;
+        let elems = parse_pattern(&input[at..test.unwrap_or(head_end)], false, &self.world.levels)?;
         let mut names: Vec<&Name> = Vec::new();
         for elem in &elems {
             let Elem::Hole { name, kind } = elem else { continue };
@@ -332,7 +340,7 @@ impl Vm {
                 return Err(format!("two holes are called {name}"));
             }
             names.push(name);
-            if routine && parse_kind("").as_ref() != Ok(kind) {
+            if routine && parse_kind("", &self.world.levels).as_ref() != Ok(kind) {
                 return Err(format!("({name}) in a def is a value, and has no more to it than its name; what says how words are read is a match"));
             }
         }

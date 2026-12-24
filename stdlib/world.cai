@@ -1,9 +1,9 @@
 // Things, kinds of thing, and where they are.
 
-match in declaration: (name: fresh) is (article: a-or-an) (kind: rest) = @object(name)
-match in declaration: (name: fresh) is an adjective = @property(name)
-match in declaration: (name: fresh) is a property = @property(name)
-match in declaration: (owner: fresh)'s (name: fresh) is (value: rest) = @property(name)
+match in declaration: (name: fresh) is (article: a-or-an) (kind: rest) = @declare-object(name)
+match in declaration: (name: fresh) is an adjective = @declare-property(name)
+match in declaration: (name: fresh) is a property = @declare-property(name)
+match in declaration: (owner: fresh)'s (name: fresh) is (value: rest) = @declare-property(name)
 // These are not properties, though they are written as if they were
 match in declaration: (owner: fresh)'s location is (value: rest) = nothing
 match in declaration: (owner: fresh)'s contents is (value: rest) = nothing
@@ -13,9 +13,9 @@ match (name: property) is a property = nothing
 // Several at once: suit, rank and worth are properties
 match in declaration: (names: new-properties) are properties = nothing
 match in declaration: (names: new-properties) are adjectives = nothing
-match in new-properties: (name: fresh) = @property(name)
-match in new-properties: (name: fresh), (rest: new-properties) = @property(name)
-match in new-properties: (name: fresh) and (rest: new-properties) = @property(name)
+match in new-properties: (name: fresh) = @declare-property(name)
+match in new-properties: (name: fresh), (rest: new-properties) = @declare-property(name)
+match in new-properties: (name: fresh) and (rest: new-properties) = @declare-property(name)
 match (names: properties) are properties = nothing
 match (names: properties) are adjectives = nothing
 match in properties: (name: property) = nothing
@@ -26,28 +26,28 @@ match in properties: (name: property) and (rest: properties) = nothing
 // is being read.
 
 def it = @it()
-match at b: (owner)'s (name: property) = @get(@reference(owner, name))
-match its (name: property) = @get(@reference(@it(), name))
-match at e: (x) is (adjective: property) = @fact(@get(@reference(x, adjective)), @set(@reference(x, adjective), true), @set(@reference(x, adjective), false))
+match at postfix: (owner)'s (name: property) = @peek(@property-address(owner, name))
+match its (name: property) = @peek(@property-address(@it(), name))
+match at comparison: (x) is (adjective: property) = @fact(@peek(@property-address(x, adjective)), @poke(@property-address(x, adjective), true), @poke(@property-address(x, adjective), false))
 
 // Kinds. A kind is a thing others take their properties from.
 
 abstract is a property
-match at e: (x) is a kind = @fact(x is abstract, {
+match at comparison: (x) is a kind = @fact(x is abstract, {
   @set-it(x)
   x is abstract
 })
-match at e: (x) is a kind of (parent) = @fact(@is-a(x, parent), {
-  @become(x, parent)
+match at comparison: (x) is a kind of (parent) = @fact(@is-instance(x, parent), {
+  @set-class(x, parent)
   x is a kind
 })
-match at e: (x) is (article: a-or-an) (kind) = @fact(@is-a(x, kind), {
-  @become(x, kind)
+match at comparison: (x) is (article: a-or-an) (kind) = @fact(@is-instance(x, kind), {
+  @set-class(x, kind)
   x is not abstract
   @set-it(x)
 })
-match at e: (x) is (article: a-or-an) (kind) in (holder) = @fact(@is-a(x, kind) and x is in holder, {
-  @become(x, kind)
+match at comparison: (x) is (article: a-or-an) (kind) in (holder) = @fact(@is-instance(x, kind) and x is in holder, {
+  @set-class(x, kind)
   x is not abstract
   @move(x, holder)
   @set-it(x)
@@ -58,30 +58,30 @@ def all instances of (kind) = @instances(kind) where it is not abstract
 // as play begins, or as it is made. A story adds to it for some of them:
 // def initialize (x) when x is a coin
 def initialize (thing) = nothing
-def set up (thing) = @about(thing, {initialize thing})
+def set up (thing) = @with-it(thing, {initialize thing})
 
-def a new (kind) = made ready @create(kind)
+def a new (kind) = made ready @instantiate(kind)
 // One with a name of its own: a new sword called "rusty sword" is the rusty
 // sword, and a new dog named "Rex" is Rex, with no article
 def a new (kind) called (name) = made ready (new kind known as name, false)
 def a new (kind) named (name) = made ready (new kind known as name, true)
 def new (kind) known as (name), (proper) {
-  let made be @create(kind)
+  let made be @instantiate(kind)
   @rename(made, name, proper)
   made
 }
 // A new card with suit s, rank r and worth n. This is after arithmetic, so
 // that in "worth n * 10" it is n that is multiplied.
-match at d1: a new (kind) with (settings: settings) = made ready @create(kind) given settings
-match at d1: a new (kind) called (name) with (settings: settings) = made ready (new kind known as name, false) given settings
-match at d1: a new (kind) named (name) with (settings: settings) = made ready (new kind known as name, true) given settings
+match at clause: a new (kind) with (settings: settings) = made ready @instantiate(kind) given settings
+match at clause: a new (kind) called (name) with (settings: settings) = made ready (new kind known as name, false) given settings
+match at clause: a new (kind) named (name) with (settings: settings) = made ready (new kind known as name, true) given settings
 def made ready (made) given (settings) {
-  for each setting in settings, @set(@reference(made, first of setting), last of setting)
+  for each setting in settings, @poke(@property-address(made, first of setting), last of setting)
   made ready made
 }
-match in settings: (name: property) (value) = @list(@list(name, @packet(value)))
-match in settings: (name: property) (value), (rest: settings) = @join(@list(@list(name, @packet(value))), rest)
-match in settings: (name: property) (value) and (rest: settings) = @join(@list(@list(name, @packet(value))), rest)
+match in settings: (name: property) (value) = @list(@list(name, @closure(value)))
+match in settings: (name: property) (value), (rest: settings) = @concat-lists(@list(@list(name, @closure(value))), rest)
+match in settings: (name: property) (value) and (rest: settings) = @concat-lists(@list(@list(name, @closure(value))), rest)
 def made ready (thing) {
   thing is not abstract
   set up thing
@@ -90,25 +90,25 @@ def made ready (thing) {
 
 // Lists of things by a property they have
 
-match at b1: every (name: property) of (items) = each of items as one, @get(@reference(one, name))
-match at b1: total (name: property) of (items) = total of (each of items as one, @get(@reference(one, name)))
-match at b1: highest (name: property) of (items) = highest of (each of items as one, @get(@reference(one, name)))
-match at b1: lowest (name: property) of (items) = lowest of (each of items as one, @get(@reference(one, name)))
-match at b2: (items) sorted by (name: property) = @sort(items, each of items as one, @get(@reference(one, name)))
+match at call: every (name: property) of (items) = each of items as one, @peek(@property-address(one, name))
+match at call: total (name: property) of (items) = total of (each of items as one, @peek(@property-address(one, name)))
+match at call: highest (name: property) of (items) = highest of (each of items as one, @peek(@property-address(one, name)))
+match at call: lowest (name: property) of (items) = lowest of (each of items as one, @peek(@property-address(one, name)))
+match at infix: (items) sorted by (name: property) = @sort(items, each of items as one, @peek(@property-address(one, name)))
 
 description is a property
-match description (text) = @set(@reference(@it(), description), text)
-match at e: (thing) is also called (word) = @alias(thing, word)
+match description (text) = @poke(@property-address(@it(), description), text)
+match at comparison: (thing) is also called (word) = @alias(thing, word)
 
 // Where things are
 
 def location of (thing) = @location(thing)
 def contents of (holder) = @contents(holder)
-match at b: (thing)'s location = @location(thing)
-match at b: (holder)'s contents = @contents(holder)
-match at e: (x) is in (holder) = @fact(@equal(@location(x), holder), @move(x, holder))
-match at e: (x) is on (holder) = @fact(@equal(@location(x), holder), @move(x, holder))
-match at e: (x) has (y) = @fact(@equal(@location(y), x), @move(y, x))
+match at postfix: (thing)'s location = @location(thing)
+match at postfix: (holder)'s contents = @contents(holder)
+match at comparison: (x) is in (holder) = @fact(@equal(@location(x), holder), @move(x, holder))
+match at comparison: (x) is on (holder) = @fact(@equal(@location(x), holder), @move(x, holder))
+match at comparison: (x) has (y) = @fact(@equal(@location(y), x), @move(y, x))
 def move (thing) to (holder) = @move(thing, holder)
 def remove (thing) from play = @move(thing, nothing)
 
@@ -116,36 +116,36 @@ def remove (thing) from play = @move(thing, nothing)
 // article, as Bob is, is given none. A verb in the brackets goes with the
 // name: [the actor takes] is "you take" or "the guard takes".
 
-match in text-part: [the (thing: code)] = {definite name of thing}
-match in text-part: [the (thing: code)'s] = {possessive name of thing}
-match in text-part: [the (thing: code) (verb: verb)] = {definite name of thing with verb}
-match in text-part: [a (thing: code)] = {indefinite name of thing}
-match in text-part: [a (thing: code) (verb: verb)] = {indefinite name of thing with verb}
-match in text-part: [an (thing: code)] = {indefinite name of thing}
-match in text-part: [an (thing: code) (verb: verb)] = {indefinite name of thing with verb}
+match in text-part: [the (thing: closure)] = {definite name of thing}
+match in text-part: [the (thing: closure)'s] = {possessive name of thing}
+match in text-part: [the (thing: closure) (verb: verb)] = {definite name of thing with verb}
+match in text-part: [a (thing: closure)] = {indefinite name of thing}
+match in text-part: [a (thing: closure) (verb: verb)] = {indefinite name of thing with verb}
+match in text-part: [an (thing: closure)] = {indefinite name of thing}
+match in text-part: [an (thing: closure) (verb: verb)] = {indefinite name of thing with verb}
 
 // What comes before its name instead of a or an, such as "some" or "the".
 // Declaring some milk sets it.
 article is a property
 
-def (x) needs an article = @is-a(x, x) and not @proper(x)
+def (x) needs an article = @is-instance(x, x) and not @proper(x)
 def definite name of (x) {
   @mention(x)
-  if x is player {"you"} else if x needs an article {@concat("the ", @name(x))} else {x}
+  if x is player {"you"} else if x needs an article {@concat-text("the ", @name(x))} else {x}
 }
 def indefinite name of (x) {
   @mention(x)
   if x is player {"you"} else if x needs an article {@name(x) after usual article of x} else {x}
 }
 def usual article of (x) = if x's article is nothing and x is several {"some"} else {x's article}
-def (name) after (article) = @concat(article, " ", name)
+def (name) after (article) = @concat-text(article, " ", name)
 def (name) after (article) when article is nothing = @indefinite(name)
 def (name) after (article) when article is "" = name
 def possessive name of (x) = if x is player {pronoun 3 for x} else {@possessive(definite name of x, x is several)}
-def definite name of (x) with (verb) = @concat(definite name of x, " ", verb as x's name takes it)
-def indefinite name of (x) with (verb) = @concat(indefinite name of x, " ", verb as x's name takes it)
-match at b1: (verb) as (x)'s name takes it = if x is several {@plural-verb(verb)} else {@singular-verb(verb)}
-def (x) is several = x is player or (@is-a(x, x) and x's pronouns is "plural")
+def definite name of (x) with (verb) = @concat-text(definite name of x, " ", verb as x's name takes it)
+def indefinite name of (x) with (verb) = @concat-text(indefinite name of x, " ", verb as x's name takes it)
+match at call: (verb) as (x)'s name takes it = if x is several {@plural-verb(verb)} else {@singular-verb(verb)}
+def (x) is several = x is player or (@is-instance(x, x) and x's pronouns is "plural")
 def (things) listed = @english-list(each of things as one, indefinite name of one)
 
 // Pronouns in text. They are written as they, whoever they are about, since
@@ -163,12 +163,12 @@ match in pronoun-form: theirs = 4
 match in pronoun-form: themself = 5
 match in pronoun-form: themselves = 5
 match in text-part: [(form: pronoun-form)] = {pronoun form for whoever was mentioned}
-match in text-part: [(who: code).(form: pronoun-form)] = {pronoun form for who}
+match in text-part: [(who: closure).(form: pronoun-form)] = {pronoun form for who}
 match in text-part: [they (verb: raw except ])] = {pronoun for whoever was mentioned with verb}
-match in text-part: [(who: code).they (verb: raw except ])] = {pronoun for who with verb}
+match in text-part: [(who: closure).they (verb: raw except ])] = {pronoun for who with verb}
 
 def whoever was mentioned {
-  if @mentioned() is empty, @fail("nobody has been named yet, so there is nobody for a pronoun to be about")
+  if @mentioned() is empty, @panic("nobody has been named yet, so there is nobody for a pronoun to be about")
   first of @mentioned()
 }
 def pronoun (n) for (x) {
@@ -176,11 +176,11 @@ def pronoun (n) for (x) {
   item n of (if x is player {["you", "you", "your", "yours", "yourself"]} else {forms of x's pronouns})
 }
 def pronoun for (x) with (verb) {
-  @concat(pronoun 1 for x, " ", if x is several or x's pronouns is "they" {@plural-verb(verb)} else {@singular-verb(verb)})
+  @concat-text(pronoun 1 for x, " ", if x is several or x's pronouns is "they" {@plural-verb(verb)} else {@singular-verb(verb)})
 }
 def forms of (set) {
   if type of set is not "list" or count of set is not 5 {
-    @fail("I don't know the pronouns [set]. They can be it, he, she, they or plural, or a list of five to use in place of they, them, their, theirs and themself")
+    @panic("I don't know the pronouns [set]. They can be it, he, she, they or plural, or a list of five to use in place of they, them, their, theirs and themself")
   }
   set
 }
@@ -192,16 +192,16 @@ def forms of (set) when set is "plural" = ["they", "them", "their", "theirs", "t
 
 // Vox's pronouns are she
 match in pronoun-set: it = "it"
-match in pronoun-set: it/its = "it"
+match in pronoun-set: it\/its = "it"
 match in pronoun-set: he = "he"
-match in pronoun-set: he/him = "he"
+match in pronoun-set: he\/him = "he"
 match in pronoun-set: she = "she"
-match in pronoun-set: she/her = "she"
+match in pronoun-set: she\/her = "she"
 match in pronoun-set: they = "they"
-match in pronoun-set: they/them = "they"
+match in pronoun-set: they\/them = "they"
 match in pronoun-set: plural = "plural"
 match in pronoun-set: [(forms: listed)] = forms
-match at e: (x)'s pronouns are (set: pronoun-set) = @fact(@equal(x's pronouns, set), @set(@reference(x, pronouns), set))
+match at comparison: (x)'s pronouns are (set: pronoun-set) = @fact(@equal(x's pronouns, set), @poke(@property-address(x, pronouns), set))
 
 // The kinds of a story
 
@@ -266,10 +266,10 @@ down is also called "d"
 inside is also called "in"
 outside is also called "out"
 
-def the way (direction) from (room) = @get(@reference(room, direction))
-match at e: (there) is (direction) of (here) = @fact(@equal(the way direction from here, there), {
-  @set(@reference(here, direction), there)
-  @set(@reference(there, direction's opposite), here)
+def the way (direction) from (room) = @peek(@property-address(room, direction))
+match at comparison: (there) is (direction) of (here) = @fact(@equal(the way direction from here, there), {
+  @poke(@property-address(here, direction), there)
+  @poke(@property-address(there, direction's opposite), here)
 })
 def play begins here = @move(player, @it())
 

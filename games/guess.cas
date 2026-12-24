@@ -20,7 +20,7 @@ match in root: #play-start {
 match in root: #command-start (guess: digits) #command-end {
   @begin-turn()
   guesses += 1
-  let n be @number(guess)
+  let n be @parse-number(guess)
   if n < secret {
     say "Higher."
   } else if n > secret {

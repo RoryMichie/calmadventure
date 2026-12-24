@@ -5,7 +5,7 @@
 //!
 //! What can be reached is the root patterns, whatever their holes can
 //! hold, whatever that runs, and any code kept in a thing, a variable or a
-//! watch. A story that can read source while it is played, by `@compile`
+//! watch. A story that can read source while it is played, by `@tokenize`
 //! or a hole that takes any phrase, keeps everything.
 
 use crate::code::assemble;
@@ -268,9 +268,9 @@ impl Reach<'_> {
             }
             Node::Host { name, args } => {
                 match name {
-                    HostCall::Compile | HostCall::Command => self.everything = true,
+                    HostCall::Tokenize | HostCall::Match => self.everything = true,
                     HostCall::Use => (self.everything, self.replaces) = (true, true),
-                    HostCall::Variable | HostCall::Property | HostCall::Object | HostCall::Verb => self.names = true,
+                    HostCall::DeclareVariable | HostCall::DeclareProperty | HostCall::DeclareObject | HostCall::DeclareVerb => self.names = true,
                     _ => {}
                 }
                 args.iter().for_each(|n| self.node(n));

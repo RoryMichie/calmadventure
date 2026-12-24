@@ -7,21 +7,25 @@
 // say what it is given. Most of this file is matches, since it is where the
 // words come from. Most of a story is defs.
 //
-// "at" says when a match groups, a before b before c, as * groups before
-// + in arithmetic. b1 is just after b and b-1 just before it.
+// "at" gives a match its precedence. These are the levels, from the one
+// that binds tightest:
 //
-//   a  names, numbers, quotes, brackets; anything closed at both ends
-//   b  belonging: lamp's description, player.take
-//        b1 routines: count of L, and -x
-//        b2 routines that begin with what they are given: L sorted
-//   c  * and /
-//   d  + and -                                       d1 where
-//   e  facts: is, <, contains, the guard takes the lamp
-//   f  and                                f-1 not    f1 or
-//   g  += and the like
-//   h  say, if and the like; anything with a phrase at an edge
+//   primary         names, literals, brackets; anything closed at both ends
+//   postfix         lamp's description, player.take
+//   call            routines: count of L, and -x
+//   infix           routines that begin with what they are given: L sorted
+//   multiplicative  * / mod
+//   additive        + -
+//   clause          what narrows what is before it: where, with, in the den
+//   comparison      facts: is, <, contains, the guard takes the lamp
+//   not, and, or
+//   assignment      += and the like
+//   statement       say, if and the like; anything with a phrase at an edge
 //
-// a and h are what a match is when it doesn't say.
+// A match that doesn't say is primary or statement. A story can add one:
+// level power is before multiplicative
+//
+// A hole can say how loose a phrase it takes: (place: phrase up to postfix)
 
 match in brace-skim: (space: blank) = @nothing()
 match in brace-skim: (quote: verbatim) = @nothing()
@@ -42,25 +46,26 @@ match in verbatim: "(inside: many text-skim)" = @nothing()
 match in declaration: compile {(inside: declarations)} = @nothing()
 match compile {(inside: block)} = inside
 
-// Packets. What follows the head of a phrase like if or when is a tail: a
+// Closures. What follows the head of a phrase like if or when is a tail: a
 // comma and one phrase, or a block.
 
-match at b1: {(body: block)} = @packet(body)
-match in tail: {(body: block)} = @packet(body)
-match in tail: , (body: code) = @packet(body)
-match in branch: {(body: block)} = @packet(body)
-match in branch: (body: code) = @packet(body)
+match at call: {(body: block)} = @closure(body)
+match in tail: {(body: block)} = @closure(body)
+match in tail: , (body: closure) = @closure(body)
+match in branch: {(body: block)} = @closure(body)
+match in branch: (body: closure) = @closure(body)
 def run (what) = @run(what)
 
-// Quotes. Each hole in one is a packet, run when the quote is said.
+// Quotes. One is a template: each hole in it is a closure, run when it is
+// rendered, as by saying it.
 
 match in text-part: (text: raw except "[) = text
-match in text-part: [(inside: code)] = @packet(inside)
-match in text-part: ['] = @character(34)
-match "(parts: many text-part)" = @quote(parts)
-match say (text) = @print(text)
-match say (text) without a new line = @print-on(text)
-def text of (quote) = @text(quote)
+match in text-part: [(inside: closure)] = @closure(inside)
+match in text-part: ['] = @char-from-code(34)
+match "(parts: many text-part)" = @template(parts)
+match say (text) = @print-line(text)
+match say (text) without a new line = @print(text)
+def text of (quote) = @render(quote)
 
 // Text that isn't the same each time: "[one of]Drip.[or]Drop.[at random]",
 // and "[first time]You must be new here. [only]". Each of these in the
@@ -79,24 +84,24 @@ match in order: [sticky random] = "sticky random" // any, and then always that
 match in text-part-end: [or] = nothing
 match in text-part-end: [only] = nothing
 match in text-part-end: (order: order) = nothing
-match in choices: (parts: many text-part) = @list(@quote(parts))
-match in choices: (parts: many text-part)[or](rest: choices) = @join(@list(@quote(parts)), rest)
+match in choices: (parts: many text-part) = @list(@template(parts))
+match in choices: (parts: many text-part)[or](rest: choices) = @concat-lists(@list(@template(parts)), rest)
 match in text-part: [one of](memory: memory)(choices: choices)(order: order) = {chosen from choices, order, memory}
-match in text-part: [first time](memory: memory)(parts: many text-part)[only] = {if nothing said by memory, @quote(parts)}
+match in text-part: [first time](memory: memory)(parts: many text-part)[only] = {if nothing said by memory, @template(parts)}
 
 // What is remembered is a list. The first in it is which was said last, and
 // the rest is for the order to use.
 def chosen from (choices), (order), (memory) {
-  let state be @get(@reference(memory))
+  let state be @peek(@variable-address(memory))
   unless @only-asking() {
     state is next choice order after state of count of choices
-    @set(@reference(memory), state)
+    @poke(@variable-address(memory), state)
   }
   if state is empty {first of choices} else {item (first of state) of choices}
 }
 def nothing said by (memory) {
-  let before be @get(@reference(memory))
-  unless @only-asking(), @set(@reference(memory), true)
+  let before be @peek(@variable-address(memory))
+  unless @only-asking(), @poke(@variable-address(memory), true)
   before is nothing
 }
 def last choice in (state) = if state is empty {0} else {first of state}
@@ -105,7 +110,7 @@ def next choice (order) after (state) of (n) when order is "stopping" = [smaller
 def next choice (order) after (state) of (n) when order is "cycling" = [last choice in state mod n + 1]
 def next choice (order) after (state) of (n) when order is "at random" = [another choice than (last choice in state) of n]
 def next choice (order) after (state) of (n) when order is "in random order" {
-  if count of state < 2 {shuffled [1 to n]} else {@from(state, 2)}
+  if count of state < 2 {shuffled [1 to n]} else {@slice-from(state, 2)}
 }
 def next choice (order) after (state) of (n) when order is "then at random" {
   if count of state < 2 and last choice in state < n {
@@ -128,8 +133,8 @@ def another choice than (last) of (n) {
 
 // Values
 
-match (digits: digits) = @number(digits)
-match ((inside: code)) = @run(inside)
+match (digits: digits) = @parse-number(digits)
+match ((inside: closure)) = @run(inside)
 def nothing = @nothing()
 def true = @true()
 def false = @false()
@@ -137,30 +142,30 @@ def empty list = @list()
 
 // Arithmetic
 
-match at d: (x) + (y) = @add(x, y)
-match at d: (x) - (y) = @subtract(x, y)
-match at c: (x) * (y) = @multiply(x, y)
-match at c: (x) / (y) = @divide(x, y)
-match at c: (x) mod (y) = @remainder(x, y)
-match at b1: -(x) = @subtract(0, x)
+match at additive: (x) + (y) = @add(x, y)
+match at additive: (x) - (y) = @subtract(x, y)
+match at multiplicative: (x) * (y) = @multiply(x, y)
+match at multiplicative: (x) / (y) = @divide(x, y)
+match at multiplicative: (x) mod (y) = @remainder(x, y)
+match at call: -(x) = @subtract(0, x)
 def a random number from (low) to (high) = @random(low, high)
-def random item of (items) = @item(items, @random(1, @count(items)))
+def random item of (items) = @nth(items, @random(1, @count(items)))
 
 // So that a story plays out the same way each time while it is tested.
 // Building it with --release leaves this out.
-def the dice are fixed = @fix-dice()
+def the dice are fixed = @fix-random-seed()
 
 // Facts. A line of code tells, and anywhere else asks: "gold is 5" on a
 // line makes it so, and "if gold is 5" finds out. A fact says how to do
 // each: what to ask, what to do to make it so, and what to do to make it
 // not so. One that leaves out either of the last two can't be told.
 
-match at e: (where: code) is (value) = @fact(@equal(where, value), @set(@place(where), value))
-match at e: (x) < (y) = @less(x, y)
-match at e: (x) > (y) = @less(y, x)
-match at e: (x) <= (y) = @not(@less(y, x))
-match at e: (x) >= (y) = @not(@less(x, y))
-match at e: (items) contains (x) = @contains(items, x)
+match at comparison: (where: closure) is (value) = @fact(@equal(where, value), @poke(@address-of(where), value))
+match at comparison: (x) < (y) = @less(x, y)
+match at comparison: (x) > (y) = @less(y, x)
+match at comparison: (x) <= (y) = @not(@less(y, x))
+match at comparison: (x) >= (y) = @not(@less(x, y))
+match at comparison: (items) contains (x) = @contains(items, x)
 def (items) is empty = @equal(@count(items), 0)
 
 // Facts joined up. Told, "and" makes both so, and "not" makes one not so.
@@ -169,27 +174,27 @@ def (items) is empty = @equal(@count(items), 0)
 // anything with "not", keep such names to themselves, as they may not have
 // found anything.
 
-match at f: (x: code) and (y: code knowing x) = @and(x, y)
-match at f1: (x: private code) or (y: private code) = @or(x, y)
-match at f-1: not (x: private code) = @not(x)
+match at and: (x: closure) and (y: closure using x) = @and(x, y)
+match at or: (x: private closure) or (y: private closure) = @or(x, y)
+match at not: not (x: private closure) = @not(x)
 // Anything with is not, was not or has not is read without the not
-match at e: (fact: private denied code) = @not(fact)
+match at comparison: (fact: private denied closure) = @not(fact)
 
 // Control
 
-match if (test: question) (body: tail knowing test) = @if(test, body)
-match if (test: question) (body: tail knowing test) else (other: branch) = @if(test, body, other)
+match if (test: question) (body: tail using test) = @if(test, body)
+match if (test: question) (body: tail using test) else (other: branch) = @if(test, body, other)
 match unless (test: question) (body: tail) = @if(@not(test), body)
-match while (test: unrun question) (body: tail knowing test) = @while(test, body)
-match for each (item: fresh) in (items) (body: tail knowing item) = @map(items, item, body)
+match while (test: closure question) (body: tail using test) = @while(test, body)
+match for each (item: fresh) in (items) (body: tail using item) = @map(items, item, body)
 def stop = @stop()
 
-match for each (item: fresh) in (low) to (high) (body: tail knowing item) = @map(@range(low, high), item, body)
+match for each (item: fresh) in (low) to (high) (body: tail using item) = @map(@range(low, high), item, body)
 match repeat (n) times (body: tail) = @map(@range(1, n), "", body)
 
 // A name for the rest of the block. It can be told to be something else,
 // as a variable can. What this gives is what it begins as.
-match let (name: local) be (value) = @packet(value)
+match let (name: local) be (value) = @closure(value)
 
 // Lists
 
@@ -197,12 +202,12 @@ match [] = @list()
 match [(items: listed)] = items
 match [(low) to (high)] = @range(low, high)
 match in listed: (item) = @list(item)
-match in listed: (item), (rest: listed) = @join(@list(item), rest)
+match in listed: (item), (rest: listed) = @concat-lists(@list(item), rest)
 
 def count of (items) = @count(items)
-def first of (items) = @item(items, 1)
-def last of (items) = @item(items, @count(items))
-def item (n) of (items) = @item(items, n)
+def first of (items) = @nth(items, 1)
+def last of (items) = @nth(items, @count(items))
+def item (n) of (items) = @nth(items, n)
 def total of (items) {
   let sum be 0
   for each one in items, sum += one
@@ -216,12 +221,12 @@ def shuffled (items) = @shuffle(items)
 def (items) sorted = @sort(items)
 def (items) reversed = @reverse(items)
 def (items) without (x) = @without(items, x)
-def (items) joined to (more) = @join(items, more)
-match at b1: each of (items) as (item: fresh) (body: tail knowing item) = @map(items, item, body)
+def (items) joined to (more) = @concat-lists(items, more)
+match at call: each of (items) as (item: fresh) (body: tail using item) = @map(items, item, body)
 // Each item is "it" to the test. The longer form gives it a name, for when
 // one test is inside another.
-match at d1: (items) where (test: unrun question) = @filter(items, test)
-match at b1: those of (items) where (item: fresh) (test: tail knowing item) = @filter(items, item, test)
+match at clause: (items) where (test: closure question) = @filter(items, test)
+match at call: those of (items) where (item: fresh) (test: tail using item) = @filter(items, item, test)
 
 // Variables
 
@@ -230,45 +235,45 @@ match in variable-type: text = ""
 match in variable-type: list = empty list
 match in variable-type: bool = false
 match in variable-type: variable = nothing
-match in declaration: (name: fresh) is a (type: variable-type) = @variable(name, type)
+match in declaration: (name: fresh) is a (type: variable-type) = @declare-variable(name, type)
 // Chips starts at 100: declares it, and says what it is to begin with
-match in declaration: (name: fresh) starts at (value: rest) = @variable(name, nothing)
-match in declaration: (name: fresh) starts as (value: rest) = @variable(name, nothing)
-match in declaration: (name: fresh) starts empty = @variable(name, empty list)
-match (name: variable) starts at (value) = @set(@reference(name), value)
-match (name: variable) starts as (value) = @set(@reference(name), value)
-match (name: variable) starts empty = @set(@reference(name), empty list)
+match in declaration: (name: fresh) starts at (value: rest) = @declare-variable(name, nothing)
+match in declaration: (name: fresh) starts as (value: rest) = @declare-variable(name, nothing)
+match in declaration: (name: fresh) starts empty = @declare-variable(name, empty list)
+match (name: variable) starts at (value) = @poke(@variable-address(name), value)
+match (name: variable) starts as (value) = @poke(@variable-address(name), value)
+match (name: variable) starts empty = @poke(@variable-address(name), empty list)
 
-// Types of value. A quote is a text that hasn't been said, so it counts as
-// one. These give the names @type uses.
+// Types of value. A template is a text that hasn't been rendered, so it
+// counts as one. These give the names @type uses.
 
 match in a-or-an: a = nothing
 match in a-or-an: an = nothing
 match in value-type: number = @list("number")
-match in value-type: text = @list("text", "quote")
-match in value-type: quote = @list("quote")
+match in value-type: text = @list("text", "template")
+match in value-type: template = @list("template")
 match in value-type: bool = @list("bool")
 match in value-type: list = @list("list")
 match in value-type: thing = @list("thing")
-match in value-type: packet = @list("packet")
+match in value-type: closure = @list("closure")
 match in value-type: property = @list("property")
 match in value-type: variable = @list("variable")
-match in value-type: place = @list("place")
+match in value-type: pointer = @list("pointer")
 match in value-type: stream = @list("stream")
 def type of (x) = @type(x)
-match at e: (x) is (article: a-or-an) (type: value-type) = @contains(type, @type(x))
+match at comparison: (x) is (article: a-or-an) (type: value-type) = @contains(type, @type(x))
 // On a line of its own this declares one, which has been done by the time
 // the line is told
-match at e: (name: variable) is a (type: value-type) = @fact(@contains(type, @type(@get(@reference(name)))), nothing)
+match at comparison: (name: variable) is a (type: value-type) = @fact(@contains(type, @type(@peek(@variable-address(name)))), nothing)
 
 // Changing what a variable or a property is
 
-match at g: (where: code) += (amount) = @set(@place(where), @add(where, amount))
-match at g: (where: code) -= (amount) = @set(@place(where), @subtract(where, amount))
-match put (value) at the front of (where: code) = @prepend(@place(where), value)
-match put (value) at the end of (where: code) = @append(@place(where), value)
-match add (value) to (where: code) = @append(@place(where), value)
-match remove (value) from (where: code) = @take-out(@place(where), value)
-match shuffle (where: code) = @set(@place(where), @shuffle(where))
+match at assignment: (where: closure) += (amount) = @poke(@address-of(where), @add(where, amount))
+match at assignment: (where: closure) -= (amount) = @poke(@address-of(where), @subtract(where, amount))
+match put (value) at the front of (where: closure) = @prepend(@address-of(where), value)
+match put (value) at the end of (where: closure) = @append(@address-of(where), value)
+match add (value) to (where: closure) = @append(@address-of(where), value)
+match remove (value) from (where: closure) = @remove(@address-of(where), value)
+match shuffle (where: closure) = @poke(@address-of(where), @shuffle(where))
 // The first of a list, which is no longer in it
-match at b1: draw from (where: code) = @take-first(@place(where))
+match at call: draw from (where: closure) = @pop-first(@address-of(where))
