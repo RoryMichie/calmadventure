@@ -52,14 +52,23 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=src");
     println!("cargo:rerun-if-changed=stdlib");
+    println!("cargo:rerun-if-changed=Cargo.lock");
     println!("cargo:rustc-cfg=has_images");
+    // Another compiler can write and read images in another way
+    let mut files = vec!["build.rs".into(), "Cargo.lock".into()];
+    for folder in ["src", "stdlib"] {
+        files.extend(std::fs::read_dir(folder).unwrap().map(|file| file.unwrap().path()));
+    }
+    files.sort();
+    let all: Vec<u8> = files.iter().flat_map(|file: &std::path::PathBuf| std::fs::read(file).unwrap()).collect();
+    println!("cargo:rustc-env=CA_BUILD={:016x}", library::hash(&all));
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     // As deep as the main thread of the program itself can go, or deeper
     let making = std::thread::Builder::new().stack_size(64 << 20).spawn(move || {
         for file in library::WHOLE {
-            let image = library::image(file).unwrap_or_else(|| {
-                // It still works, and the tests say what is wrong
-                println!("cargo:warning={file} has a mistake in it, so every story will read it from source");
+            let image = library::image(file).unwrap_or_else(|why| {
+                // It still works, though not as fast
+                println!("cargo:warning={file} has a mistake in it, so every story will read it from source: {}", why.replace('\n', " "));
                 Vec::new()
             });
             std::fs::write(out.join(format!("{file}.image")), image).unwrap();

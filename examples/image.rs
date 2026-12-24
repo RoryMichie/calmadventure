@@ -9,9 +9,12 @@ use std::time::Instant;
 fn main() {
     for file in WHOLE {
         let began = Instant::now();
-        let Some(bytes) = image(file) else {
-            println!("{file}: no image could be made");
-            continue;
+        let bytes = match image(file) {
+            Ok(bytes) => bytes,
+            Err(why) => {
+                println!("{file}: {why}");
+                continue;
+            }
         };
         let took = began.elapsed().as_secs_f64() * 1000.0;
         let (known, all) = kept(file).unwrap_or_default();

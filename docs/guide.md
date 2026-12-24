@@ -1282,6 +1282,10 @@ No such luck.
 
 `Open Standard Library` in Intfic shows all of the library's routines. To change what an action does, write a rule instead: it can be about one thing.
 
+For bigger changes, have a library of your own. `ca library <folder>` writes out the usual one, and a file of it beside your game is used in place of the one with the same name. Or make a new file that begins with `use stdlib.cai`, and begin your games with that.
+
+A library of your own is compiled again with every game, which takes about a tenth of a second. `ca image mylib.cai` does it once, and leaves the result beside it in `mylib.image`. Games that begin with `use mylib.cai` then use that. When you change the library, or have another version of `ca`, the image is made again by the next game that uses it. It can always be deleted. If you have only changed some of the usual files, it is `ca image stdlib.cai`, in the same folder.
+
 ## New grammar
 
 Most stories never need this part.

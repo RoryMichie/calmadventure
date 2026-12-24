@@ -19,11 +19,13 @@ use crate::file::Shelf;
 use crate::heads::letters;
 use crate::matcher::plural_of;
 use crate::pattern::{char_of, lower};
+use crate::source::LIBRARY;
 use crate::vm::{Vm, RELATING};
 use crate::world::*;
 use serde::{Deserialize, Serialize};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 /// The files a story begins with. The others are only parts of these.
@@ -42,6 +44,63 @@ static IMAGES: [&[u8]; 2] = [&[], &[]];
 fn find(file: &str) -> Option<&'static [u8]> {
     let index = WHOLE.iter().position(|name| name.eq_ignore_ascii_case(file))?;
     Some(IMAGES[index]).filter(|image| !image.is_empty())
+}
+
+/// What the file of an image begins with, so that nothing else is ever
+/// written over.
+const MAGIC: &[u8] = b"CalmAdventure library image\n";
+
+/// Which build of the program this is. An image is only any good to the one
+/// that made it.
+const BUILD: Option<&str> = option_env!("CA_BUILD");
+
+/// A file that was looked for while a library was read, from where the
+/// library is, and a hash of it if it was there.
+type Source = (String, Option<u64>);
+
+pub(crate) fn hash(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, byte| (hash ^ *byte as u64).wrapping_mul(0x0000_0100_0000_01b3))
+}
+
+/// What is in the file of an image, if it was made by this build from the
+/// files as they are now.
+fn current(bytes: &'static [u8], dir: &Path) -> Option<&'static [u8]> {
+    let (build, rest): (&str, _) = postcard::take_from_bytes(bytes.strip_prefix(MAGIC)?).ok()?;
+    if Some(build) != BUILD {
+        return None;
+    }
+    let (sources, image): (Vec<Source>, &[u8]) = postcard::from_bytes(rest).ok()?;
+    let is_same = |(name, was): &Source| std::fs::read(dir.join(name)).ok().map(|bytes| hash(&bytes)) == *was;
+    sources.iter().all(is_same).then_some(image)
+}
+
+/// Write the image of a library beside it, for stories that use it, and
+/// give where it is. The library can be the standard one, if some of its
+/// files in that folder are to be used in place of the usual ones.
+pub fn write_image(library: &Path) -> Result<PathBuf, String> {
+    let to = library.with_extension("image");
+    if std::fs::read(&to).is_ok_and(|bytes| !bytes.starts_with(MAGIC)) {
+        return Err(format!("{} is something else, so I won't write over it", to.display()));
+    }
+    let dir = library.parent().map(Path::to_path_buf).unwrap_or_default();
+    let file = library.file_name().ok_or("that isn't a file")?.to_string_lossy();
+    let mut vm = Vm::default();
+    vm.dir = dir.clone();
+    vm.sources = Some(Vec::new());
+    let image = make(&mut vm, &file)?;
+    let sources = vm.sources.take().unwrap_or_default().into_iter();
+    let sources: Vec<Source> = sources.map(|(path, hash)| (path.strip_prefix(&dir).unwrap_or(&path).to_string_lossy().to_string(), hash)).collect();
+    let mut bytes = MAGIC.to_vec();
+    let build = BUILD.ok_or("this build has no number")?;
+    bytes.extend(postcard::to_stdvec(&(build, sources, image)).map_err(|e| e.to_string())?);
+    // Another story may be reading the one there is
+    let part = to.with_extension(format!("image-{}", std::process::id()));
+    let written = std::fs::write(&part, bytes).and_then(|_| std::fs::rename(&part, &to));
+    if let Err(why) = written {
+        std::fs::remove_file(&part).ok();
+        return Err(format!("{}: {why}", to.display()));
+    }
+    Ok(to)
 }
 
 /// An image, as it is written. What seldom has to be read is left as bytes.
@@ -77,6 +136,8 @@ struct State {
     world: World,
     unfit: Vec<(String, usize, u32, u32)>,
     next_cell: u64,
+    /// What the library said as it was read.
+    out: String,
 }
 
 /// A story's own view of an image.
@@ -332,16 +393,41 @@ impl Vm {
     /// image, if a story seems to use one. The numbers mean nothing, so a
     /// wrong guess does no harm.
     pub(crate) fn expect_library(&mut self, text: &str) {
-        let used = |line: &str| {
+        fn used(line: &str) -> Option<&str> {
             let line = line.trim_start();
             let is_use = line.get(..4).is_some_and(|word| word.eq_ignore_ascii_case("use "));
-            if is_use { find(line[4..].split("//").next()?.trim()) } else { None }
-        };
-        let Some(image) = text.lines().find_map(used).and_then(|bytes| postcard::from_bytes::<Image>(bytes).ok()) else { return };
+            if is_use { line[4..].split("//").next() } else { None }
+        }
+        let Some(image) = text.lines().find_map(used).and_then(|file| self.find_image(file.trim())).and_then(|bytes| postcard::from_bytes::<Image>(bytes).ok()) else { return };
         let metas: Vec<Meta> = image.metas.iter().map(|m| Meta::Named(m.to_string())).collect();
         if metas.starts_with(&self.world.metas) {
             self.world.metas = Rc::new(metas);
         }
+    }
+
+    /// The image of what `use` would read, if it has one. That is the one in
+    /// the program, or a file beside the source. If that file is out of date
+    /// it is made again, as someone wanted there to be one.
+    fn find_image(&mut self, file: &str) -> Option<&'static [u8]> {
+        let path = self.dir.join(file);
+        // A folder can have its own version of any part of the library
+        let has_own = || path.exists() || LIBRARY.iter().any(|(name, _)| self.dir.join(name).exists());
+        if let Some(image) = find(file).filter(|_| !has_own()) {
+            return Some(image);
+        }
+        let held = path.with_extension("image");
+        if let Some(known) = self.images.get(&held) {
+            return *known;
+        }
+        let dir = path.parent().unwrap_or(Path::new(""));
+        // A program compiles one story, or a few, so these can stay
+        let read = || Some(&*std::fs::read(&held).ok()?.leak()).filter(|bytes| bytes.starts_with(MAGIC));
+        let image = read().and_then(|bytes| {
+            // A mistake in the library is found by reading it from source
+            current(bytes, dir).or_else(|| current(write_image(&path).ok().and_then(|_| read())?, dir))
+        });
+        self.images.insert(held, image);
+        image
     }
 
     /// Take a library from its image, if there is one, and nothing has
@@ -350,7 +436,7 @@ impl Vm {
         if !self.fresh || self.without_library {
             return false;
         }
-        let Some((library, state)) = find(file).and_then(Library::load) else { return false };
+        let Some((library, state)) = self.find_image(file).and_then(Library::load) else { return false };
         // The story may have more of its own after these
         let ours = &self.world.metas;
         if !ours.is_empty() && !ours.starts_with(&state.world.metas) {
@@ -365,6 +451,7 @@ impl Vm {
         self.fresh = false;
         self.world = world;
         self.next_cell = state.next_cell;
+        self.out.push_str(&state.out);
         self.unfit.get_or_insert_default().extend(state.unfit);
         self.heads.clear();
         self.unfolded.clear();
@@ -392,45 +479,47 @@ fn reached(world: &World) -> BTreeSet<Name> {
     found
 }
 
-/// Make the image of a library, unless there is anything wrong with it, in
-/// which case reading it the long way will say what.
-pub fn image(file: &str) -> Option<Vec<u8>> {
+/// Make the image of one of the program's own libraries, or say what is
+/// wrong with it.
+pub fn image(file: &str) -> Result<Vec<u8>, String> {
     let mut vm = Vm::default();
+    vm.only_library = true;
+    make(&mut vm, file)
+}
+
+fn make(vm: &mut Vm, file: &str) -> Result<Vec<u8>, String> {
     vm.without_library = true;
     vm.begin();
-    // Not looked for beside a story
-    vm.use_library(file);
+    vm.use_file(file)?;
     let is_named = |m: &Meta| if let Meta::Named(name) = m { Some(name.clone()) } else { None };
-    let metas: Vec<String> = vm.world.metas.iter().map(is_named).collect::<Option<_>>()?;
+    let metas: Option<Vec<String>> = vm.world.metas.iter().map(is_named).collect();
+    let metas = metas.ok_or("it makes symbols for values as it is read, which an image can't have")?;
     let count = vm.world.defs.len();
     let early: Vec<bool> = vm.world.defs.iter().map(|def| def.compiled.borrow().is_some()).collect();
-    let state = State { world: vm.world.clone(), unfit: vm.unfit.clone().unwrap_or_default(), next_cell: vm.next_cell };
-    let ((state, statements, nodes), names, chunks) = Shelf::write(|| {
+    let state = State { world: vm.world.clone(), unfit: vm.unfit.clone().unwrap_or_default(), next_cell: vm.next_cell, out: vm.out.clone() };
+    let pieces = Shelf::write(|| {
         // Written first, as matching the bodies changes the definitions
         let state = Shelf::piece(&state)?;
         let statements = Shelf::piece(&vm.statements)?;
         let mut nodes: Vec<Vec<u8>> = Vec::new();
         for (index, is_early) in early.iter().copied().enumerate() {
             let made = |vm: &Vm| (vm.consulted, vm.world.variables.len(), vm.world.memories.len());
-            let before = made(&vm);
+            let before = made(vm);
             let is_source = matches!(vm.world.defs[index].body, Body::Source { .. });
             // One matched already while matching another may have done any
             // of that then
             let is_known = !is_early && vm.world.defs[index].compiled.borrow().is_some();
             let node = if is_source { Some(vm.compiled(index).ok()?) } else { None };
-            let is_kept = !is_known && (is_early || made(&vm) == before);
+            let is_kept = !is_known && (is_early || made(vm) == before);
             nodes.push(match node {
                 Some(node) if is_kept => Shelf::piece(&node)?,
                 _ => Vec::new(),
             });
         }
         Some((state, statements, nodes))
-    })?;
-    vm.finish().ok()?;
-    // Nothing would say this again
-    if !vm.out.is_empty() {
-        return None;
-    }
+    });
+    vm.finish().map_err(|errors| errors.join("\n"))?;
+    let ((state, statements, nodes), names, chunks) = pieces.ok_or("it couldn't be written")?;
 
     let mut index: BTreeMap<String, Vec<u32>> = BTreeMap::new();
     for (number, def) in vm.world.defs.iter().enumerate().take(count) {
@@ -451,7 +540,8 @@ pub fn image(file: &str) -> Option<Vec<u8>> {
         early,
         groups: groups.iter().map(|n| &**n).collect(),
         words: index.iter().map(|(word, bodies)| (word.as_str(), bodies.clone())).collect(),
-    }).ok()
+    })
+    .map_err(|e| e.to_string())
 }
 
 /// How many bodies a file's image has, of how many there are, for tests.

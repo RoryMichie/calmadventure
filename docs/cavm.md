@@ -141,6 +141,7 @@ cargo run --release --example differ -- old/ca.exe new/ca.exe games/bedroom.cas 
 The standard library isn't compiled with each story. `build.rs` does it once, when `ca` is built, and puts an image of the result in the program (`library.rs`): the world as it is after `use stdlib.cai` or `use ministdlib.cai`, and what each definition's body comes to. Without the image, one room takes 85 ms.
 
 * The image is only used if the `use` is the first thing in the story, and none of the library's files is beside it. Otherwise the source is read.
+* `ca image mylib.cai` writes the image of another library to `mylib.image`, which is used in the same way. It has a hash of the build of `ca` that made it, and of each file that was read or looked for. If any is different, it is made again when it is next wanted.
 * A story can change what the library's own code means, by adding a pattern or a name that could be read there. Each pattern, name, verb and scope that is added is looked for in the text of the library's bodies, and a body that could have it is matched again from source. If it then comes to something else, or a definition was replaced, all of the library is checked again for what is told and can only be asked.
 * Anything new that matching can depend on has to be reported in the same way, by one of the `adding_` functions in `library.rs`. Forgetting that gives no error, only a story that does the wrong thing.
 

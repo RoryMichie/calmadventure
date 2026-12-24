@@ -3,9 +3,11 @@
 
 mod either;
 
-use calmadventure::library::{kept, WHOLE};
+use calmadventure::library::{kept, write_image, WHOLE};
+use calmadventure::source::{write_library, LIBRARY};
 use calmadventure::with_stack;
-use either::{compile, difference};
+use either::{compile, compile_in, difference};
+use std::path::{Path, PathBuf};
 
 /// Compile each both ways, and give how many had a mistake.
 fn same(stories: &[&str]) -> usize {
@@ -76,6 +78,89 @@ fn a_library_begun_late_is_read_from_source() {
         format!("use stdlib.cai\nuse ministdlib.cai\nuse kernel.cai\n{den}"),
     ];
     same(&late.each_ref().map(String::as_str));
+}
+
+/// A new folder for a test to have its own library in.
+fn folder(name: &str) -> PathBuf {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    std::fs::remove_dir_all(&folder).ok();
+    std::fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+/// What a story in a folder says, which has to be the same from source.
+fn told(folder: &Path, source: &str) -> String {
+    let (folder, source) = (folder.to_path_buf(), format!("{source}\nThe den is a room\nplay begins here\n"));
+    with_stack(move || {
+        let from_image = compile_in(folder.clone(), &source, false);
+        assert_eq!(difference(&from_image, &compile_in(folder, &source, true)), None);
+        if from_image.errors.is_empty() { from_image.said().to_string() } else { from_image.errors.join("\n") }
+    })
+}
+
+/// Make the image of a library in a folder.
+fn make(folder: &Path, library: &str) -> Result<PathBuf, String> {
+    let library = folder.join(library);
+    with_stack(move || write_image(&library))
+}
+
+const MINE: &str = "use stdlib.cai\nuse more.cai\ndef shout (x) = \"[x]! // Loud\"\nsay \"Mine.\"\ngold is 2\n";
+const STORY: &str = "use mine.cai\nsay \"[shout gold]\"\ngold is 3\nchips is gold + 1\nsay \"[chips] [extra]\"";
+
+#[test]
+fn a_library_can_have_an_image_beside_it() {
+    let folder = folder("beside");
+    std::fs::write(folder.join("mine.cai"), MINE).unwrap();
+    std::fs::write(folder.join("more.cai"), "def extra = \"one\"\n").unwrap();
+    let image = make(&folder, "mine.cai").unwrap();
+    let first = std::fs::read(&image).unwrap();
+    assert_eq!(told(&folder, STORY), "Mine.\n2! // Loud\n4 one\n");
+    assert!(std::fs::read(&image).unwrap() == first);
+
+    // It is made again when any part of it changes
+    std::fs::write(folder.join("more.cai"), "def extra = \"two\"\n").unwrap();
+    assert_eq!(told(&folder, STORY), "Mine.\n2! // Loud\n4 two\n");
+    let second = std::fs::read(&image).unwrap();
+    assert!(second != first);
+    // or when there is a file that it would have used
+    std::fs::write(folder.join("numbers.cai"), format!("{}\ndef extra number = 5\n", library("numbers.cai"))).unwrap();
+    assert_eq!(told(&folder, &format!("{STORY}\nsay extra number")), "Mine.\n2! // Loud\n4 two\n5\n");
+    assert!(std::fs::read(&image).unwrap() != second);
+
+    // One that is cut short does no harm
+    let whole = std::fs::read(&image).unwrap();
+    std::fs::write(&image, &whole[..whole.len() / 2]).unwrap();
+    assert_eq!(told(&folder, STORY), "Mine.\n2! // Loud\n4 two\n");
+    assert!(std::fs::read(&image).unwrap() == whole);
+
+    // Mistakes are found as they would be without it
+    std::fs::write(folder.join("more.cai"), "def extra = lmap\n").unwrap();
+    assert!(told(&folder, STORY).contains("more.cai:1:"));
+    assert!(make(&folder, "mine.cai").unwrap_err().contains("more.cai:1:"));
+}
+
+fn library(name: &str) -> &'static str {
+    LIBRARY.iter().find(|(file, _)| *file == name).unwrap().1
+}
+
+#[test]
+fn the_whole_library_can_be_changed() {
+    let folder = folder("whole");
+    write_library(&folder).unwrap();
+    std::fs::write(folder.join("kernel.cai"), format!("{}\ndef my own = \"Mine\"\n", library("kernel.cai"))).unwrap();
+    make(&folder, "stdlib.cai").unwrap();
+    assert_eq!(told(&folder, "use stdlib.cai\nsay my own"), "Mine\n");
+}
+
+#[test]
+fn nothing_else_is_written_over() {
+    let folder = folder("else");
+    std::fs::write(folder.join("mine.cai"), MINE.replace("use more.cai\n", "")).unwrap();
+    std::fs::write(folder.join("mine.image"), "a picture").unwrap();
+    assert!(make(&folder, "mine.cai").unwrap_err().contains("something else"));
+    assert_eq!(told(&folder, "use mine.cai"), "Mine.\n");
+    assert_eq!(std::fs::read(folder.join("mine.image")).unwrap(), b"a picture");
+    assert!(make(&folder, "none.cai").is_err());
 }
 
 #[test]

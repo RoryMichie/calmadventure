@@ -12,7 +12,8 @@ const USAGE: &str = "Usage:
   ca check <story.cas>
   ca list <story.cas or story.cax> [--release]    what is in the story file, bytecode and all, as text
   ca glk <story.cas or story.cax> [--seed <number>]    plays over RemGlk's JSON, for another program
-  ca library <folder>    writes out the standard library, to read
+  ca library <folder>    writes out the standard library, to read or to change
+  ca image <library.cai>    lets stories that begin with `use <library.cai>` compile faster, from then on
   ca version";
 
 /// A story, and whatever its source says while it is compiled.
@@ -94,6 +95,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
             calmadventure::glk::play(world, seed, std::io::stdin().lock(), std::io::stdout().lock()).map_err(|e| e.to_string())
         }
         ["library", folder] => calmadventure::source::write_library(Path::new(folder)).map_err(|e| format!("{folder}: {e}")),
+        ["image", library] => calmadventure::library::write_image(Path::new(library)).map(|to| println!("Wrote {}.", to.display())),
         ["version"] => {
             println!("CalmAdventure {}", env!("CARGO_PKG_VERSION"));
             Ok(())

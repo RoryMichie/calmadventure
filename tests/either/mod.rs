@@ -7,6 +7,7 @@ use calmadventure::file::flat;
 use calmadventure::pack::pack;
 use calmadventure::vm::Vm;
 use calmadventure::world::Node;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 pub struct Compiled {
@@ -19,7 +20,13 @@ pub struct Compiled {
 }
 
 pub fn compile(source: &str, without_library: bool) -> Compiled {
+    compile_in(PathBuf::new(), source, without_library)
+}
+
+/// The same, for a story in a folder that may have its own library.
+pub fn compile_in(folder: PathBuf, source: &str, without_library: bool) -> Compiled {
     let mut vm = Vm::default();
+    vm.dir = folder;
     vm.without_library = without_library;
     let errors = vm.compile_text(source, "test.cas").err().unwrap_or_default();
     let nodes = (0..vm.world.defs.len()).map(|index| vm.compiled(index)).collect();
@@ -48,6 +55,13 @@ pub fn compile(source: &str, without_library: bool) -> Compiled {
     ];
     let packed = if errors.is_empty() { flat(&pack(vm.world, false)).unwrap() } else { Vec::new() };
     Compiled { errors, nodes, rest, packed }
+}
+
+impl Compiled {
+    #[allow(dead_code)]
+    pub fn said(&self) -> &str {
+        &self.rest[0].1
+    }
 }
 
 /// What is different, if anything is.

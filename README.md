@@ -21,7 +21,8 @@ when typing "prepare", player.prepare
 * `cargo run -- build games/bedroom.cas` writes `bedroom.cax`, which plays without compiling. `--release` leaves out what is only for testing, and which line of the source each part came from.
 * `cargo run -- list bedroom.cax` writes out what is in a story file, code and all, to be read.
 * `cargo run -- check games/bedroom.cas` only looks for mistakes.
-* `cargo run -- library <folder>` writes out the standard library, to read.
+* `cargo run -- library <folder>` writes out the standard library, to read or to change.
+* `cargo run -- image mylib.cai` compiles a library of your own once, so that stories that begin with it don't have to.
 
 Intfic, in [Lightspeed](https://github.com/CalmComputers/lscs), plays `.cax` files and has an editor for writing them. It uses the `ca.exe` from this repository's releases.
 

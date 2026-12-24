@@ -6,6 +6,7 @@
 //! line, since finding the lines depends on it.
 
 use crate::host::HostCall;
+use crate::library::hash;
 use crate::matcher::*;
 use crate::modes::{single, Checker};
 use crate::pattern::*;
@@ -158,21 +159,20 @@ impl Vm {
     }
 
     pub fn use_file(&mut self, file: &str) -> Result<(), String> {
+        if self.take_library(file) {
+            return Ok(());
+        }
         let path = self.dir.join(file);
         let base = Path::new(file).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        // An image of the library has nothing in it from anywhere else
+        // The program's own images have nothing in them from anywhere else
         let beside = if self.only_library { None } else { std::fs::read_to_string(&path).ok() };
+        if let Some(sources) = &mut self.sources {
+            sources.push((path.clone(), beside.as_ref().map(|text| hash(text.as_bytes()))));
+        }
         let (text, dir) = match beside {
             Some(text) => (text, path.parent().map(Path::to_path_buf).unwrap_or_default()),
             None => match LIBRARY.iter().find(|(name, _)| name.eq_ignore_ascii_case(file)) {
-                Some((_, text)) => {
-                    // A story can have its own version of any part of it
-                    let own_parts = || LIBRARY.iter().any(|(name, _)| self.dir.join(name).exists());
-                    if self.fresh && !own_parts() && self.take_library(file) {
-                        return Ok(());
-                    }
-                    (text.to_string(), self.dir.clone())
-                }
+                Some((_, text)) => (text.to_string(), self.dir.clone()),
                 None => return Err(format!("there is no file {file} here or in the standard library")),
             },
         };
@@ -180,13 +180,6 @@ impl Vm {
         self.run_source(&text, &base);
         self.dir = outer;
         Ok(())
-    }
-
-    /// Read one of the library's own files, wherever this is.
-    pub(crate) fn use_library(&mut self, file: &str) {
-        self.only_library = true;
-        self.fresh = false;
-        self.use_file(file).ok();
     }
 
     /// Both passes over one file, unless it has been read before.

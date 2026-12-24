@@ -130,6 +130,11 @@ pub struct Vm {
     pub without_library: bool,
     /// Read none of the files beside a story.
     pub(crate) only_library: bool,
+    /// The files looked for by `use`, with a hash of each that was there,
+    /// while an image is made.
+    pub(crate) sources: Option<Vec<(PathBuf, Option<u64>)>>,
+    /// The images looked for beside the source.
+    pub(crate) images: HashMap<PathBuf, Option<&'static [u8]>>,
 }
 
 impl Default for Vm {
@@ -170,6 +175,8 @@ impl Vm {
             fresh: false,
             without_library: false,
             only_library: false,
+            sources: None,
+            images: HashMap::new(),
         }
     }
 
