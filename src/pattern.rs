@@ -82,6 +82,7 @@ pub fn parse_kind(text: &str) -> Result<Kind, String> {
         Binding::Any
     };
     let many = take("many");
+    let each = take("each");
     let mut question = false;
     let group = match words[..] {
         [] => "phrase",
@@ -117,7 +118,7 @@ pub fn parse_kind(text: &str) -> Result<Kind, String> {
         "do" => Kind::Do,
         "done" => Kind::Done,
         "quality" => Kind::Quality,
-        _ => Kind::Group { group: group.into(), unrun, binding, many, knowing, private, its, becoming, past, whose, denied, kept, question },
+        _ => Kind::Group { group: group.into(), unrun, binding, many, knowing, private, its, becoming, past, whose, denied, kept, question, each },
     })
 }
 
@@ -138,7 +139,17 @@ pub fn parse_pattern(text: &[Sym], for_player: bool) -> Result<Vec<Elem>, String
             }
             at += 1;
         } else if let Some((name, kind, end)) = hole_at(text, at, open, close) {
-            elems.push(Elem::Hole { name: name.into(), kind: parse_kind(&kind)? });
+            let kind = parse_kind(&kind)?;
+            let is_each = |kind: &Kind| matches!(kind, Kind::Group { each: true, .. });
+            if is_each(&kind) {
+                if !for_player {
+                    return Err("only a hole in something typed can say each".into());
+                }
+                if elems.iter().any(|e| matches!(e, Elem::Hole { kind, .. } if is_each(kind))) {
+                    return Err("only one hole can say each".into());
+                }
+            }
+            elems.push(Elem::Hole { name: name.into(), kind });
             at = end;
         } else {
             let start = at;

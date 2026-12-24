@@ -188,8 +188,14 @@ impl Reach<'_> {
 
     fn kind(&mut self, kind: &Kind) {
         match kind {
-            Kind::Group { group, many, .. } => {
+            Kind::Group { group, many, each, .. } => {
                 self.group(*group);
+                if *each {
+                    self.group(format!("all-{group}").into());
+                    for words in ["everything", "except", "and-more"] {
+                        self.group(words.into());
+                    }
+                }
                 if *many {
                     self.group(format!("{group}-end").into());
                 }

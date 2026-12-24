@@ -53,13 +53,14 @@ host_calls! {
     Alias "alias", Random "random",
     // Patterns and streams
     Command "command", Use "use", Compile "compile", Execute "execute", Retry "retry",
+    Several "several",
     // Conditions, looked into as well as run
     Verb "verb", About "about", Call "call", Find "find", Moments "moments", Pasts "pasts", Mark "mark", Implies "implies",
     Follow "follow", Watch "watch", WatchEach "watch-each", BeginWatching "begin-watching",
     // The past
     Turn "turn", Did "did", Recall "recall", Freshly "freshly", WasSo "was-so", PastOf "past-of",
     // The host
-    Print "print", PrintOn "print-on", BeginTurn "begin-turn", FixDice "fix-dice", Undo "undo", Restart "restart",
+    Print "print", PrintOn "print-on", EndLine "end-line", BeginTurn "begin-turn", FixDice "fix-dice", Undo "undo", Restart "restart",
     Quit "quit", Save "save", Restore "restore",
 }
 
@@ -104,7 +105,7 @@ impl HostCall {
 
     /// Whether it only does something, so there is nothing to ask.
     pub fn only_does(self) -> bool {
-        matches!(self, Print | PrintOn | Move | Alias | Rename | Did | Command | Watch | WatchEach)
+        matches!(self, Print | PrintOn | EndLine | Move | Alias | Rename | Did | Command | Watch | WatchEach)
     }
 
     /// Whether it can be run in this way.
@@ -124,7 +125,7 @@ pub fn takes_code(call: HostCall, index: usize, count: usize) -> bool {
     match call {
         Map | Filter => index + 1 == count,
         Set | About | Find | Command => index == 1,
-        Type | Moments | Pasts | Freshly => index == 0,
+        Type | Moments | Pasts | Freshly | Several => index == 0,
         Implies | Watch | WatchEach => true,
         Recall => index == 3,
         _ => false,
@@ -142,6 +143,46 @@ fn list(items: Vec<Value>) -> Outcome {
 }
 
 impl Vm {
+    /// Take apart a command that was given several things: a list of each
+    /// thing with a packet that does the command to it alone. It is nothing
+    /// if the command was given one.
+    fn several(&self, line: &Code) -> Outcome {
+        let mut node = line.read(Some(&self.world));
+        while let Node::Line(_, inner) = &*node {
+            node = inner.clone();
+        }
+        let Node::Call { def, args } = &*node else { return Ok(Value::Nothing) };
+        let holes = self.world.defs[*def].elems.iter().filter_map(|e| if let Elem::Hole { kind, .. } = e { Some(kind) } else { None });
+        let Some(place) = holes.into_iter().position(|kind| matches!(kind, Kind::Group { each: true, .. })) else {
+            return Ok(Value::Nothing);
+        };
+        let Some((_, Arg::Run(given))) = args.get(place) else { return Ok(Value::Nothing) };
+        let (things, is_all) = match &**given {
+            Node::List(things) => (things, false),
+            Node::Once(inner) => match &**inner {
+                Node::List(things) => (things, true),
+                _ => return Ok(Value::Nothing),
+            },
+            _ => return Ok(Value::Nothing),
+        };
+        // Putting all in the box doesn't mean the box
+        let elsewhere = |thing: &Rc<Node>| args.iter().enumerate().any(|(i, (_, Arg::Run(n) | Arg::Unrun(n)))| i != place && n == thing);
+        let mut done: Vec<&Rc<Node>> = Vec::new();
+        let mut split = Vec::new();
+        for thing in things {
+            let Node::Object(id) = **thing else { continue };
+            if done.contains(&thing) || is_all && elsewhere(thing) {
+                continue;
+            }
+            done.push(thing);
+            let mut args = args.clone();
+            args[place].1 = Arg::Run(thing.clone());
+            let code = Code { env: line.env.clone(), knowing: line.knowing.clone(), ..Code::of(&Node::Call { def: *def, args }) };
+            split.push(Value::list(vec![Value::Object(id), Value::Code(Rc::new(code))]));
+        }
+        list(split)
+    }
+
     pub(crate) fn host(&mut self, call: HostCall, args: Vec<Value>, mode: Mode) -> Outcome {
         let mut args = Args { call, values: args.into_iter() };
         match call {
@@ -570,6 +611,11 @@ impl Vm {
                 self.execute(stream)
             }
 
+            Several => {
+                let line = args.code()?;
+                self.several(&line)
+            }
+
             Verb => {
                 let written = args.text(self)?;
                 let named = self.named_object(&written)?;
@@ -696,6 +742,13 @@ impl Vm {
                 self.render_into(&value, &mut out, true)?;
                 self.out.push_str(&out);
                 if call == Print {
+                    self.out.push('\n');
+                }
+                Ok(Value::Nothing)
+            }
+            // For after something that may have said nothing
+            EndLine => {
+                if !self.out.is_empty() && !self.out.ends_with('\n') {
                     self.out.push('\n');
                 }
                 Ok(Value::Nothing)

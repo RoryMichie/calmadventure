@@ -18,16 +18,44 @@ def status line = "[location of player]     Turns: [turns]"
 
 match in root: #command-start (line: unrun command) #command-end {
   pending is nothing
+  let several be @several(line)
   if game over {
     say "The story is over. You can restart, undo or quit."
+  } else if several is not nothing and several is empty {
+    say "There is nothing to do that with."
   } else {
     @begin-turn()
     last command is @stream()
     turns += 1
-    line
+    if several is nothing {line} else {do each of several}
     unless game over, happen every turn
   }
 }
+
+// A command given several things is done to each in turn, all in one turn
+// of play, with the thing's name before whatever is said. A list of them
+// has the thing, and a packet that does it to that one.
+
+def do each of (several) {
+  for each one in several {
+    unless game over {
+      say "[@name(first of one)]: " without a new line
+      @attempt({@run(last of one)})
+      @end-line()
+    }
+  }
+}
+
+// How the player says so, where a hole says each: [item: each held]
+
+match in everything: all = nothing
+match in everything: everything = nothing
+match in except: but = nothing
+match in except: except = nothing
+match in except: except for = nothing
+match in and-more: and = nothing
+match in and-more: , = nothing
+match in and-more: , and = nothing
 
 // These don't take a turn, and work when the story is over
 
@@ -55,6 +83,21 @@ def things visible = everything visible
 def things reachable = everything visible
 def things ground = everything in player's location
 def things directions = all instances of direction
+// What "all" means in one of those, where it isn't everything there. All
+// that could be taken leaves out what is in something else that will be.
+def things all-visible = everything visible where it is not player and it is not scenery
+def things all-reachable = things all-visible
+def things all-ground = things to take in player's location
+def things to take in (holder) = @flatten(each of @contents(holder) as one, things to take at one)
+def things to take at (one) {
+  if one is a gen-actor {
+    empty list
+  } else if one is fixed or one is scenery {
+    if one is see-through {things to take in one} else {empty list}
+  } else {
+    [one]
+  }
+}
 def (x) is held by (who) = @contains(everything in who, x)
 
 match in pronoun: me = player
@@ -88,6 +131,7 @@ def complaint about (report) = "I don't understand that sentence."
 def complaint about (report) when reason of report is "empty" = "I beg your pardon?"
 def complaint about (report) when reason of report is "verb" = "That's not a verb I recognise."
 def complaint about (report) when reason of report is "missing" = "You'll have to say what you want to [line of report]."
+def complaint about (report) when reason of report is "all" = "You can only do that with one thing at a time."
 def complaint about (report) when reason of report is "ambiguous" = "I could take that more than one way."
 def complaint about (report) when reason of report is "scope" = complaint for failed scope of report
 

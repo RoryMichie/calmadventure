@@ -16,6 +16,14 @@ The player's root reaches only the groups its holes name, and none of those lead
 
 `@compile` turns text into a stream. Compiling what a player typed gives them the language, and is the only way to.
 
+## Several things at once
+
+`[item: each held]` in a command takes one thing from a scope, several joined by `and` or commas, or `all`, which can have a `but`. Only one hole in a command can say `each`. The words come from the groups `everything`, `except` and `and-more`. `all` is the scope `all-held` if there is one, and otherwise the whole of `held`.
+
+`@several(line)` takes a command apart: a list for each thing, of the thing and a packet that does the command to it alone. It is nothing if the player named one thing. `do each of` in `parser.cai` goes through them, says each name without a new line, and stops if the story ends. It is all one turn. A thing that is also elsewhere in the command isn't part of `all`, so `put all in box` leaves out the box.
+
+`all` where only one thing can go is reported as `all`, and anything else that can't be read as before.
+
 ## match and def
 
 ```

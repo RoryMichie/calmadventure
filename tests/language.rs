@@ -62,6 +62,49 @@ fn play(source: &str, seed: u64, lines: &[&str]) -> Vec<String> {
     })
 }
 
+const THINGS: &str = "The table is a supporter in the den\nthe table is fixed\nThe brass lamp is an item in the table\nThe red coin is an item in the den\nThe blue coin is an item in the den\nThe box is a container in the den\nThe pearl is an item in the box\nThe rug is an item in the den\nthe rug is scenery\nBob is a person in the den\n";
+
+#[test]
+fn all_is_done_one_at_a_time() {
+    let all = |lines: &[&str]| play(THINGS, 1, lines);
+    // Not what is fixed, or scenery, or alive, or will come with the box
+    assert_eq!(all(&["take all"]), ["Brass lamp: Taken.\nRed coin: Taken.\nBlue coin: Taken.\nBox: Taken."]);
+    let said = all(&["take all", "take all", "put all in box", "drop everything", "drop all", "undo", "i"]);
+    assert_eq!(said[1], "There is nothing to do that with.");
+    assert!(said[2].contains("Blue coin: You put the blue coin into the box.") && !said[2].contains("Box:"), "{}", said[2]);
+    assert_eq!(said[3..5], ["Box: Dropped.", "There is nothing to do that with."]);
+    assert!(said[6].contains("box"), "{}", said[6]);
+}
+
+#[test]
+fn several_things_can_be_named() {
+    let all = |lines: &[&str]| play(THINGS, 1, lines);
+    assert_eq!(all(&["take the lamp, box and red coin"]), ["Brass lamp: Taken.\nBox: Taken.\nRed coin: Taken."]);
+    assert_eq!(all(&["take lamp and lamp and rug"]), ["Brass lamp: Taken.\nRug: That's fixed in place."]);
+    assert_eq!(all(&["take all but the lamp and coin"]), ["Box: Taken."]);
+    assert_eq!(all(&["take all except for box, lamp, and red coin"]), ["Blue coin: Taken."]);
+    // One on its own is as it always was
+    assert_eq!(all(&["take lamp"]), ["Taken."]);
+    assert_eq!(all(&["take lamp and coin", "red"]), ["Which do you mean, the red coin or the blue coin?", "Brass lamp: Taken.\nRed coin: Taken."]);
+    assert_eq!(all(&["take lamp and moon", "take all but moon"]), ["You can't see any such thing, unless you already have it."; 2]);
+    assert_eq!(all(&["examine all"]), ["You can only do that with one thing at a time."]);
+}
+
+#[test]
+fn a_storys_own_commands_can_take_several() {
+    let source = "salt and pepper is an item in the den\nrubbing is an action of person\nwhen rubbing the brass lamp, say \"It hums.\"\nwhen rubbing the box {\n  player.win\n}\n\
+        when typing \"rub [x: each visible]\", player.rub x\ndef things tasty = [the rug, the box]\nwhen typing \"lick [x: each tasty]\", say \"Yum.\"\nwhen typing \"turn\", say turns";
+    let said = play(&format!("{THINGS}{source}"), 1, &["take salt and pepper", "drop salt and pepper", "lick all", "turn", "rub coin and box", "lick all but rug", "rub lamp and red coin", "rub all but coin"]);
+    assert_eq!(said[0], "Taken.");
+    // It is one turn, however many there are
+    assert_eq!(said[2..4], ["Rug: Yum.\nBox: Yum.", "4"]);
+    assert_eq!(said[5..7], ["Box: Yum.", "Brass lamp: It hums.\nRed coin:"]);
+    // Nothing more is done once it is over
+    assert!(!said[7].contains("lamp") && said[7].ends_with("Box: *** You have won ***"), "{}", said[7]);
+    assert!(error("match lick (x: each held) = x").contains("only a hole in something typed can say each"));
+    assert!(error("when typing \"tie [x: each held] to [y: each held]\", say x").contains("only one hole can say each"));
+}
+
 #[test]
 fn putting_code_where_it_is_used_changes_nothing() {
     let zap = |source: &str| play(source, 1, &["zap"]).remove(0);

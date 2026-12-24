@@ -276,6 +276,8 @@ impl Vm {
             "verb"
         } else if stream.get(far.at).is_none_or(|c| *c < 0 && !matches!(self.world.meta_of(*c), Some(Meta::Value(_)))) {
             "missing"
+        } else if far.all {
+            "all"
         } else if far.scope.is_some() {
             "scope"
         } else {

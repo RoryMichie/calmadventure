@@ -243,6 +243,8 @@ pub enum Kind {
         kept: bool,
         /// Takes a phrase however late it groups, even at an edge.
         question: bool,
+        /// Takes several things from a scope, or all: see `Several`.
+        each: bool,
     },
     /// What can follow `it is` and ends there, as `heavy` can if there is
     /// an `(x) is heavy`.

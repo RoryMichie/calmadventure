@@ -64,6 +64,8 @@ pub struct Far {
     pub wanted: Vec<String>,
     /// The scope that had nothing to match, if that is what stopped it.
     pub scope: Option<Name>,
+    /// Whether it was given `all` where only one thing can go.
+    pub all: bool,
 }
 
 const ARTICLES: &[&str] = &["the", "a", "an", "some"];
@@ -580,6 +582,7 @@ impl Matcher {
         };
         let line_end = |me: &Matcher| (pos..me.input.len()).find(|p| me.input[*p] < 0 || me.is(*p, '\n')).unwrap_or(me.input.len());
         match kind {
+            Kind::Group { group, each: true, .. } => self.several(vm, pos, group, locals),
             Kind::Group { group, unrun, binding, many: false, knowing, its, becoming, past, whose, denied, .. } => {
                 let (locals, named) = match knowing {
                     Some(name) => self.knowing(vm, name, elems, args, locals),
@@ -596,6 +599,9 @@ impl Matcher {
                 if vm.world.scopes.contains_key(group) {
                     if found.is_empty() {
                         self.note(pos, || format!("something in {group}"), Some(group));
+                        if self.far.at == pos && !self.words_of(vm, "everything", pos).is_empty() {
+                            self.far.all = true;
+                        }
                     }
                 } else if found.is_empty() && &**group == "phrase" {
                     self.note(pos, || "a phrase".into(), None);
@@ -1123,21 +1129,93 @@ impl Matcher {
 
     /// A thing in a scope, by any of its words, by a pronoun, or as a
     /// symbol already standing for it.
-    fn scope(&mut self, vm: &mut Vm, pos: usize, scope: &Name, locals: usize) -> Vec<Reading> {
-        let things = match self.in_scope.get(scope) {
-            Some(things) => things.clone(),
-            None => match vm.scope_things(scope) {
-                Ok(things) => {
-                    let things = Rc::new(things);
-                    self.in_scope.insert(scope.clone(), things.clone());
-                    things
+    fn things_in(&mut self, vm: &mut Vm, scope: &Name) -> Rc<Vec<u32>> {
+        if let Some(things) = self.in_scope.get(scope) {
+            return things.clone();
+        }
+        let things = Rc::new(vm.scope_things(scope).unwrap_or_else(|signal| {
+            self.fault = Some(signal);
+            Vec::new()
+        }));
+        self.in_scope.insert(*scope, things.clone());
+        things
+    }
+
+    /// Where one of the words in a group could end, if the group has any,
+    /// and what follows it begins.
+    fn words_of(&mut self, vm: &mut Vm, group: &str, pos: usize) -> Vec<(usize, usize, Score)> {
+        if !vm.world.groups.contains_key(group) {
+            return Vec::new();
+        }
+        let found = self.group(vm, pos, &group.into(), 0);
+        found.iter().map(|r| (r.end, self.skip_blank(vm, r.end), r.score)).collect()
+    }
+
+    /// Things joined by words such as `and`: every way of reading one or
+    /// more of them from here.
+    fn listed(&mut self, vm: &mut Vm, pos: usize, scope: &Name, locals: usize) -> Vec<(usize, Vec<Rc<Node>>, Score)> {
+        let first = self.group(vm, pos, scope, locals);
+        if first.is_empty() {
+            self.note(pos, || format!("something in {scope}"), Some(scope));
+        }
+        let mut found = Vec::new();
+        for reading in first.iter() {
+            found.push((reading.end, vec![reading.node.clone()], reading.score));
+            let at = self.skip_blank(vm, reading.end);
+            for (_, next, score) in self.words_of(vm, "and-more", at) {
+                for (end, mut things, more) in self.listed(vm, next, scope, locals) {
+                    things.insert(0, reading.node.clone());
+                    found.push((end, things, reading.score.plus(score).plus(more)));
                 }
-                Err(signal) => {
-                    self.fault = Some(signal);
-                    return Vec::new();
-                }
-            },
+            }
+        }
+        found
+    }
+
+    /// One thing from a scope, or a list of several. All of them is a list
+    /// marked with `Once`, as the player didn't name what is in it.
+    fn several(&mut self, vm: &mut Vm, pos: usize, scope: &Name, locals: usize) -> Vec<(usize, Arg, Score)> {
+        if !vm.world.scopes.contains_key(scope) {
+            self.fault = Some(Signal::Fault(format!("a hole can only say each of a scope, and there is no \"things {scope}\"")));
+            return Vec::new();
+        }
+        let mut found: Vec<(usize, Arg, Score)> = Vec::new();
+        for (end, mut things, score) in self.listed(vm, pos, scope, locals) {
+            let node = if things.len() == 1 { things.remove(0) } else { Rc::new(Node::List(things)) };
+            found.push((end, Arg::Run(node), score));
+        }
+        let everything = self.words_of(vm, "everything", pos);
+        if everything.is_empty() {
+            return found;
+        }
+        // Which of them "all" means, where that isn't every one
+        let meant: Name = format!("all-{scope}").into();
+        let meant = if vm.world.scopes.contains_key(&meant) { meant } else { *scope };
+        let all = self.things_in(vm, &meant);
+        let but = |left_out: &[Rc<Node>]| {
+            let is_out = |id: u32| left_out.iter().any(|node| match &**node {
+                Node::Choice { options, .. } => options.iter().any(|o| **o == Node::Object(id)),
+                node => *node == Node::Object(id),
+            });
+            let kept = all.iter().filter(|id| !is_out(**id)).map(|id| Rc::new(Node::Object(*id)));
+            Arg::Run(Rc::new(Node::Once(Rc::new(Node::List(kept.collect())))))
         };
+        for (end, next, score) in everything {
+            found.push((end, but(&[]), score));
+            for (_, next, more) in self.words_of(vm, "except", next) {
+                for (end, things, last) in self.listed(vm, next, scope, locals) {
+                    found.push((end, but(&things), score.plus(more).plus(last)));
+                }
+            }
+        }
+        found
+    }
+
+    fn scope(&mut self, vm: &mut Vm, pos: usize, scope: &Name, locals: usize) -> Vec<Reading> {
+        let things = self.things_in(vm, scope);
+        if self.fault.is_some() {
+            return Vec::new();
+        }
         let mut found = Vec::new();
         if let Some(Meta::Value(Value::Object(id))) = self.at(pos).and_then(|s| vm.world.meta_of(s)) {
             if things.contains(id) {

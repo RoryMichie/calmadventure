@@ -526,6 +526,25 @@ You nibble the apple.
 You can't see any such thing.
 ```
 
+With `each`, the player can name several things, or say `all`. Write the body for one. It runs for each of them, with the thing's name before what it says:
+
+```cas+
+The pie is an item in the den
+the pie is edible
+when typing "sniff [x: each tasty]", say "Delicious."
+```
+```play
+>sniff all
+Apple: Delicious.
+Pie: Delicious.
+>sniff all but the apple
+Pie: Delicious.
+>sniff pie
+Delicious.
+```
+
+The library's `take`, `drop` and `put` do this. `all` is everything in that place, unless there is a routine for what it means there: `def things all-tasty` would be for this one. For `take`, it leaves out people, scenery and what is fixed.
+
 ## Code for later
 
 Code in braces isn't run where it stands. It can be kept in a variable, a property or a list, and naming it runs it.

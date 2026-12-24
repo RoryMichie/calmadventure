@@ -93,12 +93,12 @@ when someone gives {
 }
 
 when typing "inventory/inv/i", player.inventory
-when typing "take/get [item: ground]", player.take item
-when typing "pick up [item: ground]", player.take item
-when typing "drop [item: held]", player.drop item
-when typing "put down [item: held]", player.drop item
-when typing "put/insert [item: held] in/into/inside [box: reachable]", player.put item in box
-when typing "put [item: held] on/onto [box: reachable]", player.put item on box
+when typing "take/get [item: each ground]", player.take item
+when typing "pick up [item: each ground]", player.take item
+when typing "drop [item: each held]", player.drop item
+when typing "put down [item: each held]", player.drop item
+when typing "put/insert [item: each held] in/into/inside [box: reachable]", player.put item in box
+when typing "put [item: each held] on/onto [box: reachable]", player.put item on box
 when typing "give [item: held] to [who: visible]", player.give item to who
 
 // Going

@@ -33,7 +33,7 @@ fn pattern(world: &World, elems: &[Elem]) -> String {
         Elem::Either(words) => words.iter().map(|w| text(w)).collect::<Vec<_>>().join("/"),
         Elem::Meta(sym) => show(world, &[*sym]),
         Elem::Space => " ".into(),
-        Elem::Hole { name, kind: Kind::Group { group, .. } } => format!("({name}: {group})"),
+        Elem::Hole { name, kind: Kind::Group { group, each, .. } } => format!("({name}: {}{group})", if *each { "each " } else { "" }),
         Elem::Hole { name, kind } => format!("({name}: {})", format!("{kind:?}").to_lowercase()),
     }).collect()
 }
