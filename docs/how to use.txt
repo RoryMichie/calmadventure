@@ -1,0 +1,20 @@
+CalmAdventure: How to Use
+Updated Dec 24, 2026
+-CalmComputers development team
+This project is helmed by Claude 5.6 Opus, Rory A. Michie, and GPT-6.3 Astra. That's the entire credits section; what do you expect, we started work just before Christmas 2026. Authors are listed in the order in which they got their maniac hands on the code.
+
+Headings are preceded by two asterisks, and multiline code examples are enclosed by three grave accents. No further formatting is included.
+** 1. About the Book
+I'm mainly writing for people who have some experience with Interactive Fiction. If you are new to the medium, or looking for a more thorough account of its history, I typically recommend this article:
+https://www.inform-fiction.org/manual/html/s46.html
+
+This guide tries not to presume that you are necessarily living in 2026, or what environment you are using CalmAdventure in. You should have some kind of compliant implementation of CalmAdventure (likely a compiler and interpreter within one program). The authoritative version is the application ca.exe.
+We don't really need another IF language. I like Inform7, I like Tads3, and I even like Inform6, despite its strange behaviour at times. So CA is more an indulgence than a real innovation, and I certainly won't attempt to claim otherwise.
+The main design impetus was to create a system more deeply interconnected than iF systems that have come before. The parser for commands, for example, is the very same one that helps compile your programs.
+As a partially related result, it is quite deranged, and allows you to create your own new language constructs. Then there is the CAVM, that you can call into using a variety of opcodes, and serves much the same purpose as the ZVM: the heart of a program.
+
+Source files have the extension .cas; include files, say modules or small game parts, have extension .cai; and compiled files, which are compressed bytecode optimized for size, have extension .cax. Other than save files, those are what you're likely to come across when using CA.
+The object model is single inheritance. Ints, bools, lists, text templates, and a few other types are supported. A later chapter will discuss the VM in brief, however note that you can find a complete specification in this repository as well.
+In terms of standard libraries, there are two: the full package (stdlib.cai), including a world model, and the mini standard library (ministdlib.cai): a subset containing only "language features" so to speak. The mini standard library is best for the creation of weirder games that might not require rooms, but are still recognizably interactive fiction (I.E., with a command->output loop). Both add commands like quit, save, undo, and restart--these simply wrap their respective CAVM opcodes.
+I must give particular thanks to the developers of Inform6 and 7, in whose footsteps I have often followed while creating CA. CA is, in many ways, a synthesis of the ideals that made I6 and I7 nicest to work with for me.
+
