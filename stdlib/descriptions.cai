@@ -25,6 +25,15 @@ match in trait at postfix: whose (fact: whose phrase) = fact
 match in trait at postfix: other than (x: phrase up to postfix) = not (it suits x)
 match in trait at postfix: (called (name: naming)) = @bind-name(name)
 
+// The same as conditions on a list, and in front of a class: cards that are
+// visible, all visible flipped cards
+
+match in test at primary: (quality: quality) = quality
+match in all-of: (class: phrase up to primary) = all instances of class
+match in all-of: (quality: property) (rest: all-of) = @filter(rest, {@peek(@property-address(it, quality))})
+match in all-of: (quality: quality) (rest: all-of) = @filter(rest, {quality})
+match at call: all (what: all-of) = what
+
 // Those that don't say which thing. World.cai has traits that end in a place,
 // which are clauses, so that in "putting an item in the box" the box is the
 // second noun. Each way of adding a trait is written so that there is only

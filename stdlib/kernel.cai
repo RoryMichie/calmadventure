@@ -259,7 +259,19 @@ def (items) joined to (more) = @concat-lists(items, more)
 match at call: each of (items) as (item: fresh) (body: tail using item) = @map(items, item, body)
 // Each item is "it" to the test. The longer form gives it a name, for when
 // one test is inside another.
-match at clause: (items) where (test: closure question) = @filter(items, test)
+match at clause: (items) where (test: closure test question) = @filter(members of items, test)
+// Objects.cai makes this the things of a class, given one
+def members of (items) = items
+
+// What a list is narrowed by: anything that can be asked, joined up. This is
+// a group of its own so that objects.cai can add what is short for a question
+// about it: flipped, or worth > 3.
+match in test at and: (x: closure test) and (y: closure test using x) = @and(x, y)
+match in test at or: (x: closure private test) or (y: closure private test) = @or(x, y)
+match in test at not: not (x: closure private test) = @not(x)
+match in test at comparison: (fact: closure plain-test) = @run(fact)
+match in plain-test at comparison: (fact: closure phrase up to comparison) = @run(fact)
+
 match at call: those of (items) where (item: fresh) (test: tail using item) = @filter(items, item, test)
 
 // Variables

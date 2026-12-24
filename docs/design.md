@@ -113,7 +113,7 @@ What follows `provided` is a question about what the holes hold. If it fails, th
 
 A command runs as soon as it is matched, so its guards can look at anything in the world. Source runs later, so a guard there is only tried on what can't change by then, such as `6` or `2 + 2`; `gold` is refused.
 
-A list is narrowed the same way, as in `everything in the den where it is edible`. The test calls each item `it`.
+A list is narrowed the same way, as in `everything in the den where edible`. What follows `where` is the group `test`: any question, in which the item is `it`, or a short form of one about the item. Those are an adjective, a property compared with something, as in `worth > 3`, and a place, as in `in the den`. They can be joined with `and`, `or` and `not`. If `worth` could be read as the item's or on its own, it is the item's.
 
 ## Which reading wins
 
@@ -235,7 +235,8 @@ add x to L    remove x from L    shuffle L    draw from L
 count of L    first of L    last of L    item 3 of L    random item of L
 total of L    highest of L    lowest of L
 L sorted    L reversed    L without x    shuffled L    L joined to M
-L where it is lit    each of L as x, ...
+L where lit    L that are not lit    L whose worth > 3    L where it > 3
+all lit lamps    lamps that are lit    each of L as x, ...
 every worth of L    total worth of L    highest worth of L    L sorted by worth
 if L contains x    if L contains a card whose worth is 1
 ```

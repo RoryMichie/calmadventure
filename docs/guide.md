@@ -122,7 +122,7 @@ if the anvil is heavy, say 1
 if the pin is not heavy, say 2
 if a heavy item is in the den, say 3
 if the anvil outweighs the pin, say 4
-say all instances of item where it is heavy
+say all heavy items
 when the pin becomes heavy, say "It sinks into the floor."
 when typing "soak", the pin's weight is 11
 ```
@@ -230,8 +230,8 @@ Tom is wild
 
 if Rex is an animal, say "Rex is an animal."
 if Tom is not a dog, say "Tom is no dog."
-say all instances of animal
-say all instances of animal where it is wild
+say all animals
+say all wild animals
 ```
 ```says
 Rex is an animal.
@@ -258,7 +258,7 @@ the mat's suit is "hearts"
 "suit" belongs to cards, and the mat isn't one
 ```
 
-You can still ask about it for anything, and it is `nothing` or false for what isn't a card. That way `all instances of items where it is marked` works, though not every item is a card.
+You can still ask about it for anything, and it is `nothing` or false for what isn't a card. That way `all marked items` works, though not every item is a card.
 
 Leave out the `of` for one that anything can have. For one that two classes have, say it for each of them.
 
@@ -275,6 +275,42 @@ Inky
 ```
 
 If something else in your story has the same name as a plural, such as a variable called `cards`, the name means that instead.
+
+### Choosing from a list
+
+`where` keeps the items of a list that a condition is true of. The condition is about each item, so there is no need to say what is flipped, or whose worth it is:
+
+```cas
+card is a subclass of item
+flipped is an adjective of cards
+worth is a property of cards
+The ace is a card in the den
+The ten is a card in the den
+The king is a card in the den
+the ace is flipped
+the ace's worth is 1
+the ten's worth is 10
+the king's worth is 13
+
+say contents of the den where flipped
+say cards that are not flipped
+say cards that are flipped or worth > 10
+say cards whose worth > 3 and worth < 12
+say count of all flipped cards
+say [1, 5, 9] where it > 3
+```
+```says
+ace
+ten and king
+ace and king
+ten
+1
+5 and 9
+```
+
+A class there means everything of that class. `that are` and `whose` do the same as `where`; use whichever reads best. `it` is the item, for when there is nothing else to call it, as with numbers.
+
+The condition goes on as far as it can, so put brackets round the whole if something comes after: `count of (cards where flipped) > 2`.
 
 ### Making things in play
 
@@ -934,7 +970,7 @@ The library is made of routines too, and your game can have its own in place of 
 def status line = "Score: 0"
 ```
 ```fails
-"status line" is already defined at world.cai:135; write "replace def" to take its place
+"status line" is already defined at world.cai:137; write "replace def" to take its place
 ```
 
 `replace def` says that you mean to. The old routine is gone, and everything that called it calls yours, the library included. It is like overriding a method, except that there is no calling the old one. The heading has to be the same as the old one's, and if there is no such routine, that is an error too.

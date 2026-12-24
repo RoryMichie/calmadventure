@@ -36,6 +36,8 @@ def remove (thing) from play = move thing to nothing
 
 match in trait at clause: in (place: phrase up to postfix) = its location suits place
 match in trait at clause: on (place: phrase up to postfix) = its location suits place
+match in test at primary: in (place: phrase up to postfix) = its location suits place
+match in test at primary: on (place: phrase up to postfix) = its location suits place
 match at comparison: (x) has (what: closure indefinite) = there is one of x's contents where @closure(what)
 match at comparison: (x) is in (what: closure indefinite) = @fact(@with-it(x's location, what))
 match at comparison: (x) is on (what: closure indefinite) = @fact(@with-it(x's location, what))

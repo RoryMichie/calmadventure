@@ -1268,6 +1268,44 @@ fn another_program_can_play_it() {
 }
 
 #[test]
+fn lists_are_narrowed_without_it() {
+    let start = "card is a subclass of item
+flipped is an adjective of cards
+worth is a property of cards
+The ace is a card in the den
+The king is a card in the den
+The mat is an item in the den
+the ace is flipped
+the ace's worth is 1
+the king's worth is 10
+limit is 3
+";
+    for (list, wanted) in [
+        ("contents of den where flipped", "ace"),
+        ("contents of den where not flipped and it is not player", "king and mat"),
+        ("cards where flipped", "ace"),
+        ("cards where it is flipped", "ace"),
+        ("cards where worth is 10", "king"),
+        ("cards where worth > limit", "king"),
+        ("cards that are flipped", "ace"),
+        ("cards that are not flipped", "king"),
+        ("cards that are flipped or worth > 3", "ace and king"),
+        ("cards that are visible and not flipped", "king"),
+        ("cards that are in the den", "ace and king"),
+        ("cards whose worth > 3", "king"),
+        ("cards whose worth > 3 and worth < 5", "nothing"),
+        ("all cards", "ace and king"),
+        ("all flipped cards", "ace"),
+        ("all visible flipped cards", "ace"),
+        ("[1, 5, 9] where it > 3 and it < 9", "5"),
+        ("[1, 5, 9] where not it > 3", "1"),
+        ("[1, 5, 9] where it is 1 or it > 5", "1 and 9"),
+    ] {
+        assert_eq!(says(&format!("{ROOM}{start}say {list}")), format!("{wanted}\n"), "{list}");
+    }
+}
+
+#[test]
 fn the_small_library_has_things_and_actions() {
     let source = "use ministdlib.cai
 card is a subclass of item

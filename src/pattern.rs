@@ -98,6 +98,11 @@ pub fn parse_kind(text: &str, levels: &Levels) -> Result<Kind, String> {
             "phrase"
         }
         [one] => one,
+        // One that takes in all it can, as a question does
+        [one, "question"] => {
+            question = true;
+            one
+        }
         _ => return Err(format!("\"{text}\" is not a kind of hole")),
     };
     Ok(match group {

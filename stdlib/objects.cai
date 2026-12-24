@@ -79,6 +79,15 @@ match at comparison: (x) is (article: a-or-an) (class) = @fact(@is-instance(x, c
 })
 def all instances of (class) = @instances(class) where it is not abstract
 
+// Lists narrowed by what is so of each thing in them. A class stands for all
+// of it: cards where flipped and worth > 3, cards that are not flipped, cards
+// whose worth > 3
+replace def members of (items) = if items is a thing and items is a class {all instances of items} else {items}
+match in test at primary: (quality: property) = @peek(@property-address(it, quality))
+match in test at comparison: (fact: closure whose phrase) = @run(fact)
+match at clause: (items) that are (test: closure test question) = @filter(members of items, test)
+match at clause: (items) whose (test: closure test question) = @filter(members of items, test)
+
 // Making things in play. A routine called initialize is run for each thing
 // as it is made, and by actions.cai for the rest as play begins. A story
 // adds to it for some of them: def initialize (x) when x is a coin
