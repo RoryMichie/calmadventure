@@ -91,6 +91,44 @@ fn several_things_can_be_named() {
 }
 
 #[test]
+fn things_can_be_taken_from_others() {
+    let source = format!("{THINGS}The gold coin is an item in the box\nThe bag is a container in the den\nThe ruby is an item in the bag\nThe chest is a container in the den\nthe chest is openable\nThe wig is an item in the chest\nThe slot is an item in the box\nthe slot is fixed\n");
+    let all = |lines: &[&str]| play(&source, 1, lines);
+    // All is only what is in there, and can be taken
+    assert_eq!(all(&["take all from box", "take all from box"]), ["Pearl: Taken.\nGold coin: Taken.", "There is nothing to do that with."]);
+    assert_eq!(all(&["get all but pearl from the box", "remove lamp off table"]), ["Gold coin: Taken.", "Taken."]);
+    // The coin that is in the box is the one meant
+    assert_eq!(all(&["take coin from box"]), ["Taken."]);
+    assert_eq!(all(&["take pearl and coin from box"]), ["Pearl: Taken.\nGold coin: Taken."]);
+    // From something being carried
+    assert_eq!(all(&["take box", "take all from box"])[1], "Pearl: Taken.\nGold coin: Taken.");
+    // What isn't there is refused, but not what is named with it
+    assert_eq!(all(&["take ruby from box", "take pearl and ruby from box"]), ["The ruby isn't in the box.", "Pearl: Taken.\nRuby: The ruby isn't in the box."]);
+    assert_eq!(all(&["take pearl from table", "take lamp from chest", "take slot from box"]), ["The pearl isn't on the table.", "The chest is closed.", "That's fixed in place."]);
+    // And something inside something else in there is still in there
+    assert_eq!(all(&["put bag in box", "take bag", "put bag in box", "take ruby from box"])[3], "Taken.");
+    assert_eq!(all(&["take moon from box", "take moon"]), ["You can't see any such thing, unless you already have it."; 2]);
+    // Rules can be about both
+    let rule = format!("{source}when taking the pearl from the box, say \"Pop!\" instead\nwhen typing \"order\", Bob.take ruby from bag\n");
+    assert_eq!(play(&rule, 1, &["take pearl from box", "order"]), ["Pop!", "Bob takes the ruby."]);
+}
+
+#[test]
+fn several_things_can_be_given() {
+    let source = format!("{THINGS}when giving something to Bob, move noun to Bob instead\nwhen someone has given, say \"Thanks.\"\n");
+    let said = play(&source, 1, &["take lamp and box", "give all to bob", "i", "take red coin and blue coin", "give red coin and blue coin to me"]);
+    assert_eq!(said[1..3], ["Box: Thanks.\nBrass lamp: Thanks.", "You are carrying nothing."]);
+    assert!(said[4].starts_with("Red coin: ") && said[4].contains("\nBlue coin: "), "{}", said[4]);
+}
+
+#[test]
+fn a_guard_is_tried_on_each_of_several() {
+    let source = format!("{THINGS}the red coin is edible\nthe pearl is edible\nmatch in command: munch (x: each visible) provided x is edible = say \"Yum.\"\nmatch in command: munch (x: each visible) = say \"No.\"\n");
+    let said = play(&source, 1, &["munch all", "munch all but pearl", "munch coin", "munch coin and pearl", "munch pearl and lamp"]);
+    assert_eq!(said, ["Red coin: Yum.\nPearl: Yum.", "Red coin: Yum.", "Yum.", "Red coin: Yum.\nPearl: Yum.", "Pearl: No.\nBrass lamp: No."]);
+}
+
+#[test]
 fn a_storys_own_commands_can_take_several() {
     let source = "salt and pepper is an item in the den\nrubbing is an action of person\nwhen rubbing the brass lamp, say \"It hums.\"\nwhen rubbing the box {\n  player.win\n}\n\
         when typing \"rub [x: each visible]\", player.rub x\ndef things tasty = [the rug, the box]\nwhen typing \"lick [x: each tasty]\", say \"Yum.\"\nwhen typing \"turn\", say turns";

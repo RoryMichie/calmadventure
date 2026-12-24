@@ -170,6 +170,9 @@ def things held = player's contents
 def things reachable = everything visible
 def things ground = everything within player's location joined to doors of player's location
 def things directions = all instances of direction
+// What can be taken from something, which could be in the player's own bag
+def things removable = everything visible
+def things all-removable = things all-visible where it is not fixed and it is not a gen-actor
 // All that could be taken leaves out what is in something else that will be
 replace def things all-visible = everything visible where it is not player and it is not scenery
 def things all-reachable = things all-visible

@@ -980,7 +980,7 @@ Pie: Delicious.
 Delicious.
 ```
 
-The library's `take`, `drop` and `put` do this. `all` is everything in that place, unless there is a routine for what it means there: `def things all-tasty` would be for this one. For `take`, it leaves out people, scenery and what is fixed.
+The library's `take`, `drop`, `put` and `give` do this, and so does `take all from box`, which is only what is in the box. `all` is everything in that place, unless there is a routine for what it means there: `def things all-tasty` would be for this one. For `take`, it leaves out people, scenery and what is fixed.
 
 ## Code for later
 
@@ -1140,7 +1140,7 @@ The library is made of routines too, and your game can have its own in place of 
 def status line = "Score: 0"
 ```
 ```fails
-"status line" is already defined at world.cai:190; write "replace def" to take its place
+"status line" is already defined at world.cai:193; write "replace def" to take its place
 ```
 
 `replace def` says that you mean to. The old routine is gone, and everything that called it calls yours, the library included. It is like overriding a method, except that there is no calling the old one. The heading has to be the same as the old one's, and if there is no such routine, that is an error too.

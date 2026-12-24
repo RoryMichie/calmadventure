@@ -22,6 +22,14 @@ The player's root reaches only the groups its holes name, and none of those lead
 
 `@split-command(line)` takes a command apart: a list for each thing, of the thing and a closure that does the command to it alone. It is nothing if the player named one thing. `do each of` in `parser.cai` goes through them, says each name without a new line, and stops if the story ends. It is all one turn. A thing that is also elsewhere in the command isn't part of `all`, so `put all in box` leaves out the box.
 
+A guard on such a command is tried on each thing alone. `all` is narrowed to those that pass, even if that is none of them, but if one that was named fails, the pattern doesn't fit. This is how `take all from box` is only what is in the box:
+
+```
+match in command: take/get/remove (item: each removable) from/off (holder: reachable) provided item is in holder = player.take item from holder
+```
+
+The same command without the guard comes after it, and takes the rest, so that the action can say `The ruby isn't in the box.`
+
 `all` where only one thing can go is reported as `all`, and anything else that can't be read as before.
 
 ## match and def

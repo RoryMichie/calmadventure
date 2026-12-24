@@ -524,8 +524,45 @@ impl Matcher {
                     kept = Some(kept.map_or(option.clone(), |k| either(from, to, &k, &option)));
                 }
             }
-            args[i].1 = Arg::Run(kept?);
-            return Some(args);
+            let kept = kept?;
+            let is_decided = !matches!(&*kept, Node::Choice { .. });
+            args[i].1 = Arg::Run(kept);
+            // Now that this one is known, it can narrow the others
+            return if is_decided { self.guarded(vm, def, &args, start, end) } else { Some(args) };
+        }
+        // Several things are each tried alone. All of them means those that
+        // pass, even if none do, but every one that was named has to
+        let mut holes = def.elems.iter().filter_map(|e| if let Elem::Hole { kind, .. } = e { Some(kind) } else { None });
+        if let Some(i) = holes.position(|kind| matches!(kind, Kind::Group { each: true, .. })) {
+            let several = match &args[i].1 {
+                Arg::Run(node) => match &**node {
+                    Node::List(things) => Some((things.clone(), false)),
+                    Node::Once(inner) => match &**inner {
+                        Node::List(things) => Some((things.clone(), true)),
+                        _ => None,
+                    },
+                    _ => None,
+                },
+                Arg::Unrun(_) => None,
+            };
+            if let Some((things, is_all)) = several {
+                let mut kept = Vec::new();
+                for thing in things {
+                    args[i].1 = Arg::Run(thing);
+                    let passed = self.guarded(vm, def, &args, start, end);
+                    if self.fault.is_some() {
+                        return None;
+                    }
+                    match passed.map(|mut args| args.swap_remove(i).1) {
+                        Some(Arg::Run(thing)) => kept.push(thing),
+                        _ if is_all => {}
+                        _ => return None,
+                    }
+                }
+                let kept = Rc::new(Node::List(kept));
+                args[i].1 = Arg::Run(if is_all { Rc::new(Node::Once(kept)) } else { kept });
+                return Some(args);
+            }
         }
         // Compiling a guard, or what it calls, can come to the pattern it
         // guards: the 2 in `(n: digits) provided n mod 2 is 0`. That can't
