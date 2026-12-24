@@ -57,6 +57,19 @@ pub struct Reading {
     verb: usize,
 }
 
+/// Groups where `is` can be written `are`, as in "the guards are asleep".
+const SAYS_IS: [&str; 2] = ["phrase", "declaration"];
+
+/// What a verb of a pattern can be written as for something plural.
+/// This is asked wherever a word doesn't match, so it makes nothing.
+pub fn plural_of(verb: &[Sym]) -> Option<&'static str> {
+    if !(2..=3).contains(&verb.len()) {
+        return None;
+    }
+    let is = |one: &str| one.len() == verb.len() && one.chars().zip(verb).all(|(a, b)| a as Sym == *b);
+    [("is", "are"), ("was", "were"), ("has", "have")].iter().find(|(one, _)| is(one)).map(|(_, many)| *many)
+}
+
 /// How far the best attempt got, for saying what went wrong.
 #[derive(Debug, Clone, Default)]
 pub struct Far {
@@ -254,6 +267,11 @@ impl Matcher {
 
     fn literal(&self, pos: usize, text: &[Sym]) -> bool {
         self.input.len() >= pos + text.len() && text.iter().zip(&self.input[pos..]).all(|(a, b)| *a == lower(*b))
+    }
+
+    /// The same for text that isn't a stream.
+    fn spells(&self, pos: usize, text: &str) -> bool {
+        text.chars().enumerate().all(|(i, c)| self.at(pos + i).is_some_and(|s| lower(s) == c as Sym))
     }
 
     /// Every run of whole words from `pos`: where each ends, its words
@@ -460,6 +478,10 @@ impl Matcher {
             Elem::Literal(text) => {
                 if self.literal(pos, text) {
                     next(self, vm, pos + text.len(), Score::literal(text.len()), args);
+                } else if let Some(plural) = plural_of(text).filter(|p| self.spells(pos, p) && !self.joined(pos + p.len()) && SAYS_IS.contains(&&**group)) {
+                    // Counted as the singular is, so that a pattern that
+                    // does say "are" goes before this
+                    next(self, vm, pos + plural.len(), Score::literal(text.len()), args);
                 } else {
                     self.note(pos, || text.iter().filter_map(|c| char_of(*c)).collect(), None);
                 }
@@ -1017,16 +1039,17 @@ impl Matcher {
         line.extend(&self.input[pos..end]);
         let mut least = pos;
         if becoming {
-            let word = chars("becomes");
+            let words = [chars("becomes"), chars("become")];
             let starts = |p: usize| {
-                p + word.len() <= end && !self.joined(p) && self.literal(p, &word) && !self.joined(p + word.len())
+                let whole = |word: &&Vec<Sym>| p + word.len() <= end && self.literal(p, word) && !self.joined(p + word.len());
+                words.iter().find(whole).filter(|_| !self.joined(p)).map(|word| (p, word.len()))
             };
-            let Some(at) = (pos..end).find(|p| starts(*p)) else {
+            let Some((at, length)) = (pos..end).find_map(starts) else {
                 return Rc::new(Vec::new());
             };
             let at_copy = at - pos + added;
-            line.splice(at_copy..at_copy + word.len(), chars("is     "));
-            least = at + word.len();
+            line.splice(at_copy..at_copy + length, chars(&format!("{:length$}", "is")));
+            least = at + length;
         }
         let mut verb = 0;
         if denied {

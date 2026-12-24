@@ -286,7 +286,14 @@ impl Vm {
         let is_phrase = |e: &Elem| matches!(e, Elem::Hole { kind: Kind::Group { group, .. }, .. } if &**group == "phrase");
         let [first, Elem::Space, Elem::Literal(word), Elem::Space, last] = &self.world.defs[*def].elems[..] else { return false };
         // In "glod is 1 or gold is 2" the name isn't all but the last of it
-        if name.split(' ').any(|w| chars(w) == *word) {
+        let plural = plural_of(word);
+        if name.split(' ').any(|w| chars(w) == *word || Some(w) == plural) {
+            return false;
+        }
+        // "Chips are 100" is a variable, but "Ann and Bob are people" is a
+        // mistake
+        let line: String = input[pos..].iter().take_while(|c| **c != '\n' as Sym).filter_map(|c| char_of(lower(*c))).collect();
+        if name.split(' ').any(|w| w == "and") && line.contains(&format!("{name} are ")) {
             return false;
         }
         let [(_, Arg::Run(to) | Arg::Unrun(to)), (_, Arg::Run(value) | Arg::Unrun(value))] = &args[..] else { return false };

@@ -1475,13 +1475,40 @@ fn verbs_of_relations_can_be_plural() {
 }
 
 #[test]
+fn facts_can_be_plural() {
+    let guards = "The guards are a person in the den\nthe guards's pronouns are plural\nThe lamp is an item in the den\nlit is an adjective\n\
+        def (x) is heavy = x's weight > 5\nweight is a property\nThe cave is a room\nchips are 100\n";
+    for (told, asked, wanted) in [
+        ("the guards are lit", yes("the guards are lit and the guards is lit"), "1"),
+        ("the guards are lit\nthe guards are not lit", yes("the guards are not lit"), "1"),
+        ("the guards are lit", yes("the guards are not lit"), "0"),
+        ("the guards are in the cave", yes("the guards are in the cave and the guards are not in the den"), "1"),
+        ("the lamp is in the guards", yes("the guards have the lamp"), "1"),
+        ("the guards's weight is 9", yes("the guards are heavy and the guards are a heavy person"), "1"),
+        ("chips are 90", "say chips".into(), "90"),
+        // One that says "are" goes first
+        ("def (x) is ready = false\ndef (x) are ready = true", yes("the guards are ready and not the guards is ready"), "1"),
+        // What is given to a class is given to all of it
+        ("coin is a subclass of item\nThe penny is a coin\ncoins are lit", yes("the penny is lit"), "1"),
+    ] {
+        assert_eq!(says(&format!("{ROOM}{guards}{told}\n{asked}")), format!("{wanted}\n"), "{told}: {asked}");
+    }
+    for line in ["the gaurds are lit", "Ann and Bob are people", "suit are propertys"] {
+        assert!(error(&format!("{ROOM}{guards}{line}")).contains("I can't read this"), "{line}");
+    }
+    let source = "The guards are a person in the den\nlit is an adjective\nwhen the guards become lit, say \"on\"\n\
+        when the guards become not lit, say \"off\"\nwhen typing \"light\", the guards are lit\nwhen typing \"dim\", the guards are not lit";
+    assert_eq!(play(source, 1, &["light", "light", "dim"]), ["on", "", "off"]);
+}
+
+#[test]
 fn actions_can_be_plural() {
     let source = "The guards is a person in the den\nthe guards's pronouns are plural\nThe lamp is an item in the den\nlit is an adjective\n\
         The rock is an item in the den\nthe rock is fixed\n\
         when the guards try to take the lamp, say \"try\"\nwhen the guards are taking the lamp, say \"taking\"\n\
         when the guards have taken the lamp, say \"taken\"\nwhen the guards fail to take the rock, say \"fail\"\n\
         when typing \"go on\", the guards take the lamp\nwhen typing \"heave\", the guards take the rock\n\
-        when typing \"open\" {\n  the guards drop the lamp\n  the guards is lit\n}\n\
+        when typing \"open\" {\n  the guards drop the lamp\n  the guards are lit\n}\n\
         when typing \"ask\" {\n  if the guards have taken the lamp, say 1\n  if the guards have not taken the lamp, say 2\n\
           if the guards were taking the lamp in the last 3 turns, say 3\n  if the guards were not taking the lamp, say 4\n\
           if the guards were trying to take the rock in the last 9 turns, say 5\n  if the guards have been lit, say 6\n  if the guards were never lit, say 7\n}";

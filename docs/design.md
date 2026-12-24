@@ -128,6 +128,8 @@ A list is narrowed the same way, as in `everything in the den where edible`. Wha
 
 The reading with the most literal characters; then the one with more things named in full; then the one that passed more guards; then the one using fewer patterns. So a command for `[n: even]` goes before one for `[n: number]`, which can say what was wrong with the rest. A tie after that is an error in source that shows each reading, and a question in play.
 
+Where a phrase or declaration has `is`, `was` or `has`, the source can say `are`, `were` or `have`: `(x) is heavy` reads `the guards are heavy`. It counts as the singular would, which is fewer characters, so a pattern that does say `are` goes first. `becomes` can be `become`. Nothing checks which of the two suits a name. A class is one thing, so `coins are lit` gives every coin a property when it is told, and when it is asked is only about the class.
+
 A pattern's level is its precedence. From the tightest, they are `primary`, `postfix`, `call`, `infix`, `multiplicative`, `additive`, `clause`, `comparison`, `not`, `and`, `or`, `assignment` and `statement`; the top of `kernel.cai` says what goes at each. A hole at the edge of a pattern, of the pattern's own group, takes only what binds at least as tightly. Operators are left associative. A `match` that doesn't say is `statement` if it is open at an edge, and `primary` if it is closed at both ends. So `count of things + 1` adds to the count, and `flag is a and b` is `(flag is a) and b`.
 
 `level power is before multiplicative` adds a level, just tighter than that one, and `after` one just looser. It goes at the top level of a file, before the matches that use it.
@@ -361,7 +363,7 @@ The preposition is not checked: a rule about putting in the box also answers put
 
 ## Doing
 
-An action and what follows it is a fact. Told, it happens: `the guard takes the lamp`. Asked, it is true while that is going on: `if the guard is taking the lamp`, or `takes`. The plurals mean the same: `take`, `are taking`, `have taken`, `were taking`. With no subject it is about the player: `if taking the lamp`. There is no passive.
+An action and what follows it is a fact. Told, it happens: `the guard takes the lamp`. Asked, it is true while that is going on: `if the guard is taking the lamp`, or `takes`. `Take` means the same as `takes`. With no subject it is about the player: `if taking the lamp`. There is no passive.
 
 `player.take lamp` does it whether it is told or asked. Its answer is whether it worked: false if something stopped it in the trying or the doing. The action is found from the -ing form of `take`.
 

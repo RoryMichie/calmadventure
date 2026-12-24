@@ -278,6 +278,33 @@ Inky
 
 If something else in your story has the same name as a plural, such as a variable called `cards`, the name means that instead.
 
+### Things that are several
+
+Write `are`, `were`, `have` and `become` for `is`, `was`, `has` and `becomes` wherever they read better, in facts of your own too:
+
+```cas
+The guards are a person in the den
+the guards's pronouns are plural
+sleepy is an adjective
+weight is a property
+def (x) is heavy = x's weight > 100
+the guards's weight is 160
+if the guards are heavy and the guards are not sleepy, say "Clank."
+when the guards become sleepy, say "[The guards nods] off."
+when typing "sing", the guards are sleepy
+```
+```says
+Clank.
+```
+```play
+>sing
+The guards nod off.
+```
+
+Inside the brackets of a text, still write a verb after a name as it is with *she*, as with `nods` here. It is said as it should be.
+
+With a class, this is about the class and not each thing in it. `coins are shiny` makes every coin shiny that doesn't say otherwise, but `if coins are shiny` doesn't look at the coins.
+
 ### Choosing from a list
 
 `where` keeps the items of a list that a condition is true of. The condition is about each item, so there is no need to say what is flipped, or whose worth it is:
