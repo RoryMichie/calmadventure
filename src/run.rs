@@ -67,9 +67,9 @@ impl Vm {
         result
     }
 
-    /// Go into a call or a packet. Whatever comes back to itself has to go
-    /// through one of those.
-    fn deeper(&mut self) -> Result<(), Signal> {
+    /// Go into a call, a packet or a template. Whatever comes back to itself
+    /// has to go through one of those.
+    pub(crate) fn deeper(&mut self) -> Result<(), Signal> {
         if self.depth >= MAX_DEPTH {
             return fault("this went too deep; something is probably calling itself for ever");
         }

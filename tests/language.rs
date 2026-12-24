@@ -1322,6 +1322,13 @@ fn things_need_no_rooms() {
 }
 
 #[test]
+fn a_template_with_itself_in_it_is_a_mistake() {
+    let message = error("sign is \"x\"\nsign is \"[sign]!\"\nsay sign");
+    assert!(message.contains("went too deep"), "{message}");
+    assert_eq!(says("sign is \"x\"\nsign is text of \"[sign]!\"\nsay sign"), "x!\n");
+}
+
+#[test]
 fn the_sample_games_can_be_won() {
     for (story, script) in [
         (include_str!("../games/bedroom.cas"), "prepare"),

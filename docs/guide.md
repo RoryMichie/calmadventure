@@ -462,6 +462,61 @@ What goes at the end says how to choose:
 
 Each `[one of]` in your source keeps its own place, and there can be more brackets inside the choices.
 
+### Text as a value
+
+A quote with brackets in it is a template. The code in the brackets runs each time it is said, and not when you write it, store it or pass it to a routine. `text of` runs it now, and gives text that won't change.
+
+```cas
+gold is 5
+sign is "You have [gold] gold."
+receipt is text of sign
+def (x) shouted = "[x]!!!"
+
+gold is 9
+say sign shouted
+say receipt
+```
+```says
+You have 9 gold.!!!
+You have 5 gold.
+```
+
+So a routine that wraps text works on a template without knowing it is one. If it uses it twice, the code runs twice.
+
+A template can also have a blank to fill in. `@with-it` runs some code with `it` as whatever you give it:
+
+```cas
+def (template) with (x) = @with-it(x, {text of template})
+plaque is "Here lies [it]. [one of]Sadly[or]Finally[stopping]."
+
+say plaque with "Bob"
+say plaque with "Ann"
+```
+```says
+Here lies Bob. Sadly.
+Here lies Ann. Finally.
+```
+
+Don't leave out the `text of` or its braces: `it` is only Bob until that code is done, so the template has to be rendered by then.
+
+Nearly everything is said with `say`, so replacing it changes how the whole game talks:
+
+```cas
+drunk is false
+replace match say (text) = @print-line(if drunk {"[text] *hic*"} else {text})
+when typing "drink", drunk is true
+when typing "sing", say "La la la."
+```
+```play
+>sing
+La la la.
+>drink
+>sing
+La la la. *hic*
+```
+
+Setting a variable to a template that has the same variable in it, as in `sign is "[sign]!"`, makes one that contains itself, and saying it is an error. Use `sign is text of "[sign]!"`.
+
 ## Actions
 
 An action is something a person or thing does. Unlike a routine, it can be tried, refused, noticed and remembered.

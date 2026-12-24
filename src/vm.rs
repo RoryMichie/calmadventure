@@ -642,6 +642,8 @@ impl Vm {
                 self.render_into(&value, out, saying)?;
             }
             Value::Quote { parts, it } => {
+                // One can have itself in it
+                self.deeper()?;
                 let outer = self.world.it.clone();
                 if let Some(it) = it {
                     self.world.it = Some(Value::Object(*it));
@@ -657,6 +659,7 @@ impl Vm {
                     let result = self.render_into(part, out, saying);
                     if result.is_err() {
                         self.world.it = outer;
+                        self.depth -= 1;
                         return result;
                     }
                     let before = out[..from].trim_end_matches(['"', '\'']);
@@ -669,6 +672,7 @@ impl Vm {
                     }
                 }
                 self.world.it = outer;
+                self.depth -= 1;
             }
         }
         Ok(())
