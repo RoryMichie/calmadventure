@@ -91,7 +91,7 @@ def in text-part: [first time](memory: memory)(parts: many text-part)[only] = {i
 // the rest is for the order to use.
 def chosen from (choices), (order), (memory) {
   let state be @peek(@variable-address(memory))
-  unless @only-asking() {
+  unless @read-only() {
     state is next choice order after state of count of choices
     @poke(@variable-address(memory), state)
   }
@@ -99,7 +99,7 @@ def chosen from (choices), (order), (memory) {
 }
 def nothing said by (memory) {
   let before be @peek(@variable-address(memory))
-  unless @only-asking(), @poke(@variable-address(memory), true)
+  unless @read-only(), @poke(@variable-address(memory), true)
   before is nothing
 }
 def last choice in (state) = if state is empty {0} else {first of state}
@@ -153,10 +153,10 @@ def random item of (items) = @nth(items, @random(1, @count(items)))
 // Building it with --release leaves this out.
 def the dice are fixed = @fix-random-seed()
 
-// Facts. A line of code tells, and anywhere else asks: "gold is 5" on a
-// line makes it so, and "if gold is 5" finds out. A fact says how to do
-// each: what to ask, what to do to make it so, and what to do to make it
-// not so. One that leaves out either of the last two can't be told.
+// Facts. As a statement, "gold is 5" makes it true. As an expression, as in
+// "if gold is 5", it tests whether it is. A @fact has code for each: to
+// evaluate it, to assert it (make it true) and to retract it (make it false).
+// Without either of the last two, using it in that way is an error.
 
 def at comparison: (where: closure) is (value) = @fact(@equal(where, value), @poke(@address-of(where), value))
 def at comparison: (x) < (y) = @less(x, y)
@@ -166,7 +166,7 @@ def at comparison: (x) >= (y) = @not(@less(x, y))
 def at comparison: (items) contains (x) = @contains(items, x)
 def (items) is empty = @equal(@count(items), 0)
 
-// Facts joined up. Told, "and" makes both so, and "not" makes one not so.
+// Facts joined up. Asserting "and" asserts both, and asserting "not" retracts.
 // A fact can call something by a name, as in "someone (called thief)", for
 // what comes after "and" and for the body to use. Either side of "or", and
 // anything with "not", keep such names to themselves, as they may not have
@@ -188,13 +188,13 @@ def stop = @stop()
 
 // Going through a list. Descriptions.cai adds: for each dog in the kennel (x).
 // The library itself uses "each of" further down, since the names it gives
-// things could be classes in a story.
+// items could be classes in a story.
 def at statement: for each/every (item: fresh) in (items) (body: tail using item) = @map(those in items, item, body)
 def at statement: for each/every (item: fresh) in (low) to (high) (body: tail using item) = @map(@range(low, high), item, body)
 def at statement: repeat (n) times (body: tail) = @map(@range(1, n), "", body)
 
-// A name for the rest of the block. It can be told to be something else,
-// as a variable can. What this gives is what it begins as.
+// A name for the rest of the block. A statement can change its value, as it
+// can a variable's. What this returns is the value it begins with.
 def at statement: let (name: local) be (value) = @closure(value)
 
 // Lists
@@ -228,7 +228,7 @@ def at call: each of (items) as (item: fresh) (body: tail using item) = @map(ite
 // one test is inside another.
 def at clause: (items) where (how: selection question) = chosen items by how
 // What a word stands for as a list. Objects.cai has all those of a class, and
-// world.cai has what is in a thing.
+// world.cai has what is in an object.
 def members of (items) = items
 def those in (items) = members of items
 
@@ -237,9 +237,9 @@ def those in (items) = members of items
 def in selection: (test: closure test) = @list(nothing, @closure(test))
 def chosen (items) by (how) = @filter(members of items, {@run(@nth(how, 2))})
 
-// What a list is narrowed by: anything that can be asked, joined up. This is
-// a group of its own so that objects.cai can add what is short for a question
-// about it: flipped, or worth > 3.
+// What a list is narrowed by: any expressions, joined up. This is a group of
+// its own so that objects.cai can add what is short for a test of "it":
+// flipped, or worth > 3.
 def in test at and: (x: closure test) and (y: closure test using x) = @and(x, y)
 def in test at or: (x: closure private test) or (y: closure private test) = @or(x, y)
 def in test at not: not (x: closure private test) = @not(x)
@@ -270,7 +270,7 @@ def in value-type: text = @list("text", "template")
 def in value-type: template = @list("template")
 def in value-type: bool = @list("bool")
 def in value-type: list = @list("list")
-def in value-type: thing = @list("thing")
+def in value-type: object = @list("object")
 def in value-type: closure = @list("closure")
 def in value-type: property = @list("property")
 def in value-type: variable = @list("variable")
@@ -279,7 +279,7 @@ def in value-type: stream = @list("stream")
 def type of (x) = @type(x)
 def at comparison: (x) is (article: a-or-an) (type: value-type) = @contains(type, @type(x))
 // On a line of its own this declares one, which has been done by the time
-// the line is told
+// the line runs
 def at comparison: (name: variable) is a (type: value-type) = @fact(@contains(type, @type(@peek(@variable-address(name)))), nothing)
 
 // Changing what a variable or a property is

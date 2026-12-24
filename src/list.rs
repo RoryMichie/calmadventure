@@ -46,7 +46,7 @@ fn sizes(world: &World, out: &mut String) {
     let heads: usize = defs().map(|d| size(&d.head) + size(&d.line)).sum();
     let things = size(&world.objects);
     let known = patterns + heads + things;
-    let _ = writeln!(out, "{whole} bytes before it is compressed: {things} of things, {patterns} of patterns, {heads} of where in the source things were, and {} of code and the rest.", whole.saturating_sub(known));
+    let _ = writeln!(out, "{whole} bytes before it is compressed: {things} of objects, {patterns} of patterns, {heads} of where in the source everything was, and {} of code and the rest.", whole.saturating_sub(known));
 }
 
 /// Everything in a story. `length` is how long its file is.
@@ -57,10 +57,10 @@ pub fn story(world: &World, length: usize) -> String {
     let thing = |id: u32| value(&Value::Object(id));
     let mut out = String::new();
     let used = world.defs.iter().filter(|d| !d.is_gone()).count();
-    let _ = writeln!(out, "{length} bytes, {} things, {} variables, {used} patterns.", world.objects.len(), world.variables.len());
+    let _ = writeln!(out, "{length} bytes, {} objects, {} variables, {used} patterns.", world.objects.len(), world.variables.len());
     sizes(world, &mut out);
 
-    out.push_str("\nThings\n");
+    out.push_str("\nObjects\n");
     for (id, object) in world.objects.iter().enumerate() {
         let _ = write!(out, "{id}: {}", object.name);
         if let Some(parent) = object.parent {
@@ -79,11 +79,11 @@ pub fn story(world: &World, length: usize) -> String {
     }
 
     for (index, watch) in world.watches.iter().enumerate() {
-        let each = if watch.each { ", of each thing" } else { "" };
+        let each = if watch.each { ", of each object" } else { "" };
         let _ = writeln!(out, "\nWatch {index}{each}: when {}, {}", value(&watch.test), value(&watch.body));
     }
     for (index, memory) in world.memories.iter().enumerate() {
-        let of = memory.only.map_or("each thing".into(), thing);
+        let of = memory.only.map_or("each object".into(), thing);
         let _ = writeln!(out, "\nMemory {index}, of {of}: {}", value(&memory.test));
     }
 

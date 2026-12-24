@@ -498,9 +498,9 @@ impl Game {
     fn types(&self, key: &Key) -> Vec<&'static str> {
         match relation(&self.vm.world, key) {
             Some(true) => vec![AUTOMATIC, "list"],
-            Some(false) => vec![AUTOMATIC, "thing", "nothing"],
+            Some(false) => vec![AUTOMATIC, "object", "nothing"],
             None => {
-                let mut types = vec![AUTOMATIC, "number", "text", "bool", "thing", "list", "nothing"];
+                let mut types = vec![AUTOMATIC, "number", "text", "bool", "object", "list", "nothing"];
                 if is_whole(&self.vm.world) {
                     types.extend(["template", "closure", "expression"]);
                 }
@@ -514,14 +514,14 @@ impl Game {
         let text = self.written(&value)?;
         let types = self.types(key);
         let world = &self.vm.world;
-        let mut things: Vec<(u32, &str)> = Vec::new();
-        if types.contains(&"thing") {
-            things = world.objects.iter().enumerate().map(|(id, object)| (id as u32, object.name.as_str())).collect();
-            things.sort_by_key(|(_, name)| name.to_lowercase());
+        let mut objects: Vec<(u32, &str)> = Vec::new();
+        if types.contains(&"object") {
+            objects = world.objects.iter().enumerate().map(|(id, object)| (id as u32, object.name.as_str())).collect();
+            objects.sort_by_key(|(_, name)| name.to_lowercase());
         }
-        let thing = if let Value::Object(id) = value { Some(id) } else { None };
-        let things: Vec<Json> = things.into_iter().map(|(id, name)| json!({ "id": id, "name": name })).collect();
-        Ok(json!({ "text": text, "is": value.type_name(), "types": types, "things": things, "thing": thing }))
+        let object = if let Value::Object(id) = value { Some(id) } else { None };
+        let objects: Vec<Json> = objects.into_iter().map(|(id, name)| json!({ "id": id, "name": name })).collect();
+        Ok(json!({ "text": text, "is": value.type_name(), "types": types, "objects": objects, "object": object }))
     }
 
     /// A value as it would be typed.
@@ -603,8 +603,8 @@ impl Game {
                 _ => format!("This can't be a {wanted} here."),
             });
         }
-        if let (Some(id), "thing" | AUTOMATIC) = (asked["thing"].as_u64(), wanted) {
-            return if (id as usize) < self.vm.world.objects.len() { Ok(Value::Object(id as u32)) } else { Err("There is no such thing.".into()) };
+        if let (Some(id), "object" | AUTOMATIC) = (asked["object"].as_u64(), wanted) {
+            return if (id as usize) < self.vm.world.objects.len() { Ok(Value::Object(id as u32)) } else { Err("There is no such object.".into()) };
         }
         let same = |was: &Value| self.written(was).is_ok_and(|written| written == text);
         if wanted == AUTOMATIC && same(old) {
@@ -612,7 +612,7 @@ impl Game {
         }
         let wanted = match (wanted, relation(&self.vm.world, key), old) {
             (AUTOMATIC, Some(true), _) | (AUTOMATIC, None, Value::List(_)) => "list",
-            (AUTOMATIC, Some(false), _) => if text.trim().is_empty() { "nothing" } else { "thing" },
+            (AUTOMATIC, Some(false), _) => if text.trim().is_empty() { "nothing" } else { "object" },
             (AUTOMATIC, None, Value::Text(_)) => "text",
             (AUTOMATIC, None, Value::Quote { .. }) => if is_whole(&self.vm.world) { "template" } else { "text" },
             (AUTOMATIC, None, Value::Code(_)) if is_whole(&self.vm.world) => "closure",
@@ -628,8 +628,8 @@ impl Game {
             },
             "text" => Value::Text(text.into()),
             "nothing" => Value::Nothing,
-            "thing" if text.trim().is_empty() => return Err("It needs the name of a thing.".into()),
-            "thing" => self.find(text)?.ok_or_else(|| format!("There is nothing called {}.", text.trim()))?,
+            "object" if text.trim().is_empty() => return Err("It needs the name of an object.".into()),
+            "object" => self.find(text)?.ok_or_else(|| format!("There is nothing called {}.", text.trim()))?,
             "list" => {
                 // Those that weren't touched stay as they are, whatever they
                 // look like
@@ -668,7 +668,7 @@ impl Game {
             plain_name(&object.name) == name || object.aliases.iter().any(|alias| plain_name(alias) == name)
         });
         match (found.next(), found.next()) {
-            (Some(_), Some(_)) => Err(format!("More than one thing is called {name}. Choose which from the list of things.")),
+            (Some(_), Some(_)) => Err(format!("More than one object is called {name}. Choose which from the list of objects.")),
             (Some(id), None) => Ok(Some(Value::Object(id as u32))),
             _ => Ok(None),
         }
@@ -702,7 +702,7 @@ impl Game {
             // Nearly anything can come next in a phrase
             sentence(why.split(" Expected ").next().unwrap_or(why))
         })?;
-        if run { vm.eval(&node, Mode::Ask).map_err(told) } else { Ok(Value::Code(Rc::new(Code::of(&node)))) }
+        if run { vm.eval(&node, Mode::Evaluate).map_err(told) } else { Ok(Value::Code(Rc::new(Code::of(&node)))) }
     }
 }
 
@@ -970,7 +970,7 @@ impl Events<'_> {
     fn is_plain(&self, index: usize) -> bool {
         match self.op(index) {
             Some(HOLE) => self.within(index).is_empty(),
-            Some(op) => op <= THING || matches!(op, HELD | PASSED | PLACE | PACKET),
+            Some(op) => op <= OBJECT || matches!(op, HELD | PASSED | PLACE | PACKET),
             None => false,
         }
     }
@@ -1033,7 +1033,7 @@ impl Events<'_> {
                 match (op, self.called(index).map(|call| &self.0[call].did)) {
                     (_, Some(Did::Call(def, values))) => call(*def, values, &mut place),
                     (CALL, _) => call(chunk.count(&mut at), &[], &mut place),
-                    (NOTHING | FALSE | TRUE | NUMBER | VALUE | THING, _) => {
+                    (NOTHING | FALSE | TRUE | NUMBER | VALUE | OBJECT, _) => {
                         answers = false;
                         event.came.as_ref().and_then(|came| came.as_ref().ok()).map_or(String::new(), |value| match value {
                             Value::Nothing => "nothing".into(),
@@ -1061,8 +1061,8 @@ impl Events<'_> {
         let came = match &event.came {
             Some(Ok(Value::Nothing)) => String::new(),
             // It is usually what the line has said already
-            Some(Ok(Value::Code(_))) if answers => ", answer a closure".into(),
-            Some(Ok(value)) if answers => format!(", answer {}", short(value)),
+            Some(Ok(Value::Code(_))) if answers => ", returned a closure".into(),
+            Some(Ok(value)) if answers => format!(", returned {}", short(value)),
             Some(Err(Signal::Fault(why))) => format!(", goes wrong: {}", why.lines().next().unwrap_or("")),
             Some(Err(Signal::Stop)) => ", stops".into(),
             Some(Err(Signal::Host(request))) => format!(", asks to {}", match request {

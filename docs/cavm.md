@@ -36,13 +36,11 @@ The main loop:
 
 | Here | In the language and its docs |
 | --- | --- |
-| object | thing |
 | class | class; an object used as another's prototype |
 | parameter | hole |
 | call | deploy; a call is a deployment |
-| result | answer |
+| result | return value |
 | production, nonterminal | pattern, group |
-| evaluate, assert, retract | ask, tell, tell not to be so |
 | environment | none; what lexical scope refers to |
 
 ## 2. Statistics
@@ -92,7 +90,7 @@ Static counts in `house.cas`. Core opcodes are 59% of the total, and 84 of them 
 | --- | --- |
 | `variable` | 9.1% |
 | `value` | 8.4% |
-| `thing` | 7.2% |
+| `object` | 7.2% |
 | `hole` | 6.5% |
 | `fact` | 5.4% |
 | `call` | 5.3% |
@@ -147,7 +145,7 @@ The standard library isn't compiled with each story. `build.rs` does it once, wh
 * A story can change what the library's own code means, by adding a pattern or a name that could be read there. Each pattern, name, verb and scope that is added is looked for in the text of the library's bodies, and a body that could have it is matched again from source. If it then comes to something else, or a definition was replaced, all of the library is checked again for what is told and can only be asked.
 * Anything new that matching can depend on has to be reported in the same way, by one of the `adding_` functions in `library.rs`. Forgetting that gives no error, only a story that does the wrong thing.
 
-`collide` is there to find that. It makes stories that define things in the library's own words, compiles each with the image and without, and compares everything they come to. Run it after any change to the matcher, or to what can be declared. The second number is a seed:
+`collide` is there to find that. It makes stories whose definitions use the library's own words, compiles each with the image and without, and compares everything they come to. Run it after any change to the matcher, or to what can be declared. The second number is a seed:
 
 ```
 cargo run --release --example collide -- 2000 1
@@ -205,7 +203,7 @@ number              i64
 text                immutable Unicode string
 template            list of parts, concatenated when rendered; optional `it` object
 closure             code + environment
-thing               object ID
+object              object ID
 property            property ID
 variable            global variable ID (a reference, not the contents)
 pointer             reference to a variable, an object's property, or a cell
@@ -236,7 +234,7 @@ nothing             ""
 bool                "true" or "false"
 number              decimal
 text                itself
-thing, property     its name
+object, property    its name
 variable, pointer   the value referred to, rendered
 closure             the result of calling it, rendered
 list                "a, b, and c"
@@ -256,26 +254,26 @@ struct World {
   groups: {name: [def]}           // nonterminal -> its productions
   scopes: {name: def}             // named sets of objects, for parsing
   levels: {name: i16}             // precedence levels added by the story
-  names: {text: thing | variable | property}
+  names: {text: object | variable | property}
   objects: [Object]
   variables: [value]
   cells: {u64: value}
   properties: [text]              // property names
   relations: [Relation]           // see 5.2
-  links: {(thing, property, thing): value}  // values carried by links, see 5.2
-  owners: {property: [thing]}     // classes a property is restricted to
-  plurals: {text: thing}          // second names for classes, used if `names` has none
+  links: {(object, property, object): value}  // values carried by links, see 5.2
+  owners: {property: [object]}    // classes a property is restricted to
+  plurals: {text: object}         // second names for classes, used if `names` has none
   it: value?                      // the implicit subject, see 5.4
-  mentioned: [thing]              // for resolving pronouns, latest last, at most 64
+  mentioned: [object]             // for resolving pronouns, latest last, at most 64
   random: u64                     // random number generator state
   seen: {u64}                     // hashes of source files already loaded
   story: u64                      // hash of all source; identifies the story
   fixed_dice: bool                // use a fixed random seed
-  verbs: {text: thing}            // action names
+  verbs: {text: object}           // action names
   turn: i64
   deeds: [Deed]                   // action history
   memories: [Memory]              // conditions whose history is recorded
-  remembered: {(memory, thing): turn}
+  remembered: {(memory, object): turn}
   watches: [Watch]                // see 7.7
   watching: bool                  // whether watches are active
 }
@@ -284,7 +282,7 @@ struct Object {
   name: text
   proper: bool                    // a proper name, so takes no article
   aliases: [text]
-  parent: thing?                  // its class
+  parent: object?                 // its class
   props: {property: value}
 }
 ```
@@ -426,8 +424,7 @@ A statement is asserted. An operand is evaluated. For example, given `x is y` de
 * as a statement, `x is 5` is asserted: assigns
 * `not x is 5` as a statement retracts it: faults, because that `fact` has no third operand
 
-Unless an entry says otherwise, a host call does the same when evaluated and asserted, and faults when retracted. The source calls the modes `Ask`, `Tell` and `Untell`.
-
+Unless an entry says otherwise, a host call does the same when evaluated and asserted, and faults when retracted.
 ### 7.2 Environments
 
 An environment is a chain of immutable frames, each mapping names to values. Calling a definition creates a frame with its parameters. `let` creates a frame with one name, bound to a cell. Lookup goes from the innermost frame outwards. Scope is lexical.
@@ -677,10 +674,10 @@ def in root: #play-start = say "Hello."
     2    value template ["Hello."]
 ```
 
-### thing
+### object
 
 ```
-5  thing  id:varint -> (thing)
+5  object  id:varint -> (object)
 ```
 
 Returns a reference to an object.
@@ -692,7 +689,7 @@ def in root: #play-start = say the lamp
 ```code
 #play-start
     0  @print-line
-    2    thing 1: lamp
+    2    object 1: lamp
 ```
 
 ### variable
@@ -1413,7 +1410,7 @@ Returns the name of the value's type, as listed in 4.1.
 say [@type(5), @type([5]), @type("5"), @type(item)]
 ```
 ```says
-number, list, template, and thing
+number, list, template, and object
 ```
 
 ### 12.3 Control flow
@@ -1598,7 +1595,7 @@ false
 60  deed  test perform? unmake? -> (any)  [lazy]
 ```
 
-Executes identically to `fact`. It marks an action, which has an effect each time it is asserted, where a `fact` establishes a state. The compiler tells them apart.
+Executes identically to `fact`. It marks an action, which has an effect each time it is asserted, where a `fact` establishes a state. The compiler treats the two differently.
 
 ```cas
 rung is false
@@ -1612,10 +1609,10 @@ Ding!
 It has rung.
 ```
 
-### tell
+### assert
 
 ```
-61  tell  x -> (any)  [lazy]
+61  assert  x -> (any)  [lazy]
 ```
 
 Asserts x, whatever the current mode. What is in a text is evaluated, so these differ:
@@ -1624,7 +1621,7 @@ Asserts x, whatever the current mode. What is in a text is evaluated, so these d
 x is 0
 say "[x is 5]"
 say x
-say "[@tell(x is 5)]Done."
+say "[@assert(x is 5)]Done."
 say x
 ```
 ```says
@@ -1666,7 +1663,7 @@ say the box's weight
 say @address-of(5)
 ```
 ```fails
-this can be asked, but not changed
+this can be read, but not changed
 ```
 
 ### variable-address
@@ -1690,10 +1687,10 @@ say score
 ### property-address
 
 ```
-64  property-address  object:thing key:property -> (pointer)
+64  property-address  object:object key:property -> (pointer)
 ```
 
-Returns a pointer to a property of an object. `key` can also be a thing (5.3). `object` can be nothing if the property is in a relation; reading that gives nothing or an empty list.
+Returns a pointer to a property of an object. `key` can also be an object (5.3). `object` can be nothing if the property is in a relation; reading that gives nothing or an empty list.
 
 ```cas
 weight is a property
@@ -2074,7 +2071,7 @@ takes and take
 89  mention  object
 ```
 
-Moves the object to the end of `mentioned`, from which pronouns are resolved. Does nothing during parsing, or if the operand isn't a thing.
+Moves the object to the end of `mentioned`, from which pronouns are resolved. Does nothing during parsing, or if the operand isn't an object.
 
 ### mentioned
 
@@ -2095,17 +2092,17 @@ say @mentioned()
 coin and lamp
 ```
 
-### only-asking
+### read-only
 
 ```
-91  only-asking -> (bool)
+91  read-only -> (bool)
 ```
 
 Returns true if writes are forbidden at present (8.4). Library code uses it to skip updating internal state, such as which `[one of]` text comes next.
 
 ```cas
 use ministdlib.cai
-when typing "look", say @only-asking()
+when typing "look", say @read-only()
 ```
 ```play
 >look
@@ -2162,7 +2159,7 @@ grey
 ### declare-object
 
 ```
-94  declare-object  name:text -> (thing)  [writes]
+94  declare-object  name:text -> (object)  [writes]
 ```
 
 Creates an object, or finds the existing one, and returns it. A leading article is removed. If there was none, the object is marked `proper`. Returns nothing if the name belongs to a variable, and faults if it belongs to a property.
@@ -2200,7 +2197,7 @@ say gold
 ### declare-verb
 
 ```
-96  declare-verb  name:text -> (thing)  [writes]
+96  declare-verb  name:text -> (object)  [writes]
 ```
 
 `declare-object`, and also registers the object in `verbs` under that name, so that the parser recognises it as an action or event.
@@ -2235,7 +2232,7 @@ coin
 ### instantiate
 
 ```
-98  instantiate  class:thing -> (thing)  [writes]
+98  instantiate  class:object -> (object)  [writes]
 ```
 
 Creates an object whose class is `class`, with the same name, and returns it.
@@ -2253,7 +2250,7 @@ false
 ### set-class
 
 ```
-99  set-class  object:thing class:thing -> (thing)  [writes]
+99  set-class  object:object class:object -> (object)  [writes]
 ```
 
 Sets the object's class, and returns the object. Faults if this would create a cycle.
@@ -2275,7 +2272,7 @@ Sharp.
 100  is-instance  object class -> (bool)  [eval only]
 ```
 
-Returns true if `object` is `class`, or inherits from it directly or indirectly. False if either operand isn't a thing.
+Returns true if `object` is `class`, or inherits from it directly or indirectly. False if either operand isn't an object.
 
 ```cas
 weapon is a subclass of item
@@ -2289,7 +2286,7 @@ true and false
 ### instances
 
 ```
-101  instances  class:thing -> (list)
+101  instances  class:object -> (list)
 ```
 
 Returns every object that inherits from `class`, directly or indirectly, except `class` itself. Subclasses are included, since they are objects.
@@ -2307,7 +2304,7 @@ weapon and sword
 
 ```
 102  it -> (any)
-103  set-it  object:thing -> (thing)  [writes]
+103  set-it  object:object -> (object)  [writes]
 ```
 
 Read and write the `it` register (5.4). `set-it` returns its operand.
@@ -2327,7 +2324,7 @@ lamp
 ### name
 
 ```
-104  name  object:thing -> (text)
+104  name  object:object -> (text)
 ```
 
 Returns the object's display name, without an article.
@@ -2343,7 +2340,7 @@ red pen
 ### proper
 
 ```
-105  proper  object:thing -> (bool)
+105  proper  object:object -> (bool)
 ```
 
 Returns whether the object has a proper name.
@@ -2360,7 +2357,7 @@ false and true
 ### rename
 
 ```
-106  rename  object:thing name:text proper:bool?  [writes]
+106  rename  object:object name:text proper:bool?  [writes]
 ```
 
 Sets the display name, and the `proper` flag if given. The identifier used in source is unaffected.
@@ -2379,7 +2376,7 @@ true
 ### alias
 
 ```
-107  alias  object:thing name:text  [writes]
+107  alias  object:object name:text  [writes]
 ```
 
 Adds a name by which the player can refer to the object.
@@ -2477,10 +2474,10 @@ You jump.
 ### retry
 
 ```
-113  retry  report:list answer -> (any)
+113  retry  report:list choice -> (any)
 ```
 
-Takes a parse failure report (8.5), replaces tokens 5 to 6 of its stream with one token representing `answer`, and executes the result. After "Which do you mean?", this reruns the command with the chosen object. This story chooses the first without asking:
+Takes a parse failure report (8.5), replaces tokens 5 to 6 of its stream with one token representing `choice`, and executes the result. After "Which do you mean?", this reruns the command with the chosen object. This story always chooses the first:
 
 ```cas
 use stdlib.cai
@@ -2827,7 +2824,7 @@ true and true
 ### was-true-since
 
 ```
-129  was-true-since  object:thing memory:number turn:number -> (bool)  [eval only]
+129  was-true-since  object:object memory:number turn:number -> (bool)  [eval only]
 ```
 
 Returns true if a memory's condition (7.7) is true of the object now, or was at any time since that turn. `memory` is an index assigned by the compiler. Implements `the lamp was lit`.
@@ -2850,7 +2847,7 @@ true
 ### past-of
 
 ```
-130  past-of  action:thing participle:text  [writes]
+130  past-of  action:object participle:text  [writes]
 ```
 
 Registers an irregular past participle for an action, so that `has shewn` parses as `showing`.
@@ -3078,7 +3075,7 @@ hello
 ### declare-owner
 
 ```
-146  declare-owner  property class:thing  [writes]
+146  declare-owner  property class:object  [writes]
 ```
 
 Restricts a property to instances of a class. Called again for the same property, it adds another class. Setting the property on any other object to a value other than nothing or false then faults. In compilation that is reported once everything has been read, with the line that set it, so the class can be declared later. Reading it isn't restricted.
@@ -3100,7 +3097,7 @@ the mat's suit is "hearts"
 ### declare-plural
 
 ```
-147  declare-plural  class:thing plural:text? -> (thing)  [writes]
+147  declare-plural  class:object plural:text? -> (object)  [writes]
 ```
 
 Gives a class a second name, which is looked up in source only when nothing else has that name. Without a plural, the usual English one is worked out. Returns the class. `card is a class` compiles to a call of this and `declare-object`.

@@ -1,6 +1,6 @@
 // What any game played by typing needs: commands, turns, undo and the like,
 // and something to say about a line that makes no sense. It needs only
-// kernel.cai and knows nothing of things or rooms. A story using it through
+// kernel.cai and knows nothing of objects or rooms. A story using it through
 // ministdlib.cai changes what is here with "replace def":
 //
 //   introduction                 what is done and said as play begins
@@ -66,7 +66,7 @@ def in always: restore = @restore()
 def in always: again/g = repeat last command
 def repeat (what) = if what is nothing, say "There is nothing to repeat." else @execute(what)
 
-// A question answered there and then: let name be ask "What's your name?"
+// Returns the line the player types next: let name be ask "What's your name?"
 def ask (question) {
   say question
   @input()

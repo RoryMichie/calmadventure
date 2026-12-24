@@ -112,7 +112,7 @@ fn everything_is_in_the_tree() {
         assert_eq!(game.line(&below(&LAMP, "also called")), "also called, lantern");
         // A thing is inside whatever has it, and so on for ever
         let round = ["entity", "room", "den", "contents", "lamp", "location", "contents", "lamp", "location", "up"];
-        assert_eq!(game.line(&round), "up, thing, attic");
+        assert_eq!(game.line(&round), "up, object, attic");
         // and so is a pattern
         let pile = ["pattern pile", "phrase", "(x) + (y)", "x, hole, phrase", "(x) * (y)", "y, hole, phrase", "if (test: question) (body: tail using test),"];
         assert!(game.line(&pile).ends_with(", kernel.cai line 183"));
@@ -142,11 +142,11 @@ fn things_can_be_changed() {
 
         // Both ends of a relation stay in step
         let location = below(&LAMP, "location");
-        assert_eq!(game.set(&location, "automatic", "The Box").0, "location, thing, box");
+        assert_eq!(game.set(&location, "automatic", "The Box").0, "location, object, box");
         assert_eq!(game.line(&["entity", "item", "container", "box", "contents"]), "contents, list, lamp");
         assert_eq!(game.set(&location, "automatic", "the moon").0, "There is nothing called the moon.");
         assert_eq!(game.set(&location, "number", "4").0, "This can't be a number here.");
-        assert!(game.set(&["entity", "item", "container", "box", "location"], "thing", "box").0.contains("can't lead back to itself"));
+        assert!(game.set(&["entity", "item", "container", "box", "location"], "object", "box").0.contains("can't lead back to itself"));
         assert_eq!(game.set(&["entity", "item", "container", "box", "contents", "lamp"], "nothing", "").0, "1, gone");
         assert_eq!(game.line(&[&LAMP[..], &["not set", "location"]].concat()), "location, nothing");
         assert_eq!(game.set(&[&BOB[..], &["not set", "liking"]].concat(), "automatic", "Ann, player").0, "liking, list, Ann, player");
@@ -189,18 +189,18 @@ fn the_last_turn_can_be_gone_over() {
         all(game, "turn", &mut found);
         // The same answer was given again, and the dice fell the same way
         let has = |what: &dyn Fn(&str) -> bool| assert!(found.values().any(|text| what(text)), "{found:#?}");
-        has(&|text| text == "@input, answer \"Viv\"");
-        has(&|text| text.starts_with("a random number from 1 to 1000000, answer ") && text.contains(&number));
+        has(&|text| text == "@input, returned \"Viv\"");
+        has(&|text| text.starts_with("a random number from 1 to 1000000, returned ") && text.contains(&number));
         has(&|text| text.starts_with("say "));
         // Its command is a deployment, with holes, and with what it deployed
         let turn = game.open("turn")[1]["key"].as_str().unwrap().to_string();
         let command = game.open(&turn)[0].clone();
-        assert_eq!(command["text"], "ask, answer true, commands.cai line 43");
+        assert_eq!(command["text"], "ask, returned true, commands.cai line 43");
         let command = command["key"].as_str().unwrap();
         assert_eq!(game.texts(command), ["holes", "deployed"]);
         let inside: Vec<String> = game.open(command).iter().map(|node| node["key"].as_str().unwrap().into()).collect();
         assert_eq!(game.texts(&inside[0]), ["line: ask"]);
-        assert_eq!(game.texts(&inside[1]), ["obey ask, answer true, parser.cai line 9"]);
+        assert_eq!(game.texts(&inside[1]), ["obey ask, returned true, parser.cai line 9"]);
         // and that made no difference to the game
         assert!(game.0.turn("ask").contains("Viv"));
 
@@ -232,7 +232,7 @@ fn typing_finds_what_is_closest() {
         let last = |way: Vec<String>| way.last().cloned().unwrap_or_default();
         // Beside it, then inside it, then inside the others
         assert_eq!(game.find(&LAMP, "b", 0), ["entity", "item", "container", "box"]);
-        assert_eq!(game.find(&LAMP, "loc", 0), ["entity", "item", "lamp", "location, thing, den"]);
+        assert_eq!(game.find(&LAMP, "loc", 0), ["entity", "item", "lamp", "location, object, den"]);
         // Further out, and into what nobody has opened
         assert_eq!(game.find(&LAMP, "gold", 0), ["variable pile", "gold, number, 2"]);
         assert_eq!(game.find(&["variable pile", "gold"], "HEALTH", 0), ["entity", "item", "gen-actor", "person", "Bob", "health, number, 10"]);
@@ -240,9 +240,9 @@ fn typing_finds_what_is_closest() {
         // Another thing is followed only from where it is referred to, and
         // what is beside it counts even where the tree has gone round
         let location = below(&LAMP, "location");
-        assert_eq!(game.find(&location, "contents", 0), ["entity", "item", "lamp", "location, thing, den", "contents, list, player, lamp, box, Bob"]);
+        assert_eq!(game.find(&location, "contents", 0), ["entity", "item", "lamp", "location, object, den", "contents, list, player, lamp, box, Bob"]);
         let round = [&location[..], &["contents", "lamp", "description"]].concat();
-        assert_eq!(game.find(&round, "location", 0)[4..], ["contents, list, player, lamp, box, Bob", "lamp", "location, thing, den"]);
+        assert_eq!(game.find(&round, "location", 0)[4..], ["contents, list, player, lamp, box, Bob", "lamp", "location, object, den"]);
         // A letter goes on to another, and more than one can stay
         assert_ne!(last(game.find(&LAMP, "l", 0)), "lamp");
         assert_eq!(game.find(&LAMP, "la", 0), ["entity", "item", "lamp"]);
@@ -274,7 +274,7 @@ fn a_line_can_be_tried() {
         assert!(put[1].1.contains(&"put down (item: each held): stopped at \"lamp\", and wanted down".into()), "{put:?}");
         assert!(put[1].1.iter().any(|text| text.starts_with("put (item: each held) on/onto (box: reachable): stopped at \"lamp\", and wanted something in held")), "{put:?}");
         // None of it happened
-        assert_eq!(game.line(&below(&LAMP, "location")), "location, thing, den");
+        assert_eq!(game.line(&below(&LAMP, "location")), "location, object, den");
         assert_eq!(game.line(&["variable pile","turns"]), "turns, number, 0");
     });
 }
@@ -288,7 +288,7 @@ fn what_nearly_won_says_why_it_lost() {
         let nodes = game.ask(json!({ "read": "rub lamp" }))["nodes"].as_array().unwrap().clone();
         assert_eq!(nodes[1]["text"], "Fits too, but loses");
         let lost = game.texts(nodes[1]["key"].as_str().unwrap());
-        assert_eq!(lost, ["rub lamp: the other has more things named in full, 1 to 0"]);
+        assert_eq!(lost, ["rub lamp: the other has more objects named in full, 1 to 0"]);
     });
 }
 

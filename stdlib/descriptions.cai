@@ -1,7 +1,7 @@
 // Descriptions: someone, a treasure, some visible person other than the
-// player. One is a pattern for things, as a hole is for words, and means a
-// test of what "it" is. Asking matches things against it. Telling needs a
-// thing, so there it has to be made into one, with "random".
+// player. One is a pattern for objects, as a hole is for words, and its value
+// is a test of "it". An expression tests objects with it. A statement needs a
+// particular object, so there one has to be picked, with "random".
 
 def in some: a/an/some/any
 
@@ -62,8 +62,8 @@ def in that-is: that are
 def in that-is: whose
 
 def in each-of: (all: all-of) = all
-def in each-of: (what: closure sort-of) in (place: phrase up to call) = @filter(only things of those in place, what)
-def in each-of: (what: closure sort-of) in (place: phrase up to call) (joined: that-is) (test: closure test question) = @filter(@filter(only things of those in place, what), test)
+def in each-of: (what: closure sort-of) in (place: phrase up to call) = @filter(only objects of those in place, what)
+def in each-of: (what: closure sort-of) in (place: phrase up to call) (joined: that-is) (test: closure test question) = @filter(@filter(only objects of those in place, what), test)
 def in each-of: (all: all-of) (joined: that-is) (test: closure test question) = @filter(all, test)
 def in each-of: (what: closure sort-of) (joined: that-is) (found: placed question) = @filter(found, what)
 
@@ -71,14 +71,14 @@ def at call: all (what: each-of question) = what
 def at statement: for each/every (what: each-of) (body: tail) = @map(what, body)
 def at statement: for each/every (what: each-of) ((name: fresh)) (body: tail using name) = @map(what, name, body)
 
-def only things of (items) {
-  unless items is empty or first of items is a thing {
-    @panic("[first of items] isn't a thing, so it can't be of a class. To go through a list of anything else, use a name that isn't a class: for each x in L")
+def only objects of (items) {
+  unless items is empty or first of items is an object {
+    @panic("[first of items] isn't an object, so it can't be of a class. To go through a list of anything else, use a name that isn't a class: for each x in L")
   }
   items
 }
 
-// Those that don't say which thing. World.cai has traits that end in a place,
+// Those that could fit several objects. World.cai has traits that end in a place,
 // which are clauses, so that in "putting an item in the box" the box is the
 // second noun. Each way of adding a trait is written so that there is only
 // one way to read several of them.
@@ -94,7 +94,7 @@ def in indefinite at postfix: (what: closure indefinite up to postfix) (more: cl
 def in indefinite at clause: (what: closure indefinite) (more: closure trait after postfix) = @and(what, more)
 def in indefinite at clause: (what: closure indefinite after postfix) (more: closure trait up to postfix) = @and(what, more)
 
-// One made into a thing: someone random in the den, a random lit lamp
+// One object picked with one: someone random in the den, a random lit lamp
 
 def in chosen at primary: someone random = @is-instance(it, person)
 def in chosen at primary: something random = @is-instance(it, entity)
@@ -109,23 +109,23 @@ def one of (items) {
   random item of items
 }
 
-// Either those or a particular thing. A class stands for all of it. Asked,
-// a description is a test of "it". Told, it is the thing itself.
+// Either those or a particular object. A class stands for all of it.
+// Evaluated, a description is a test of "it". Asserted, it is the object.
 
 def at comparison: (x) suits (wanted) = @or(@is-instance(x, wanted), @equal(x, wanted))
 def in description at primary: (one: phrase up to postfix) = @fact(it suits one, one)
 def in description at postfix: (what: closure indefinite up to postfix) = @fact(what, no telling which)
 def in description at clause: (what: closure indefinite after postfix) = @fact(what, no telling which)
 def in description at clause: (what: closure chosen after postfix) = @fact(what, one of (all instances of entity where what))
-def no telling which = @panic("this could be about any of several things, and making it so needs to know which one. To pick one, say random: a random treasure, someone random")
+def no telling which = @panic("this could be about any of several objects, and a statement needs a particular one. To pick one, say random: a random treasure, someone random")
 
-// Asking about one asks whether there is such a thing: if someone visible
-// is asleep. Telling works for a class alone, and is about the class:
-// "A dog is an item" and "a dog is fierce". A description on the next line
-// is then of that.
+// A fact about one is true if any object fits: if someone visible is asleep.
+// It can only be a statement if the description is a class alone, and is then
+// about the class: "A dog is an item" and "a dog is fierce". A description on
+// the next line is then of that.
 
 def at comparison: (what: closure indefinite) (fact: closure its phrase using what) = @fact(there is one of (all instances of entity) where {what and fact}, {
-  let meant be @tell(what)
+  let meant be @assert(what)
   @with-it(meant, fact)
   @set-it(meant)
 })

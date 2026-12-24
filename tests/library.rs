@@ -66,7 +66,7 @@ fn patterns_can_change_the_library() {
 
 #[test]
 fn definitions_can_be_replaced() {
-    assert_eq!(same(&["replace def no answer = 5", "replace def say (text) = @print(text)"]), 0);
+    assert_eq!(same(&["replace def no value = 5", "replace def say (text) = @print(text)"]), 0);
 }
 
 #[test]
@@ -165,6 +165,6 @@ fn nothing_else_is_written_over() {
 
 #[test]
 fn mistakes_come_to_the_same() {
-    let wrong = ["replace def no answer = @print(5) @print(6)", "def in root: #status = 5\nsay lmap", "#quite new is 5"];
+    let wrong = ["replace def no value = @print(5) @print(6)", "def in root: #status = 5\nsay lmap", "#quite new is 5"];
     assert_eq!(same(&wrong), 3);
 }

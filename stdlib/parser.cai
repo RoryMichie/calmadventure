@@ -1,9 +1,9 @@
-// Commands about things: what the player's words can mean, where things are
-// looked for, doing something to several at once, and asking which was meant.
+// Commands about objects: what the player's words can mean, the scopes objects
+// are looked for in, commands for several at once, and "Which do you mean?".
 // Commands.cai has what doesn't depend on there being any. Nothing here
 // leads to the phrase group, so nothing typed can be code.
 
-pending is a variable // a report of the line a question was asked about
+pending is a variable // a report of the line that "Which do you mean?" was about
 last noun is a variable
 
 replace def obey (line) {
@@ -18,9 +18,9 @@ replace def obey (line) {
   }
 }
 
-// A command given several things is done to each in turn, all in one turn
-// of play, with the thing's name before whatever is said. A list of them
-// has the thing, and a closure that does it to that one.
+// A command given several objects is run for each in turn, all in one turn
+// of play, with the object's name before whatever is printed. Each item of
+// the list has the object, and a closure of the command for it alone.
 
 def do each of (several) {
   each of several as one {
@@ -41,18 +41,18 @@ def in and-more: and
 def in and-more: ,
 def in and-more: , and
 
-// An answer to "Which do you mean"
+// The player's reply to "Which do you mean?"
 
-def things choice = if pending is nothing, empty list else @nth(pending, 4)
+def scope choice = if pending is nothing, empty list else @nth(pending, 4)
 def in root: #command-start (answer: choice) #command-end = @retry(pending, answer)
 
-// Where the things a command names are looked for. A hole such as
-// [item: visible] looks in "things visible", and a story can make its own.
-// World.cai has more of them: held, reachable, ground and directions.
+// Scopes: lists of the objects that a command can name. The hole in
+// [item: visible] takes an object from "scope visible", and a story can define
+// more. World.cai has held, reachable, ground and directions.
 
-def things visible = everything visible
+def scope visible = everything visible
 // What "all" means in one of those, where it isn't everything there
-def things all-visible = everything visible where it is not player
+def scope all-visible = everything visible where it is not player
 
 def in pronoun: me/myself/self = player
 def in pronoun: it = last noun
@@ -74,4 +74,4 @@ replace def misunderstand (report) {
   }
 }
 
-def alternatives (things) = @english-list(each of things as one, definite name of one, "or")
+def alternatives (items) = @english-list(each of items as one, definite name of one, "or")

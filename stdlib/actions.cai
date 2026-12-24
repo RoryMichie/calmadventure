@@ -1,9 +1,9 @@
-// Events, actions, and the rules that answer them.
+// Events, actions, and the rules that run when they happen.
 //
-// Doing something is a fact like any other. Told, it happens: the guard
-// takes the lamp. Asked, it is true while it is being done: if the guard is
-// taking the lamp. With nobody mentioned it is about the player: when
-// taking the lamp.
+// An action is a fact like any other. As a statement, "the guard takes the
+// lamp" performs it. As an expression, "the guard is taking the lamp" is true
+// while it is being performed. With nobody mentioned it is about the player:
+// when taking the lamp.
 //
 // An action goes through these, and a rule can be about any of them:
 //
@@ -35,7 +35,7 @@ failing-rules is a property
 def in declaration: (name: fresh) is an event = @declare-verb(name)
 def in declaration: (name: fresh) is an action of (who: rest) = @declare-verb(name)
 def at comparison: (what) is an action of (who) = what is an action and what's performer is who
-// "Act is taking" asks whether act is doing it, so an action is put in a
+// "Act is taking" is true if act is performing it, so an action is put in a
 // variable with: act is the action taking
 def the action (act) = act
 // An action's words can't be a verb for a relation as well, since "Bob takes
@@ -50,9 +50,9 @@ actor is a variable
 noun is a variable
 second noun is a variable
 
-// The same again, with what is going on. These are what facts ask about,
-// and are as they were while the past is being asked about, so that "the
-// player has taken the noun" can still mean the noun of now.
+// The same again, with what is going on. Facts about actions are evaluated
+// with these. During a search of the past they hold what was going on then,
+// so that in "the player has taken the noun", the noun is still that of now.
 
 happening is a variable
 doer is a variable
@@ -61,53 +61,54 @@ done with is a variable
 stage is a variable
 replaced is a bool // whether a rule did it instead of the usual ones
 
-// What is being done, in the four forms it comes in. Told, one of these is
-// a list of the action and what it is done to and with.
+// What is being done, in the four forms it comes in. Evaluated, one of these
+// is a test. Asserted, it returns a list of the action and what it is done to
+// and with.
 
 def in preposition: to/with/in/on/into/onto/from/about
 
-def in objects: (what: closure description up to postfix) = @fact(@with-it(done to, what), @list(@tell(what), nothing))
-def in objects: (between: preposition) (other: closure description up to postfix) = @fact(@with-it(done with, other), @list(nothing, @tell(other)))
-def in objects: (what: closure description up to postfix) (between: preposition) (other: closure description up to postfix using what) = @fact(@and(@with-it(done to, what), @with-it(done with, other)), @list(@tell(what), @tell(other)))
+def in objects: (what: closure description up to postfix) = @fact(@with-it(done to, what), @list(@assert(what), nothing))
+def in objects: (between: preposition) (other: closure description up to postfix) = @fact(@with-it(done with, other), @list(nothing, @assert(other)))
+def in objects: (what: closure description up to postfix) (between: preposition) (other: closure description up to postfix using what) = @fact(@and(@with-it(done to, what), @with-it(done with, other)), @list(@assert(what), @assert(other)))
 
 def in doing-it: (act: doing) = @equal(happening, act)
 def in doing-it: (act: doing) (objects: closure objects) = @and(@equal(happening, act), objects)
 def in does-it: (act: does) = @fact(@equal(happening, act), @list(act, nothing, nothing))
-def in does-it: (act: does) (objects: closure objects) = @fact(@and(@equal(happening, act), objects), @concat-lists(@list(act), @tell(objects)))
+def in does-it: (act: does) (objects: closure objects) = @fact(@and(@equal(happening, act), objects), @concat-lists(@list(act), @assert(objects)))
 def in do-it: (act: do) = @fact(@equal(happening, act), @list(act, nothing, nothing))
-def in do-it: (act: do) (objects: closure objects) = @fact(@and(@equal(happening, act), objects), @concat-lists(@list(act), @tell(objects)))
+def in do-it: (act: do) (objects: closure objects) = @fact(@and(@equal(happening, act), objects), @concat-lists(@list(act), @assert(objects)))
 def in done-it: (act: done) = @equal(happening, act)
 def in done-it: (act: done) (objects: closure objects) = @and(@equal(happening, act), objects)
 
-// Doing it, and asking whether it is being done
+// Performing it, and testing whether it is being performed
 
-def at call: asked (who: closure) about (what: closure) = @and(@with-it(doer, who), what)
-def at call: asked trying (who: closure) about (what: closure) = @and(@trigger-tag("trying"), asked who about what)
-def at call: asked failing (who: closure) about (what: closure) = @and(@trigger-tag("failing"), @and(@equal(stage, "failing"), asked who about what))
+def at call: test of (who: closure) for (what: closure) = @and(@with-it(doer, who), what)
+def at call: trying test of (who: closure) for (what: closure) = @and(@trigger-tag("trying"), test of who for what)
+def at call: failing test of (who: closure) for (what: closure) = @and(@trigger-tag("failing"), @and(@equal(stage, "failing"), test of who for what))
 
-def at comparison: (who: closure description) (what: closure does-it using who) = @deed(asked who about what, perform @tell(what) by @tell(who))
-def at postfix: (who).(what: closure do-it) = perform @tell(what) by who
+def at comparison: (who: closure description) (what: closure does-it using who) = @deed(test of who for what, perform @assert(what) by @assert(who))
+def at postfix: (who).(what: closure do-it) = perform @assert(what) by who
 // This is looser than "is", so that "taking is an action" is about the
 // action
-def at not: (what: closure doing-it) = asked (it is player) about what
-def at comparison: (who: closure description) is (what: closure doing-it using who) = asked who about what
+def at not: (what: closure doing-it) = test of (it is player) for what
+def at comparison: (who: closure description) is (what: closure doing-it using who) = test of who for what
 
-def at comparison: trying to (what: closure do-it) = asked trying (it is player) about what
-def at comparison: (who: closure description) is trying to (what: closure do-it using who) = asked trying who about what
-def at comparison: (who: closure description) tries/try to (what: closure do-it using who) = asked trying who about what
+def at comparison: trying to (what: closure do-it) = trying test of (it is player) for what
+def at comparison: (who: closure description) is trying to (what: closure do-it using who) = trying test of who for what
+def at comparison: (who: closure description) tries/try to (what: closure do-it using who) = trying test of who for what
 
-def at comparison: failing to (what: closure do-it) = asked failing (it is player) about what
-def at comparison: (who: closure description) is failing to (what: closure do-it using who) = asked failing who about what
-def at comparison: (who: closure description) fails/fail to (what: closure do-it using who) = asked failing who about what
+def at comparison: failing to (what: closure do-it) = failing test of (it is player) for what
+def at comparison: (who: closure description) is failing to (what: closure do-it using who) = failing test of who for what
+def at comparison: (who: closure description) fails/fail to (what: closure do-it using who) = failing test of who for what
 
-// Asking about the past. "Was" is about this turn, unless it says how far
+// Facts about the past. "Was" is about this turn, unless it says how far
 // back to go, and "has" is about any time so far.
 
 def in window: ever = 0
 def in window: in the last (n: phrase up to postfix) turns = @turn() - n + 1
 
 def the deed = @list(@address-of(happening), @address-of(doer), @address-of(done to), @address-of(done with))
-def at call: recalled (which) since (turn) (who: closure) about (what: closure) = @search-history(which, turn, the deed, {asked who about what})
+def at call: recalled (which) since (turn) (who: closure) about (what: closure) = @search-history(which, turn, the deed, {test of who for what})
 
 def at comparison: (who: closure description) has (what: closure done-it using who) = recalled "done" since 0 who about what
 def at comparison: (who: closure description) has (what: closure done-it using who) (since: window) = recalled "done" since since who about what
@@ -116,7 +117,7 @@ def at comparison: (who: closure description) was (what: closure doing-it using 
 def at comparison: (who: closure description) was trying to (what: closure do-it using who) = recalled "tried" since @turn() who about what
 def at comparison: (who: closure description) was trying to (what: closure do-it using who) (since: window) = recalled "tried" since since who about what
 
-// The past of anything else that can be asked with "is"
+// The past of any other fact that has "is" in it
 
 def at comparison: (x) was (fact: closure kept past phrase) = @was-true-since(x, fact, @turn())
 def at comparison: (x) was (fact: closure kept past phrase) (since: window) = @was-true-since(x, fact, since)
@@ -192,8 +193,8 @@ def at statement: (when: each-turn) unless (test: closure private question) (bod
 // Becoming. This is a moment too, but the library does nothing at it for a
 // rule to be instead of. All of them run, each time, straight after the
 // change.
-// A change is a list of what to watch: the fact, whether to ask it of each
-// thing, and what else has to be true at the time.
+// A change is a list of what to watch: the fact, whether to evaluate it for
+// each object, and what else has to be true at the time.
 
 def in change at comparison: (fact: closure becoming phrase) = @list(@list(@closure(fact), false, true))
 def in change at comparison: (what: closure indefinite) (fact: closure becoming its phrase using what) = @list(@list({it is not abstract and what and fact}, true, true))
@@ -223,9 +224,9 @@ def at statement: when (x: closure phrase up to clause) (how: relating) (what: c
 def at statement: when (x: closure phrase up to clause) (how: unrelating) (what: closure indefinite) (body: tail) = @watch({not (there is one of (linked to x by how) where @closure(what))}, body)
 def at statement: when (who: closure indefinite) (how: relating) (what: closure indefinite) (body: tail) = one end needs a name
 def at statement: when (who: closure indefinite) (how: unrelating) (what: closure indefinite) (body: tail) = one end needs a name
-def one end needs a name = @panic("a rule for when this starts has to say which thing is at one end or the other: when someone uses the ring, or when Bob uses something")
+def one end needs a name = @panic("a rule for when this starts has to name the object at one end or the other: when someone uses the ring, or when Bob uses something")
 
-// Performing. A deed is a list, as above. The answer is whether it worked:
+// Performing. A deed is a list, as above. This returns whether it worked:
 // false if a rule stopped it in the trying or the doing.
 
 def perform (deed) by (who) = perform @nth(deed, 1) by who on @nth(deed, 2) and @nth(deed, 3)
@@ -276,14 +277,14 @@ def set (act) by (who) on (what) and (other) {
   done with is other
 }
 def make sure of (x) {
-  if x is a thing and x is abstract, @panic("[@name(x)] is a class, and this needs to know which thing. To pick one, say: a random [@name(x)]")
+  if x is an object and x is abstract, @panic("[@name(x)] is a class, and this needs a particular object. To pick one, say: a random [@name(x)]")
 }
 
 def refuse (text) {
   say text
   stop
 }
-// The same, but only the player is told
+// The same, but it is only printed if the player is the one refused
 def refuse player (text) {
   if actor is player, say text
   stop
@@ -294,10 +295,10 @@ def refuse player (text) {
 def everything visible = all instances of entity
 def (x) is visible = @contains(everything visible, x)
 
-// What the player is told of something they did or saw done. It can be one
-// thing if they did it, and another if they saw it. This is for the usual
-// way of doing it, so when a rule has done it instead, what that says is
-// left to stand.
+// The text printed for an action the player did or saw done. There can be one
+// text if they did it, and another if they saw it. This is for the usual way
+// of doing it, so nothing is printed when a rule has done it instead, and that
+// rule prints its own.
 
 def done as usual = not replaced
 def report (text) {

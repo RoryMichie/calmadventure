@@ -83,7 +83,7 @@ pub const TRUE: u8 = 2;
 pub const NUMBER: u8 = 3;
 /// Any other value, by its number in the chunk.
 pub const VALUE: u8 = 4;
-pub const THING: u8 = 5;
+pub const OBJECT: u8 = 5;
 pub const VARIABLE: u8 = 6;
 /// What is in a hole, run.
 pub const HOLE: u8 = 7;
@@ -222,7 +222,7 @@ impl Assembler {
             Node::Literal(Value::Nothing) => out.push(NOTHING),
             Node::Literal(Value::Bool(truth)) => out.push(if *truth { TRUE } else { FALSE }),
             Node::Literal(Value::Number(number)) => plain(NUMBER, ((*number << 1) ^ (*number >> 63)) as u64),
-            Node::Object(id) | Node::Literal(Value::Object(id)) => plain(THING, *id as u64),
+            Node::Object(id) | Node::Literal(Value::Object(id)) => plain(OBJECT, *id as u64),
             Node::Literal(value) => {
                 let known = self.values.iter().position(|v| matches!((v, value), (Value::Text(a), Value::Text(b)) if a == b));
                 let index = known.unwrap_or_else(|| {
@@ -349,7 +349,7 @@ pub fn read(chunk: &Chunk, at: &mut usize, world: Option<&World>) -> Rc<Node> {
         TRUE => Node::Literal(Value::Bool(true)),
         NUMBER => Node::Literal(Value::Number(chunk.signed(at))),
         VALUE => Node::Literal(chunk.values[chunk.count(at)].clone()),
-        THING => Node::Object(chunk.number(at) as u32),
+        OBJECT => Node::Object(chunk.number(at) as u32),
         VARIABLE => Node::Variable(chunk.number(at) as u32),
         HOLE => Node::Local(chunk.name(at)),
         HELD => {
@@ -439,7 +439,7 @@ pub fn instruction(chunk: &Chunk, at: &mut usize, world: &World, packets: &dyn F
         TRUE => "true".into(),
         NUMBER => format!("number {}", chunk.signed(at)),
         VALUE => format!("value {}", show_value(&chunk.values[chunk.count(at)], world, packets)),
-        THING => format!("thing {}", show_value(&Value::Object(chunk.number(at) as u32), world, packets)),
+        OBJECT => format!("object {}", show_value(&Value::Object(chunk.number(at) as u32), world, packets)),
         VARIABLE => format!("variable {}", variable(chunk.number(at) as u32, world)),
         HOLE => format!("hole {}", chunk.name(at)),
         HELD | PASSED => {

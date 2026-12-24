@@ -1,4 +1,4 @@
-// The classes any story has, the player, and what things are called in text.
+// The classes any story has, the player, and what objects are called in text.
 // Nothing here is about where anything is: that begins with world.cai.
 
 entity is a class
@@ -10,19 +10,19 @@ the player is a person
 
 description is a property
 def at statement: description (text) = @poke(@property-address(@it(), description), text)
-def at comparison: (thing) is also called (word) = @alias(thing, word)
+def at comparison: (object) is also called (word) = @alias(object, word)
 
 // Names in text: [the lamp], [the lamp's], [a lamp]. One declared with no
 // article, as Bob is, is given none. A verb in the brackets goes with the
 // name: [the actor takes] is "you take" or "the guard takes".
 
-def in text-part: [the (thing: closure)] = {definite name of thing}
-def in text-part: [the (thing: closure)'s] = {possessive name of thing}
-def in text-part: [the (thing: closure) (verb: verb)] = {definite name of thing with verb}
-def in text-part: [a (thing: closure)] = {indefinite name of thing}
-def in text-part: [a (thing: closure) (verb: verb)] = {indefinite name of thing with verb}
-def in text-part: [an (thing: closure)] = {indefinite name of thing}
-def in text-part: [an (thing: closure) (verb: verb)] = {indefinite name of thing with verb}
+def in text-part: [the (object: closure)] = {definite name of object}
+def in text-part: [the (object: closure)'s] = {possessive name of object}
+def in text-part: [the (object: closure) (verb: verb)] = {definite name of object with verb}
+def in text-part: [a (object: closure)] = {indefinite name of object}
+def in text-part: [a (object: closure) (verb: verb)] = {indefinite name of object with verb}
+def in text-part: [an (object: closure)] = {indefinite name of object}
+def in text-part: [an (object: closure) (verb: verb)] = {indefinite name of object with verb}
 
 // What comes before its name instead of a or an, such as "some" or "the".
 // Declaring some milk sets it.
@@ -45,7 +45,7 @@ def possessive name of (x) = if x is player {pronoun 3 for x} else {@possessive(
 def definite name of (x) with (verb) = @concat-text(definite name of x, " ", agreement of verb with x, (x is several))
 def indefinite name of (x) with (verb) = @concat-text(indefinite name of x, " ", agreement of verb with x, (x is several))
 def (x) is several = x is player or (@is-instance(x, x) and x's pronouns is "plural")
-def (things) listed = @english-list(each of things as one, indefinite name of one)
+def (items) listed = @english-list(each of items as one, indefinite name of one)
 
 // Pronouns in text. They are written as they, whoever they are about, since
 // those are the only five that all differ: [they], [them], [their] hat, the
@@ -98,7 +98,7 @@ def in conjunction: nor = "nor"
 def in conjunction: yet = "yet"
 
 def agreement of (verb) with (x), (plural) {
-  unless @only-asking() {
+  unless @read-only() {
     last subject is x
     last agreement is plural
   }
@@ -113,7 +113,7 @@ def another verb (verb) {
 // Says nothing, and makes the pronouns after it about someone:
 // "[about the guard]As [they turn] round, [the guard sees] you."
 
-def in text-part: [about (thing: closure)] = {silent mention of thing}
+def in text-part: [about (object: closure)] = {silent mention of object}
 def silent mention of (x) {
   @mention(x)
   ""

@@ -62,7 +62,7 @@ impl Value {
             Value::Text(_) => "text",
             Value::Quote { .. } => "template",
             Value::Code(_) => "closure",
-            Value::Object(_) => "thing",
+            Value::Object(_) => "object",
             Value::Property(_) => "property",
             Value::Variable(_) => "variable",
             Value::Place(_) => "pointer",

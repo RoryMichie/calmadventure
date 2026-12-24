@@ -54,7 +54,7 @@ impl Score {
         } else if best.literal != self.literal {
             more("of its own letters", best.literal, self.literal)
         } else if best.exact != self.exact {
-            more("things named in full", best.exact, self.exact)
+            more("objects named in full", best.exact, self.exact)
         } else if best.guards != self.guards {
             more("conditions met", best.guards, self.guards)
         } else {
@@ -1438,7 +1438,7 @@ impl Matcher {
     /// marked with `Once`, as the player didn't name what is in it.
     fn several(&mut self, vm: &mut Vm, pos: usize, scope: &Name, locals: usize) -> Vec<(usize, Arg, Score)> {
         if !vm.world.scopes.contains_key(scope) {
-            self.fault = Some(Signal::Fault(format!("a hole can only say each of a scope, and there is no \"things {scope}\"")));
+            self.fault = Some(Signal::Fault(format!("a hole can only say each of a scope, and there is no \"scope {scope}\"")));
             return Vec::new();
         }
         let mut found: Vec<(usize, Arg, Score)> = Vec::new();

@@ -172,7 +172,7 @@ impl Vm {
                 self.world.it = Some(Value::Object(object));
             }
             self.put_named(named);
-            let result = self.run_in(body, Mode::Tell);
+            let result = self.run_in(body, Mode::Assert);
             self.world.it = outer;
             result?;
         }

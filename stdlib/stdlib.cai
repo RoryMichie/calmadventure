@@ -1,5 +1,5 @@
 // The standard library: the small one, and a world to go with it.
 
-use ministdlib.cai  // the language, things, actions, rules and commands
+use ministdlib.cai  // the language, objects, actions, rules and commands
 use world.cai       // rooms, what is in them, and the map
 use verbs.cai       // the usual actions

@@ -39,7 +39,7 @@ host_calls! {
     Not "not", Type "type",
     // Running
     If "if", While "while", Run "run", CatchStop "catch-stop", Stop "stop", Panic "panic", And "and", Or "or", Fact "fact",
-    Deed "deed", Tell "tell",
+    Deed "deed", Assert "assert",
     // Memory
     AddressOf "address-of", VariableAddress "variable-address", PropertyAddress "property-address", Peek "peek", Poke "poke",
     // Lists
@@ -48,7 +48,7 @@ host_calls! {
     Range "range", Without "without", Shuffle "shuffle", Sort "sort", Reverse "reverse",
     // English
     Indefinite "indefinite", EnglishList "english-list", Possessive "possessive",
-    SingularVerb "singular-verb", PluralVerb "plural-verb", Mention "mention", Mentioned "mentioned", OnlyAsking "only-asking",
+    SingularVerb "singular-verb", PluralVerb "plural-verb", Mention "mention", Mentioned "mentioned", ReadOnly "read-only",
     // The world
     DeclareVariable "declare-variable", DeclareProperty "declare-property", DeclareObject "declare-object",
     DeclareIfSet "declare-if-set", DeclareVerb "declare-verb", DeclareRelation "declare-relation", Instantiate "instantiate", SetClass "set-class",
@@ -85,7 +85,7 @@ impl HostCall {
     /// Whether it says when its arguments run, and how. These are how
     /// telling something reaches what it is made of.
     pub fn is_form(self) -> bool {
-        matches!(self, If | While | And | Or | Fact | Deed | Not | Run | Tell | CatchStop | AddressOf)
+        matches!(self, If | While | And | Or | Fact | Deed | Not | Run | Assert | CatchStop | AddressOf)
     }
 
     /// Whether it would change a snapshot, so can't happen while matching.
@@ -123,10 +123,10 @@ impl HostCall {
     /// Whether it can be run in this way.
     pub fn can(self, mode: Mode) -> bool {
         match mode {
-            Mode::Ask => true,
+            Mode::Evaluate => true,
             // These only answer, so there is nothing to tell them
-            Mode::Tell => !matches!(self, Less | Equal | Contains | IsInstance | Or | SearchHistory | WasTrueSince | JustHappened | Find),
-            Mode::Untell => matches!(self, WithIt | Peek | Map),
+            Mode::Assert => !matches!(self, Less | Equal | Contains | IsInstance | Or | SearchHistory | WasTrueSince | JustHappened | Find),
+            Mode::Retract => matches!(self, WithIt | Peek | Map),
         }
     }
 }
@@ -271,7 +271,7 @@ impl Vm {
 
             Stop => Err(Signal::Stop),
             Panic => fault(args.text(self)?),
-            If | While | And | Or | Fact | Deed | Not | Run | Tell | CatchStop | AddressOf => fault(format!("@{} has to be run as a form", call.name())),
+            If | While | And | Or | Fact | Deed | Not | Run | Assert | CatchStop | AddressOf => fault(format!("@{} has to be run as a form", call.name())),
 
             Map | Filter => {
                 let items = args.list()?;
@@ -279,7 +279,7 @@ impl Vm {
                 let hole: Option<crate::name::Name> = if args.values.len() > 1 { Some(plain_name(&args.text(self)?).into()) } else { None };
                 let body = args.next()?;
                 let mut out = Vec::new();
-                let mode = if call == Map { mode } else { Mode::Ask };
+                let mode = if call == Map { mode } else { Mode::Evaluate };
                 for item in items.iter() {
                     let result = if let Some(hole) = &hole {
                         self.run_with(&body, hole, item.clone(), mode)?
@@ -444,7 +444,7 @@ impl Vm {
             // The latest first
             Mentioned => list(self.world.mentioned.iter().rev().map(|id| Value::Object(*id)).collect()),
             // Whether this is only being asked, so that nothing may change
-            OnlyAsking => truth(self.matching > 0),
+            ReadOnly => truth(self.matching > 0),
 
             DeclareVariable => {
                 let name = plain_name(&args.text(self)?);
@@ -535,7 +535,7 @@ impl Vm {
                     Value::Property(id) if self.world.relation(id).is_some() => Ok(Value::Place(Place::Property(NOBODY, id))),
                     _ => fault("nothing has no properties"),
                 },
-                _ => fault("only things have properties"),
+                _ => fault("only objects have properties"),
             },
             Peek => {
                 let place = args.place()?;
@@ -566,7 +566,7 @@ impl Vm {
                 match (from, to) {
                     (Value::Object(from), Value::Object(to)) => self.link_place(from, by, to).map(Value::Place),
                     (Value::Object(_) | Value::Nothing, Value::Object(_) | Value::Nothing) => Ok(Value::Place(Place::Link(NOBODY, 0, 0))),
-                    _ => fault("only things have links between them"),
+                    _ => fault("only objects have links between them"),
                 }
             }
             LinkValues => match args.next()? {
@@ -581,7 +581,7 @@ impl Vm {
                     list(out)
                 }
                 Value::Nothing => list(Vec::new()),
-                _ => fault("only things have links between them"),
+                _ => fault("only objects have links between them"),
             },
             Path => {
                 let (from, to, by, cost) = (args.next()?, args.next()?, args.list()?, args.next()?);
@@ -589,7 +589,7 @@ impl Vm {
                 match (from, to) {
                     (Value::Object(from), Value::Object(to)) => self.path(from, to, &by, &cost),
                     (Value::Object(_) | Value::Nothing, Value::Object(_) | Value::Nothing) => Ok(Value::Nothing),
-                    _ => fault("a path can only be between things"),
+                    _ => fault("a path can only be between objects"),
                 }
             }
             DeclareOwner => {
@@ -748,7 +748,7 @@ impl Vm {
             Find => {
                 let (items, test) = (args.list()?, args.next()?);
                 for item in items.iter() {
-                    let result = self.run_about(item.clone(), test.clone(), Mode::Ask)?;
+                    let result = self.run_about(item.clone(), test.clone(), Mode::Evaluate)?;
                     if self.truth(&result) {
                         return Ok(item.clone());
                     }
@@ -812,13 +812,13 @@ impl Vm {
                 let one = logic::most_recalled(&self.requirements(&test)) <= 1;
                 let outer = std::mem::replace(&mut self.struck, false);
                 let outer_only = std::mem::replace(&mut self.only_current, one);
-                let result = self.run_code(&test, None, Mode::Ask);
+                let result = self.run_code(&test, None, Mode::Evaluate);
                 self.only_current = outer_only;
                 let struck = std::mem::replace(&mut self.struck, outer);
                 truth(self.truth(&result?) && struck)
             }
             WasTrueSince => {
-                let Value::Object(object) = args.next()? else { return fault("only things are remembered, so nothing else can be asked what it was") };
+                let Value::Object(object) = args.next()? else { return fault("only objects are remembered, so nothing else can be tested for what it was") };
                 let (index, since) = (args.number()?, args.number()?);
                 truth(self.was_so(index as usize, object, since)?)
             }
@@ -899,7 +899,7 @@ impl Vm {
             // `count is a random number...` tells a variable something, and
             // declares nothing
             Some(Entity::Variable(_)) => Ok(Value::Nothing),
-            Some(_) => fault(format!("\"{name}\" is already a property, so it can't be a thing too")),
+            Some(_) => fault(format!("\"{name}\" is already a property, so it can't be an object too")),
             None => {
                 let words: Vec<&str> = written.split_whitespace().collect();
                 let has_article = name.split(' ').count() < words.len();
@@ -975,7 +975,7 @@ impl Args {
             Value::Number(_) => "a number",
             Value::Text(_) | Value::Quote { .. } => "text",
             Value::Code(_) => "a closure",
-            Value::Object(_) => "a thing",
+            Value::Object(_) => "an object",
             Value::Property(_) => "a property",
             Value::Variable(_) | Value::Place(_) | Value::Cell(_) => "a pointer",
             Value::List(_) => "a list",
@@ -994,7 +994,7 @@ impl Args {
     fn object(&mut self) -> Result<u32, Signal> {
         match self.next()? {
             Value::Object(id) => Ok(id),
-            other => self.wrong("a thing", &other),
+            other => self.wrong("an object", &other),
         }
     }
 

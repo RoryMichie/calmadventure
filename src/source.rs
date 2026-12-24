@@ -226,7 +226,7 @@ impl Vm {
                     _ => vec![reading.node.clone()],
                 };
                 for way in ways {
-                    if let Err(signal) = self.eval(&way, Mode::Ask) {
+                    if let Err(signal) = self.eval(&way, Mode::Evaluate) {
                         self.report(file, line_of(pos), signal);
                     }
                 }
@@ -247,7 +247,7 @@ impl Vm {
             matcher.only(self, start);
             match self.whole(&mut matcher, start, &"phrase".into(), 0, file, 1) {
                 Err(message) => self.errors.push(message),
-                Ok(node) => match self.eval(&node, Mode::Tell) {
+                Ok(node) => match self.eval(&node, Mode::Assert) {
                     Err(signal) => self.report(file, line_of(start), signal),
                     // What it uses may not be defined yet
                     Ok(_) => self.statements.push((file.into(), line_of(start), node)),
@@ -481,7 +481,7 @@ impl Vm {
                 p += 1;
             }
         };
-        // In `def things when = ...` there is nothing for it to test
+        // In `def scope when = ...` there is nothing for it to test
         let test = test.filter(|(t, word)| t + word.len() <= head_end);
         let is_version = test.is_some_and(|(_, word)| word == " when ");
         let end = only_head.unwrap_or_else(|| matcher.statement_end(self, body_start, None));
@@ -559,20 +559,20 @@ impl Vm {
         // A hole is for one or the other, by its name alone
         if !routine {
             if self.world.scopes.contains_key(&def.group) {
-                return Err(format!("\"{0}\" is already what \"things {0}\" gives, so it can't have patterns too; call one of them something else", def.group));
+                return Err(format!("\"{0}\" is already a scope, so it can't be a group too; give one of them another name", def.group));
             }
             return self.add_def(def, replace).map(|_| end);
         }
-        // `things nearby` is where a hole like `[x: nearby]` looks
+        // `scope nearby` is where a hole like `[x: nearby]` looks
         let scope = match &def.elems[..] {
-            [Elem::Literal(things), Elem::Space, Elem::Literal(name)] if *things == chars("things") => {
+            [Elem::Literal(word), Elem::Space, Elem::Literal(name)] if *word == chars("scope") => {
                 Some(name.iter().filter_map(|c| char_of(*c)).collect::<String>())
             }
             _ => None,
         };
         if let Some(name) = &scope {
             if self.known_group(name) || self.world.groups.contains_key(&Name::from(name.as_str())) {
-                return Err(format!("there are already patterns in \"{name}\", so a hole couldn't look in \"things {name}\"; call it something else"));
+                return Err(format!("\"{name}\" is already a group, so it can't be a scope too; give one of them another name"));
             }
         }
         let index = self.add_routine(def, level, replace)?;

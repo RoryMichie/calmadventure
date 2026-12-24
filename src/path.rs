@@ -48,7 +48,7 @@ impl Vm {
                         continue;
                     }
                     let link = Value::list(vec![name(key), Value::Object(here), Value::Object(there)]);
-                    let more = match self.run_about(link, cost.clone(), Mode::Ask)? {
+                    let more = match self.run_about(link, cost.clone(), Mode::Evaluate)? {
                         Value::Nothing | Value::Bool(false) => continue,
                         Value::Number(more) if more >= 0 => more,
                         Value::Number(_) => return fault("what a link costs can't be less than 0"),

@@ -69,18 +69,18 @@ const THINGS: &str = "The table is a supporter in the den\nthe table is fixed\nT
 #[test]
 fn a_scope_and_a_group_cant_share_a_name() {
     for name in ["description", "number", "chosen", "command"] {
-        assert!(error(&format!("def things {name} = everything visible")).contains(&format!("there are already patterns in \"{name}\"")));
+        assert!(error(&format!("def scope {name} = everything visible")).contains(&format!("\"{name}\" is already a group")));
     }
-    assert!(error("def things tasty = everything visible\ndef in tasty: very").contains("already what \"things tasty\" gives"));
+    assert!(error("def scope tasty = everything visible\ndef in tasty: very").contains("\"tasty\" is already a scope"));
 }
 
 #[test]
 fn a_scope_can_be_wanted_while_it_is_read() {
     let first = "def first (x: tasty) = x\nwhen typing \"nibble [x: tasty]\", say \"Yum, [x].\"\nThe bun is an item in the den\n";
-    let tasty = "def things tasty = everything within the den where it is the bun";
+    let tasty = "def scope tasty = everything within the den where it is the bun";
     assert_eq!(play(&format!("{first}{tasty}"), 1, &["nibble bun"]), ["Yum, bun."]);
     // It would have to be known to know it
-    assert!(error(&format!("The den is a room\nplay begins here\n{first}def things tasty = first bun")).contains("I can't read this"));
+    assert!(error(&format!("The den is a room\nplay begins here\n{first}def scope tasty = first bun")).contains("I can't read this"));
 }
 
 #[test]
@@ -177,7 +177,7 @@ fn a_guard_is_tried_on_each_of_several() {
 #[test]
 fn a_storys_own_commands_can_take_several() {
     let source = "salt and pepper is an item in the den\nrubbing is an action of person\nwhen rubbing the brass lamp, say \"It hums.\"\nwhen rubbing the box {\n  player.win\n}\n\
-        when typing \"rub [x: each visible]\", player.rub x\ndef things tasty = [the rug, the box]\nwhen typing \"lick [x: each tasty]\", say \"Yum.\"\nwhen typing \"turn\", say turns";
+        when typing \"rub [x: each visible]\", player.rub x\ndef scope tasty = [the rug, the box]\nwhen typing \"lick [x: each tasty]\", say \"Yum.\"\nwhen typing \"turn\", say turns";
     let said = play(&format!("{THINGS}{source}"), 1, &["take salt and pepper", "drop salt and pepper", "lick all", "turn", "rub coin and box", "lick all but rug", "rub lamp and red coin", "rub all but coin"]);
     assert_eq!(said[0], "Taken.");
     // It is one turn, however many there are
@@ -251,7 +251,7 @@ fn a_property_can_have_an_inverse() {
     assert_eq!(said[9], "King: orb and crown. Queen: ring. Orb: king.");
     // Either end can be changed
     assert_eq!(said[10], "");
-    assert!(said[11].contains("owner is in a relation, so it can only be a thing or nothing"), "{}", said[11]);
+    assert!(said[11].contains("owner is in a relation, so it can only be an object or nothing"), "{}", said[11]);
     assert!(error("owner is a property\nThe king is a person\nking's owner is king\nbelongings is the inverse of owner").contains("before giving it to anything"));
     assert!(error(&format!("{pair}things is the inverse of owner")).contains("owner is already in a relation"));
     // It isn't inherited, and other pairs can go in a circle
@@ -454,7 +454,7 @@ fn one_def_can_be_told_and_asked() {
     let source = format!("{TRUNK}def (x) is secure = x is locked and x is not open\nthe trunk is open\nif trunk is secure, say 1\nthe trunk is secure\nif trunk is secure, say 2\nif trunk is locked and trunk is not open, say 3\ndef (x) is dark = x is not lit\nthe trunk is not dark\nif trunk is lit, say 4\nthe trunk is dark\nif trunk is lit, say 5\nBob is a person\nBob has the trunk\nif trunk is in Bob, say 6\nthe trunk's location is nothing\nif Bob has the trunk, say 7");
     assert_eq!(says(&source), "2\n3\n4\n6\n");
     // Both can't be made so at once by making neither so
-    assert!(error(&format!("{TRUNK}def (x) is secure = x is locked and x is not open\nthe trunk is not secure")).contains("can't be made untrue"));
+    assert!(error(&format!("{TRUNK}def (x) is secure = x is locked and x is not open\nthe trunk is not secure")).contains("can't be made false"));
     // "and" is after "is", so what is kept needs brackets
     assert_eq!(says("up to it is a bool\nready is a bool\nup to it is true\nready is (up to it and not up to it)\nif ready, say 1\nready is (up to it and true)\nif ready, say 2"), "2\n");
 }
@@ -468,9 +468,9 @@ fn a_def_of_what_something_is_works_wherever_is_does() {
 }
 
 #[test]
-fn what_can_only_be_asked_is_not_told() {
+fn what_can_only_be_evaluated_is_not_a_statement() {
     let wrong = |source: &str| error(&format!("{TRUNK}gold is a number\n{source}"));
-    for (line, about) in [("gold > 5", "made true"), ("gold is 1 or gold is 2", "made true"), ("gold + 1 is 5", "not changed"), ("not (gold is 5)", "made untrue")] {
+    for (line, about) in [("gold > 5", "made true"), ("gold is 1 or gold is 2", "made true"), ("gold + 1 is 5", "not changed"), ("not (gold is 5)", "made false")] {
         // At once, in a routine nothing uses, and in one that waits
         assert!(wrong(line).contains(about), "{line}");
         let message = wrong(&format!("def wave {{\n  say 1\n  {line}\n  say 2\n}}"));
@@ -479,17 +479,17 @@ fn what_can_only_be_asked_is_not_told() {
         assert!(message.starts_with("test.cas:8:") && message.contains(about), "{line}: {message}");
         assert!(wrong(&format!("when typing \"wave\", {line}")).contains(about), "{line}");
     }
-    assert!(wrong("when typing \"x\", someone takes the trunk").contains("which one"));
+    assert!(wrong("when typing \"x\", someone takes the trunk").contains("needs a particular one"));
 }
 
 #[test]
-fn what_only_does_something_is_not_asked() {
+fn what_returns_no_value_is_not_an_expression() {
     let wrong = |source: &str| error(&format!("{TRUNK}gold is a number\n{source}"));
-    assert!(wrong("when typing \"x\" {\n  if move trunk to player, say 1\n}").contains("gives no answer"));
-    assert!(wrong("def shout (words) = say \"[words]!\"\nwhen typing \"x\", say (shout 2) + 3").contains("gives no answer"));
+    assert!(wrong("when typing \"x\" {\n  if move trunk to player, say 1\n}").contains("returns no value"));
+    assert!(wrong("def shout (words) = say \"[words]!\"\nwhen typing \"x\", say (shout 2) + 3").contains("returns no value"));
     let reset = "def reset {\n  gold is 0\n  the trunk is open\n}\n";
     assert_eq!(says(&format!("{TRUNK}gold is a number\ngold is 4\n{reset}reset\nsay gold")), "0\n");
-    assert!(wrong(&format!("{reset}when typing \"x\" {{\n  if reset, say 1\n}}")).contains("only ask about the last"));
+    assert!(wrong(&format!("{reset}when typing \"x\" {{\n  if reset, say 1\n}}")).contains("only return whether the last one is"));
 }
 
 #[test]
@@ -733,7 +733,7 @@ fn asking_about_text_doesnt_use_it_up() {
 #[test]
 fn text_on_its_own_is_a_mistake() {
     let message = error("when typing \"wave\" {\n  \"You wave.\"\n}");
-    assert!(message.starts_with("test.cas:3:") && message.contains("never said"), "{message}");
+    assert!(message.starts_with("test.cas:3:") && message.contains("never printed"), "{message}");
     assert_eq!(says("def greeting = \"Hi.\"\nsay greeting"), "Hi.\n");
 }
 
@@ -860,14 +860,14 @@ fn a_quote_from_a_property_routine_is_about_its_owner() {
 #[test]
 fn a_value_can_be_asked_its_type() {
     let source = "The lamp is an item\nn is a number\nv is a variable\nsay type of n\nsay type of \"a\"\nsay type of text of \"a\"\nsay type of lamp\nsay type of {n}\nsay type of v\nsay type of empty list";
-    assert_eq!(says(source), "number\ntemplate\ntext\nthing\nclosure\nnothing\nlist\n");
-    let source = "The lamp is an item\nn is a number\nif n is a number, say 1\nif n is not a text, say 2\nif \"a\" is a text, say 3\nif lamp is a thing and lamp is an item, say 4\nif {n} is a closure, say 5\nif lamp is a number, say 6\nn is \"five\"\nif n is a text, say 7\ndone is a bool\nif done is a bool and not done, say 8\nsay type of (not done)";
+    assert_eq!(says(source), "number\ntemplate\ntext\nobject\nclosure\nnothing\nlist\n");
+    let source = "The lamp is an item\nn is a number\nif n is a number, say 1\nif n is not a text, say 2\nif \"a\" is a text, say 3\nif lamp is an object and lamp is an item, say 4\nif {n} is a closure, say 5\nif lamp is a number, say 6\nn is \"five\"\nif n is a text, say 7\ndone is a bool\nif done is a bool and not done, say 8\nsay type of (not done)";
     assert_eq!(says(source), "1\n2\n3\n4\n5\n7\n8\nbool\n");
 }
 
 #[test]
 fn where_picks_from_a_list_by_it() {
-    let source = "The apple is an item in the den\nthe apple is edible\nThe fence is an item in the den\ndef things snacks = everything in player's location where it is edible\nwhen typing \"nibble [snack: snacks]\", say \"You nibble [the snack].\"";
+    let source = "The apple is an item in the den\nthe apple is edible\nThe fence is an item in the den\ndef scope snacks = everything in player's location where it is edible\nwhen typing \"nibble [snack: snacks]\", say \"You nibble [the snack].\"";
     assert_eq!(play(source, 1, &["nibble apple", "nibble fence"]), ["You nibble the apple.", "You can't see any such thing."]);
     assert_eq!(says("say count of (@list(1, 5, 9) where it > 3)\nsay @list(1, 5, 9) where it > 3 and it < 9"), "2\n5\n");
 }
@@ -1020,8 +1020,8 @@ fn telling_needs_a_thing_and_random_makes_one() {
     let answers = guarded(source, &["order", "clear", "order"]);
     assert_eq!(answers[0], "The guard takes the crown.");
     assert!(answers[2].contains("there is nothing here that fits"), "{}", answers[2]);
-    assert!(error(&format!("{ROOM}{GUARD}someone takes the lamp")).contains("which one"));
-    assert!(error(&format!("{ROOM}{GUARD}the guard takes a treasure")).contains("which one"));
+    assert!(error(&format!("{ROOM}{GUARD}someone takes the lamp")).contains("needs a particular one"));
+    assert!(error(&format!("{ROOM}{GUARD}the guard takes a treasure")).contains("needs a particular one"));
 }
 
 #[test]
@@ -1189,7 +1189,7 @@ fn nothing_typed_is_code() {
 
 #[test]
 fn a_scope_can_speak_but_not_change_the_world() {
-    let source = "The cup is an item in the den\ndef things noisy {\n  say \"looking\"\n  contents of den\n}\ntries is a number\ndef things meddling {\n  tries += 1\n  contents of den\n}\nwhen typing \"hear [x: noisy]\", say \"ok\"\nwhen typing \"spoil [x: meddling]\", say \"ok\"";
+    let source = "The cup is an item in the den\ndef scope noisy {\n  say \"looking\"\n  contents of den\n}\ntries is a number\ndef scope meddling {\n  tries += 1\n  contents of den\n}\nwhen typing \"hear [x: noisy]\", say \"ok\"\nwhen typing \"spoil [x: meddling]\", say \"ok\"";
     let answers = play(source, 1, &["hear cup", "spoil cup"]);
     assert_eq!(answers[0], "looking\nok");
     assert!(answers[1].contains("would change the world") && answers[1].contains("scope") | answers[1].contains("meddling"), "{}", answers[1]);
@@ -1451,8 +1451,8 @@ fn things_can_be_related() {
     assert!(wrong("Ann's boss is Bob\nBob's boss is Cat\nCat's boss is Ann").contains("Cat's boss can't lead back to itself"));
     assert!(wrong("Ann's staff contains Ann").contains("can't lead back to itself"));
     assert!(wrong("the ring's owner is the orb").contains("belongings\" belongs to people, and the orb isn't one"));
-    assert!(wrong("Bob's friends is Ann").contains("it can only be a list of things. To add one, say: add x to y's friends"));
-    assert!(wrong("Bob's friends contains 5").contains("it can only have things in it"));
+    assert!(wrong("Bob's friends is Ann").contains("it can only be a list of objects. To add one, say: add x to y's friends"));
+    assert!(wrong("Bob's friends contains 5").contains("it can only have objects in it"));
     assert!(wrong("pal relates many people to one person, undirected").contains("needs both ends to be the same"));
     assert!(wrong("pal relates many people to many items, undirected").contains("both ends are the same class"));
 }
@@ -1530,7 +1530,7 @@ fn verbs_of_relations_can_be_wrong() {
     for verb in ["have", "contain", "be keen on", "sit on", "mind"] {
         assert_eq!(says(&format!("{PEOPLE}to {verb} means liking")), "", "{verb}");
     }
-    assert!(wrong("to like means liking\nBob likes 5").contains("it can only have things in it"));
+    assert!(wrong("to like means liking\nBob likes 5").contains("it can only have objects in it"));
 }
 
 #[test]
@@ -1628,7 +1628,7 @@ fn verbs_of_relations_are_moments() {
 #[test]
 fn moments_of_verbs_can_be_wrong() {
     let wrong = |rule: &str| error(&format!("{PEOPLE}{USING}{VERBS}when {rule}, say 1"));
-    assert!(wrong("someone uses something").contains("which thing is at one end"));
+    assert!(wrong("someone uses something").contains("has to name the object at one end"));
     assert!(wrong("Bob uses the ring and Ann likes Bob").contains("needs something that happens"));
 }
 
@@ -1761,7 +1761,7 @@ fn a_list_begins_where_its_place_is() {
     ] {
         assert_eq!(says(&format!("{ROOM}{start}{code}")), format!("{wanted}\n"), "{code}");
     }
-    assert!(error("for each item in [1, 2], say it").contains("1 isn't a thing, so it can't be of a class"));
+    assert!(error("for each item in [1, 2], say it").contains("1 isn't an object, so it can't be of a class"));
     // In play it is the latest to arrive first, however it is said
     let source = format!("{start}when typing \"fetch\", move Fido to the kennel\n\
         when typing \"list\", say \"[all dogs in the kennel]; [dogs that are in the kennel]; [dogs where big and in the kennel]\"");

@@ -36,8 +36,8 @@ fn every_host_call_is_in_the_spec() {
             let flags = [
                 ("lazy", call.is_form()),
                 ("writes", call.writes()),
-                ("eval only", !call.can(Mode::Tell)),
-                ("retract", call.can(Mode::Untell)),
+                ("eval only", !call.can(Mode::Assert)),
+                ("retract", call.can(Mode::Retract)),
             ];
             let flags: Vec<String> = flags.iter().filter(|(_, is)| *is).map(|(flag, _)| flag.to_string()).collect();
             (HOST + *call as u8, call.name().to_string(), flags)
@@ -49,7 +49,7 @@ fn every_host_call_is_in_the_spec() {
 #[test]
 fn every_core_opcode_is_in_the_spec() {
     let real = [
-        (NOTHING, "nothing"), (FALSE, "false"), (TRUE, "true"), (NUMBER, "number"), (VALUE, "value"), (THING, "thing"),
+        (NOTHING, "nothing"), (FALSE, "false"), (TRUE, "true"), (NUMBER, "number"), (VALUE, "value"), (OBJECT, "object"),
         (VARIABLE, "variable"), (HOLE, "hole"), (HELD, "held"), (PASSED, "passed"), (PLACE, "place"), (PACKET, "closure"),
         (BLOCK, "block"), (LETS, "block"), (LET, "let"), (LIST, "list"), (KNOWING, "using"), (DEFERRED, "deferred"),
         (CALL, "call"), (CHOICE, "undecided"), (AGAIN, "again"), (ONCE, "once"), (LATER, "later"),

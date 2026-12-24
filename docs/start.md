@@ -49,9 +49,9 @@ The cat is hungry
 Grey, and hungry.
 ```
 
-A `gen-actor` is anything that can act. An adjective is something a thing can be or not be. Square brackets in a quote hold code, which is worked out when the quote is said.
+A `gen-actor` is anything that can act. An adjective is something an object can be or not be. Square brackets in a quote hold code, which is worked out when the quote is printed.
 
-`cat is hungry` is written twice here. **On a line of its own, it makes the cat hungry. Anywhere else, it asks whether the cat is.** That is so of everything in the language.
+`cat is hungry` is written twice here. **On a line of its own, it makes the cat hungry. Anywhere else, it is a test of whether the cat is hungry.** Everything in the language works this way.
 
 ## Feeding it
 
@@ -84,9 +84,9 @@ The cat drinks it all, and curls up.
 Grey, and asleep.
 ```
 
-`when` starts a rule. The library has a rule for giving too, which says that nobody is interested. `instead` puts yours in its place; without it, both would run.
+`when` starts a rule. The library has a rule for giving too, which prints that nobody is interested. `instead` puts yours in its place; without it, both would run.
 
-What a rule does is either a comma and one thing, or lines in braces.
+What a rule does is written as a comma and one statement, or as a block of statements in braces.
 
 ## An action of your own
 

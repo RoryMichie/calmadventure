@@ -8,9 +8,9 @@ These words mean one thing each, in the docs, in messages and in the debug tools
 
 What there is:
 
-* **Thing**: anything with a name and properties, such as a lamp.
-* **Class**: a kind of thing. It is a thing too, so it can have properties, and what is in the class has them unless it has its own.
-* **Property**: a value with a name, kept on a thing or a class.
+* **Object**: anything with a name and properties, such as a lamp.
+* **Class**: a kind of object. It is an object too, so it can have properties, and what is in the class has them unless it has its own.
+* **Property**: a value with a name, kept on an object or a class.
 * **Variable**: a value with a name that is on nothing. They are all global, and all in the **variable pile**.
 * **Local**: a name that lasts as long as the block it is in, made by `let` or by a hole that was filled. It is never called a variable.
 
@@ -18,7 +18,8 @@ How things are said:
 
 * **Pattern**: a shape of words that means something. `def` makes one, and they are all in the **pattern pile**. A **routine** is a pattern for ordinary code whose holes all take values.
 * **Hole**: a gap in a pattern, to be filled. Its **kind** is what can fill it. A hole with no kind takes a value.
-* **Group**: some patterns that can fill the same hole. A **scope** is the same for things. `phrase` is the group of ordinary code.
+* **Group**: some patterns that can fill the same hole. `phrase` is the group of ordinary code.
+* **Scope**: a list of objects that can fill the same hole in a command, such as those the player is holding.
 
 What happens:
 
@@ -32,23 +33,23 @@ What happens:
 
 A stream is a list of integers. Characters are zero and up. Metacharacters are negative, so nothing a player types can be one.
 
-Source writes a metacharacter as `#name`, and reading source converts it. Any name will do, of letters, digits and hyphens after a first letter; the first use of one gives it a number. A # with anything but a letter after it is only a #, as in `#1`, and `\#` is one before a letter. A quote can't hold a metacharacter. A negative number can also stand for a value, such as a thing already worked out.
+Source writes a metacharacter as `#name`, and reading source converts it. Any name will do, of letters, digits and hyphens after a first letter; the first use of one gives it a number. A # with anything but a letter after it is only a #, as in `#1`, and `\#` is one before a letter. A quote can't hold a metacharacter. A negative number can also stand for a value, such as an object already worked out.
 
 ## The loop
 
-Everything is: take a stream, match it, run the result. `@execute` does it from inside the language, and a match always begins at the group called `root`. The root patterns in `commands.cai` are the start of play, a command, the status line, and a line that couldn't be read. `parser.cai` adds an answer to "Which do you mean?".
+Everything is: take a stream, match it, run the result. `@execute` does it from inside the language, and a match always begins at the group called `root`. The root patterns in `commands.cai` are the start of play, a command, the status line, and a line that couldn't be read. `parser.cai` adds one for the player's reply to "Which do you mean?".
 
 The player's root reaches only the groups its holes name, and none of those lead to `phrase`, the group of ordinary code. That is the whole of the protection, so a hole leading there is how to make a debugging console.
 
 `@tokenize` turns text into a stream. Tokenizing what a player typed gives them the language, and is the only way to.
 
-## Several things at once
+## Several objects at once
 
-`[item: each held]` in a command takes one thing from a scope, several joined by `and` or commas, or `all`, which can have a `but`. Only one hole in a command can say `each`. The words come from the groups `everything`, `except` and `and-more`. `all` is the scope `all-held` if there is one, and otherwise the whole of `held`.
+`[item: each held]` in a command takes one object from a scope, several joined by `and` or commas, or `all`, which can have a `but`. Only one hole in a command can say `each`. The words come from the groups `everything`, `except` and `and-more`. `all` is the scope `all-held` if there is one, and otherwise the whole of `held`.
 
-`@split-command(line)` takes a command apart: a list for each thing, of the thing and a closure that does the command to it alone. It is nothing if the player named one thing. `do each of` in `parser.cai` goes through them, says each name without a new line, and stops if the story ends. It is all one turn. A thing that is also elsewhere in the command isn't part of `all`, so `put all in box` leaves out the box.
+`@split-command(line)` takes a command apart. It returns a list with an item for each object, and each item is a list of the object and a closure of the command for it alone. It returns nothing if the player named only one. `do each of` in `parser.cai` goes through them, prints each name without a new line, and stops if the story ends. It is all one turn. An object that is also elsewhere in the command isn't part of `all`, so `put all in box` leaves out the box.
 
-A guard on such a command is tried on each thing alone. `all` is narrowed to those that pass, even if that is none of them, but if one that was named fails, the pattern doesn't fit. This is how `take all from box` is only what is in the box:
+A guard on such a command is tried on each object alone. `all` is narrowed to those that pass, even if that is none of them, but if one that was named fails, the pattern doesn't fit. This is how `take all from box` is only what is in the box:
 
 ```
 def in command: take/get/remove (item: each removable) from/off (holder: reachable) provided item is in holder = player.take item from holder
@@ -56,7 +57,7 @@ def in command: take/get/remove (item: each removable) from/off (holder: reachab
 
 The same command without the guard comes after it, and takes the rest, so that the action can say `The ruby isn't in the box.` If there is nothing there to take, `take all from box` is `player.take from box`, an action with no noun, so that the box being closed or a rule about it can be what is said.
 
-`all` where only one thing can go is reported as `all`, and anything else that can't be read as before.
+`all` where only one object can go is reported as `all`, and anything else that can't be read as before.
 
 ## def
 
@@ -87,7 +88,7 @@ A word in a pattern can have alternatives, with slashes between them, as in `one
 
 A `def` with `when` is a version of a routine, whatever its holes are called. It has to be a routine, with holes that all take values, since the test is of what those values are. All the versions of a routine are at the same level. In an expression, only the closest version whose `when` is true runs, and its value is returned. In a statement, all the versions whose `when` is true run, from the most general to the closest, and `instead` after the `when` leaves out the more general ones. A routine that is a fact, such as `(x) is heavy`, is the exception: asserting it runs only the closest version. Closeness is worked out as it is for rules, below.
 
-`def things <name>` gives a list of things, and is also a scope: `[item: held]` in a command looks in `things held`. It can't have the same name as a group, since a hole says only the name.
+`def scope <name>` defines a scope. It is a routine that returns a list of objects, and a hole in a command can then have that name as its kind: `[item: held]` takes one of the objects in `scope held`. A scope can't have the same name as a group, since a hole has only the name to go by.
 
 A hole is `(name)`, or `(name: kind)`. The kinds:
 
@@ -95,7 +96,7 @@ A hole is `(name)`, or `(name: kind)`. The kinds:
 * `closure`: code, handed over as a closure and not run first. `closure <group>` is the same for any group.
 * `question`: code that takes in as much as it can, `and` included.
 * a group's name: anything matching that group. `many <group>` is a list of them.
-* a scope's name: one of the things in that scope.
+* a scope's name: one of the objects in that scope.
 * `quality`: what follows `(x) is` in any fact, so that `(x) is heavy` gives `a heavy item`.
 * `word`, `digits`, `rest` (of the line), `line` (the same, up to a comment), `raw`, `raw except <characters>`: text.
 * `fresh`: words that need not mean anything yet.
@@ -103,7 +104,7 @@ A hole is `(name)`, or `(name: kind)`. The kinds:
 * `doing`, `does`, `do` and `done`: an action, as in `taking`, `takes`, `to take` and `has taken`. `doing` is also an event.
 * `naming`: words for `@bind-name` to name something by.
 * `verb`: words that begin with a verb in either form, such as `takes`, `take` or `isn't`. Any word could be one, so one that has no -s, isn't irregular, and isn't the verb of an action or a relation counts for nothing in a reading, and is only a verb if it can't be anything else.
-* `memory`: no words. It holds a variable, a new one for each place in the source that uses the pattern, as each `[one of]` needs. Change it only if `@only-asking()` is false.
+* `memory`: no words. It holds a variable, a new one for each place in the source that uses the pattern, as each `[one of]` needs. Change it only if `@read-only()` is false.
 * `class`: the name of a class or its plural, where nothing nearer has that name.
 * `block`, `declarations`, `variable`, `property`, `symbol`: as the kernel uses them.
 
@@ -127,21 +128,21 @@ Most host calls do the same in both. A definition uses these when the two should
 * `@and(a, b)`, when asserted, asserts both. `@or` can't be asserted, since it wouldn't be clear which side to make true.
 * `@not(a)`, when asserted, retracts `a`. When it is retracted, it asserts `a`.
 * `@if` and `@run` treat the code they run in the way that they were used themselves.
-* `@tell(a)` runs `a` as a statement, even inside an expression.
+* `@assert(a)` runs `a` as a statement, even inside an expression.
 * `@deed(value, do)` is for something that happens, such as an action. The second runs every time, even if the first is already true.
 
-If one of these pieces is only a `@panic`, then using the definition in that way is an error when the story is compiled, with that message. `move x to y` returns nothing, and is made with `no answer` as its first piece, so `if move x to y` is refused.
+If one of these pieces is only a `@panic`, then using the definition in that way is an error when the story is compiled, with that message. `move x to y` returns nothing, and is made with `no value` as its first piece, so `if move x to y` is refused.
 
 ```
 def at comparison: (where: closure) is (value) = @fact(@equal(where, value), @poke(@address-of(where), value))
 def (x) is secure = x is locked and x is not open
 ```
 
-So nothing is written twice, and a routine made of facts can be asserted if all of them can. `@address-of(code)` is a pointer to what the code names: a variable, a property, where something is, or anything defined as one of those. `@peek` reads what a pointer points at and `@poke` changes it. `@property-address(thing, property)` and `@variable-address(variable)` make one from a property or variable held in a hole.
+So nothing is written twice, and a routine made of facts can be asserted if all of them can. `@address-of(code)` is a pointer to what the code names: a variable, a property, where something is, or anything defined as one of those. `@peek` reads what a pointer points at and `@poke` changes it. `@property-address(object, property)` and `@variable-address(variable)` make one from a property or variable held in a hole.
 
 When the story is compiled, `modes.rs` finds statements that have only a value, and expressions that have none. It also refuses a block used as an expression if its earlier lines are facts, since those would be asserted and only the last evaluated. Code that a story makes in play is checked as it runs.
 
-A description is a test when it is evaluated: `the guard` is whether something is the guard. In a statement, it is the thing itself, if it names one. That is how `the guard takes the lamp` finds its guard and its lamp, using the same words as a rule about them.
+A description is a test when it is evaluated: `the guard` is whether something is the guard. In a statement, it is the object itself, if it names one. That is how `the guard takes the lamp` finds its guard and its lamp, using the same words as a rule about them.
 
 ## Guards
 
@@ -151,7 +152,7 @@ def in even: (n: number) provided n mod 2 is 0 = n
 
 `number` is a group in the standard library: digits, or words up to a million.
 
-What follows `provided` is a question about what the holes hold. If it fails, this isn't a reading, and the matcher looks for another. Where a word could mean several things, those that pass are kept, so a guard can save a question. The guard is part of the head: the same pattern can be defined several times with different ones. A pattern can't be used in its own guard.
+What follows `provided` is a test of what the holes hold. If it fails, this isn't a reading, and the matcher looks for another. Where a word could mean several objects, those that pass are kept, so a guard can spare the player a "Which do you mean?". The guard is part of the head: the same pattern can be defined several times with different ones. A pattern can't be used in its own guard.
 
 A command runs as soon as it is matched, so its guards can look at anything in the world. Source runs later, so a guard there is only tried on what can't change by then, such as `6` or `2 + 2`; `gold` is refused.
 
@@ -159,9 +160,9 @@ A list is narrowed the same way, as in `everything in the den where edible`. Wha
 
 ## Which reading wins
 
-The reading with the most literal characters; then the one with more things named in full; then the one that passed more guards; then the one using fewer patterns. So a command for `[n: even]` goes before one for `[n: number]`, which can say what was wrong with the rest. A tie after that is an error in source that shows each reading, and a question in play.
+The reading with the most literal characters; then the one with more objects named in full; then the one that passed more guards; then the one using fewer patterns. So a command for `[n: even]` goes before one for `[n: number]`, which can say what was wrong with the rest. A tie after that is an error in source that shows each reading, and a question in play.
 
-Where a phrase or declaration has `is`, `was` or `has`, the source can say `are`, `were` or `have`: `(x) is heavy` reads `the guards are heavy`. It counts as the singular would, which is fewer characters, so a pattern that does say `are` goes first. `becomes` can be `become`. Nothing checks which of the two suits a name. A class is one thing, so `coins are lit` gives every coin a property when it is asserted, but is only about the class when it is evaluated.
+Where a phrase or declaration has `is`, `was` or `has`, the source can say `are`, `were` or `have`: `(x) is heavy` reads `the guards are heavy`. It counts as the singular would, which is fewer characters, so a pattern that does say `are` goes first. `becomes` can be `become`. Nothing checks which of the two suits a name. A class is one object, so `coins are lit` gives every coin a property when it is asserted, but is only about the class when it is evaluated.
 
 A pattern's level is its precedence. From the tightest, they are `primary`, `postfix`, `call`, `infix`, `multiplicative`, `additive`, `clause`, `comparison`, `not`, `and`, `or`, `assignment` and `statement`; the top of `kernel.cai` says what goes at each. A hole at the edge of a pattern, of the pattern's own group, takes only what binds at least as tightly. Operators are left associative. Without `at`, a pattern for code is `primary` if it is closed at both ends, `call` if it only ends with a hole, `infix` if it begins with one, and `comparison` if it begins with one and has `is` or `are` in it. In any other group, a pattern is `statement` if it is open at an edge, and `primary` if it isn't. So `count of things + 1` adds to the count, and `flag is a and b` is `(flag is a) and b`.
 
@@ -205,19 +206,19 @@ The library is in two halves. `ministdlib.cai` is everything that doesn't depend
 
 The small half, in order:
 
-* `kernel.cai`: what code means. `boot.cai`, before it, is where things end.
-* `objects.cai`: things, properties, classes and `a new ...`. It needs only the kernel.
+* `kernel.cai`: what code means. `boot.cai`, before it, is where statements, blocks and quotes end.
+* `objects.cai`: objects, properties, classes and `a new ...`. It needs only the kernel.
 * `names.cai`: `entity`, `item`, `gen-actor`, `person`, the player, the property `description`, and names and pronouns in text.
 * `descriptions.cai`: `someone`, `a lit lamp`.
 * `commands.cai`: the root patterns, which are `when typing`, the turn, undo and the like, and a line that can't be read. It needs only the kernel.
 * `actions.cai`: actions, events and rules, with `winning` and `losing`. It replaces some of the routines in `commands.cai`.
-* `parser.cai`: commands about things, such as `it`, `all` and "Which do you mean?". It replaces some too.
+* `parser.cai`: commands about objects, such as `it`, `all` and "Which do you mean?". It replaces some too.
 * `numbers.cai`: numbers as a player types them.
 
 `world.cai` has rooms, `location`, `contents`, the map, and what can be seen and reached. `verbs.cai` has the usual actions, such as taking and going. The small half never mentions a place. Where it depends on one, it calls a routine that these replace:
 
 * `everything visible` is everything there is, until `world.cai` makes it what is in the room or carried. `is visible`, `[item: visible]` and what `report` says of others all go by it.
-* `things all-visible` is what `all` means there. `world.cai` leaves out scenery.
+* `scope all-visible` is what `all` means there. `world.cai` leaves out scenery.
 * `opening scene` is what is shown after the introduction, which is nothing until `verbs.cai` has the player look.
 * `status line` and `complaint about (report)` are plain, until `world.cai` has more to say.
 
@@ -227,7 +228,7 @@ Code without braces runs where it stands. Code in braces is a closure. Naming a 
 
 A quote is a template: text, and a closure for each hole. `say` renders it, and `text of` does so without saying it.
 
-The top level of a story runs in the compiler, and the world it leaves is the story. `initialize` runs for each thing when play begins, and for a thing made in play when it is made. So a random number at the top level is the same for everyone, and one in `initialize` is new each game.
+The top level of a story runs in the compiler, and the world it leaves is the story. `initialize` runs for each object when play begins, and for an object made in play when it is made. So a random number at the top level is the same for everyone, and one in `initialize` is new each game.
 
 Names are global, apart from holes and what `let` makes. Those hide global names, decided where the code is written and not where it runs.
 
@@ -249,7 +250,7 @@ At the top level, `chips is 100` declares a variable if nothing else in the file
 
 `suit is a property of cards`, or `wild is an adjective of animals`, says which class one belongs to. Giving it to anything else is an error, when the story is compiled if it is done there, and otherwise in play. Reading it is never an error, and nor is retracting it: `the mat's suit` is nothing, and `the mat is not wild` changes nothing. It can be said more than once, for several classes. In the library, `open`, `openable`, `locked`, `lockable`, `fixed`, `scenery`, `edible` and `matching key` belong to items.
 
-A class can be called by its plural wherever its name could be, unless something else has that name: a variable, thing, routine or hole does. It is worked out from the name, and `the plural of octopus is octopodes` adds another.
+A class can be called by its plural wherever its name could be, unless something else has that name: a variable, object, routine or hole does. It is worked out from the name, and `the plural of octopus is octopodes` adds another.
 
 ```
 owner relates many items to one person, with inverse belongings
@@ -260,13 +261,13 @@ Bob's friends contains Ann
 add Zed to Bob's friends
 ```
 
-A relation is a pair of properties, each saying the same from its own end. The VM keeps the two in step (`relation.rs`), and either can be changed. An end with `one` holds a thing or nothing, and an end with `many` holds a list, with nothing in it twice. A new link where there is only room for one takes the place of the old. In play, a new link goes at the front of a list, wherever it was added; before that, lists are in the order things were declared. Say what a property relates before giving it to anything. Neither end is inherited, and each belongs to the class it was declared with. `nothing's owner` is nothing, and `nothing's belongings` is empty.
+A relation is a pair of properties, which hold the same links from either end. The VM keeps the two in step (`relation.rs`), and either can be changed. An end with `one` holds an object or nothing, and an end with `many` holds a list, with nothing in it twice. A new link where there is only room for one takes the place of the old. In play, a new link goes at the front of a list, wherever it was added; before that, lists are in the order objects were declared. Say what a property relates before giving it to anything. Neither end is inherited, and each belongs to the class it was declared with. `nothing's owner` is nothing, and `nothing's belongings` is empty.
 
-With no inverse, the VM makes one that can't be named. `undirected` makes the property its own inverse. `without loops` makes it an error to link something so that it leads back to itself. `belongings is the inverse of owner` is short for many to one, between things of any class.
+With no inverse, the VM makes one that can't be named. `undirected` makes the property its own inverse. `without loops` makes it an error to link something so that it leads back to itself. `belongings is the inverse of owner` is short for many to one, between objects of any class.
 
 `to use and to be using mean using` gives a relation verbs. It adds `uses`, `use`, `is using` and `are using` to the group `relating`, and `doesn't use`, `don't use`, `isn't using` and the like to the group `unrelating`, each standing for the property. `(x) (how: relating) (y)` is then a fact: `x's using` contains `y`, or is `y` if there can only be one. This happens in the first pass, so a verb can be used above the line that makes it. In a reading, each word of such a verb counts as a name, as an action's does, so that `Ann looks up to Bob` isn't looking.
 
-Where things are is `location relates many entities to one entity, with inverse contents, without loops`, a line of `world.cai`. `x is in y` is `x's location is y`.
+Where objects are is `location relates many entities to one entity, with inverse contents, without loops`, a line of `world.cai`. `x is in y` is `x's location is y`.
 
 ```
 the link from Leeds to York by roads is 25
@@ -288,15 +289,15 @@ A closure or template that uses a `let` can outlive the block, and still finds i
 
 ## Names and pronouns
 
-`@mention(x)` notes that something has been named, and `@mentioned()` lists what has, the latest first. `[the x]`, `[a x]` and pronouns all do it. So does an action, with what it is done to or else who does it, and a quote read from a property, with the thing it was read from. `[they]` is the first in the list. Typed pronouns are the first that fits and is in the right place, except that `it` is what the player last did something to.
+`@mention(x)` notes that something has been named, and `@mentioned()` lists what has, the latest first. `[the x]`, `[a x]` and pronouns all do it. So does an action, with what it is done to or else who does it, and a quote read from a property, with the object it was read from. `[they]` is the first in the list. Typed pronouns are the first that fits and is in the right place, except that `it` is what the player last did something to.
 
 Pronouns are kept in the property `pronouns`, as the name of a set or a list of five. `article` holds what comes before a name in place of `a` or `an`, and declaring `some milk` sets it. Both can be given to a class.
 
-`[about x]` mentions `x` and says nothing.
+`[about x]` mentions `x` and prints nothing.
 
 `[the actor takes]` is read as a name and a verb, and not as a test of whether the actor takes something.
 
-`[, takes]`, `[and takes]` and `[, and takes]` give another verb to whoever had the last one, and mention them as a pronoun would. The words that can be there are the group `conjunction`, and `def in conjunction: plus = "plus"` adds one. The variable `last subject` holds who that was, and not `@mentioned()`, so that things named in between make no difference. `last agreement` is whether the verb was as it is with *they*: a name and a pronoun can differ in that for the same person. `[about x]` changes neither.
+`[, takes]`, `[and takes]` and `[, and takes]` give another verb to whoever had the last one, and mention them as a pronoun would. The words that can be there are the group `conjunction`, and `def in conjunction: plus = "plus"` adds one. The variable `last subject` holds who that was, and not `@mentioned()`, so that objects named in between make no difference. `last agreement` is whether the verb was as it is with *they*: a name and a pronoun can differ in that for the same person. `[about x]` changes neither.
 
 ## Lists
 
@@ -315,29 +316,29 @@ every worth of L    total worth of L    highest worth of L    L sorted by worth
 if L contains x    if L contains a card whose worth is 1
 ```
 
-What follows `for each` is a class, with adjectives before it and conditions after, or else a new name. Only what the source has said is a class counts as one. `every` is the same as `each`. `in` takes a list, or a thing, which stands for its contents.
+What follows `for each` is a class, with adjectives before it and conditions after, or else a new name. Only what the source has said is a class counts as one. `every` is the same as `each`. `in` takes a list, or an object, which stands for its contents.
 
 A condition that puts something in one place begins from what is there, and not from everything of the class: `dogs that are in the kennel`, `dogs where big and in the kennel`. This goes by how it is written, never by which would be quicker, so that the order is always the same: that of the place. With two places it is the first. It can't be done for `in the kennel or big`, `not in the kennel` or `whose owner is Bob`, which go through every dog, in the order they were made. For the last, say `in Bob's belongings`. A list that is narrowed always keeps its own order.
 
-`draw from` takes the first off the list and gives it. `remove` and `without` take away one of what they are given and not all. Those with `worth` in them are for lists of things, by any property. A list is written on one line.
+`draw from` takes the first off the list and returns it. `remove` and `without` take away one of what they are given and not all. Those with `worth` in them are for lists of objects, by any property. A list is written on one line.
 
 Adding to either end and drawing take the same time however long the list is. `remove`, `without` and `contains` look through it from the front. `L joined to M` and `L without x` make a new list, so in a long loop `add x to L` is much quicker than `L is L joined to [x]`.
 
-A list is a value, so changing one in one variable changes no other. It is only copied when it has to be: the first time it is changed in a turn, for undo, or when something else has it too. Things that can only be in one place, such as cards, are often better put in something than in a list: `move a random card in the deck to the hand`.
+A list is a value, so changing one in one variable changes no other. It is only copied when it has to be: the first time it is changed in a turn, for undo, or when something else has it too. Objects that can only be in one place, such as cards, are often better put in another object than in a list: `move a random card in the deck to the hand`.
 
 The contents of something, such as a room or what the player carries, are listed with the latest to arrive first. What has been there since before play comes after those, in the order it was written.
 
 ## Types
 
-A value is nothing, a bool, number, text, template, closure, thing, property, variable, pointer, list or stream. Values have types, and variables and holes don't. `@type(x)` and `type of x` return the name of one, and `x is a number` tests for one. A template counts as a text in that test. Naming a hole runs it, so finding the type of a closure in one takes `type of @closure(hole)`.
+A value is nothing, a bool, number, text, template, closure, object, property, variable, pointer, list or stream. Values have types, and variables and holes don't. `@type(x)` and `type of x` return the name of one, and `x is a number` tests for one. A template counts as a text in that test. Naming a hole runs it, so finding the type of a closure in one takes `type of @closure(hole)`.
 
 ## While matching
 
-Anything that would change a snapshot is an error while a line is being matched: setting, moving, random numbers, new commands and undo. Speaking is not a change.
+Anything that would change a snapshot is an error while a line is being matched: setting, moving, random numbers, new commands and undo. Printing is not a change.
 
 ## Snapshots
 
-The world is one value: things, variables, patterns, metacharacters, and the state of the dice. Undo is the world before the last turn, restart is the world the compiler left, and save writes the world to a file. All three belong to the host; the VM can only ask. `@input()` waits for a line in the middle of a turn, and where the turn has got to is not part of the world, so nothing can be saved until it is over. A line that wasn't understood, or that came after the end, is not a turn. A saved game can only be restored in the story it was saved in, and changing the source makes it another story.
+The world is one value: objects, variables, patterns, metacharacters, and the state of the dice. Undo is the world before the last turn, restart is the world the compiler left, and save writes the world to a file. All three belong to the host; the VM can only request them. `@input()` waits for a line in the middle of a turn, and where the turn has got to is not part of the world, so nothing can be saved until it is over. A line that wasn't understood, or that came after the end, is not a turn. A saved game can only be restored in the story it was saved in, and changing the source makes it another story.
 
 `the dice are fixed` at the top level of a story makes its random numbers the same each time it is played, for testing. `ca build --release` leaves that out.
 
@@ -351,7 +352,7 @@ A `.cax` file is the world the compiler left, made smaller in three ways (`pack.
 
 Code is bytes (`code.rs`), and `cavm.md` describes them and the file in full. Names are kept in a table that the whole file shares. The file starts with the number of its format, and a different one is refused; a story is then compiled again from its source.
 
-`ca list story.cax` writes a file out to be read: its size, things, variables, patterns and code. It takes a `.cas` as well, and shows what would be in the file.
+`ca list story.cax` writes a file out to be read: its size, objects, variables, patterns and code. It takes a `.cas` as well, and shows what would be in the file.
 
 A file has the line each part came from, for messages about mistakes. `ca build --release` leaves those out.
 
@@ -359,20 +360,20 @@ A file has the line each part came from, for messages about mistakes. `ca build 
 
 `ca glk story.cax` plays over the part of RemGlk's JSON protocol that a game of lines needs (`glk.rs`), which is how Intfic runs it. There is a window for the story and one for the status line, and the other program is asked which file to save in or restore.
 
-The status line is what the root pattern `#status` says. A story changes it with `replace def status line = "[location of player]"`.
+The status line is what the root pattern `#status` prints. A story changes it with `replace def status line = "[location of player]"`.
 
 ## Debugging
 
-Between turns, the other program can also send `{"type": "debug", "id": 1, ...}`, and gets a `debug` with the same id back. RemGlk has nothing like it. `debug.rs` lists what can be asked:
+Between turns, the other program can also send `{"type": "debug", "id": 1, ...}`, and gets a `debug` with the same id back. RemGlk has nothing like it. `debug.rs` lists the requests:
 
-* `open` gives what is inside a node of a tree: the variable pile, things and the pattern pile, or the last turn. In a turn, each deployment has its holes, what it deployed itself, and its opcodes if it had any of its own. Nodes are made as they are opened, so the tree can go round for ever: a lamp is in a desk that has a lamp in it.
-* `find` looks for a line by how it begins, and gives the way there. It goes outward from a place: beside it, inside it, inside what is beside it, then the same from whatever it is in. Everything has one place of its own, so references aren't followed, except from where the search began.
+* `open` returns what is inside a node of a tree: the variable pile, objects and the pattern pile, or the last turn. In a turn, each deployment has its holes, what it deployed itself, and its opcodes if it had any of its own. Nodes are made as they are opened, so the tree can go round for ever: a lamp is in a desk that has a lamp in it.
+* `find` looks for a line by how it begins, and returns the way there. It goes outward from a place: beside it, inside it, inside what is beside it, then the same from whatever it is in. Everything has one place of its own, so references aren't followed, except from where the search began.
 * `edit` and `set` change a value. They go through the same setters as the story does, so that both ends of a relation agree and rules about `becomes` run. A change is a turn as far as `undo` is concerned. One that goes wrong never happened.
-* `read` says how a line would be read, what else fits it and why that lost, and what nearly fits.
+* `read` returns how a line would be read, what else fits it and why that lost, and what nearly fits.
 
-A turn isn't recorded as it is played. To look into the last one, it is played again from the snapshot before it, on the side, with the same dice and the same answers to `@input` (`trace.rs`). So nobody pays for it who doesn't look.
+A turn isn't recorded as it is played. To look into the last one, it is played again from the snapshot before it, on the side, with the same dice and the same lines for `@input` (`trace.rs`). So nobody pays for it who doesn't look.
 
-A story file lacks what play can't reach, so the patterns in it are only some of them, and nothing new can be read, such as a template. `ca build --debug` and `ca glk story.cas --debug` keep everything, as `whole` in an answer says. The story plays the same, only slower.
+A story file lacks what play can't reach, so the patterns in it are only some of them, and nothing new can be read, such as a template. `ca build --debug` and `ca glk story.cas --debug` keep everything, and `whole` is then true in each response. The story plays the same, only slower.
 
 ## Rules
 
@@ -405,7 +406,7 @@ The first is said after "Taken.", and the second in place of it; the crown is ta
 
 Which rules run is settled before any of them do, so `instead` belongs to a whole rule, and when it applies goes in the condition. The closest go first in the trying and doing, and last in the other two and for events, so that what a story adds is said after what the library says.
 
-The library refuses in the trying what is wrong at the moment, such as a box being locked, and in the doing what can't be done with a thing at all, so a story can do that instead. What it says of something done is a rule of its own at the third stage, and it says nothing there if the doing was done instead.
+The library refuses in the trying what is wrong at the moment, such as a box being locked, and in the doing what can't be done with an object at all, so a story can do that instead. The text for an action that worked is printed by a rule of its own at the third stage, which prints nothing if the doing was done instead.
 
 A rule takes any condition with something happening in it, and it can be written in any order. The rule is kept with whichever actions could make its condition true, so with `or` each side needs an action, and `and` can't join two. `has` is a moment only if nothing else in the condition is one: `when dropping the lamp and the player has taken the crown` is about dropping.
 
@@ -421,9 +422,9 @@ An action and what follows it is a fact. As a statement, `the guard takes the la
 
 ## Descriptions
 
-`someone`, `a lit lamp` and `some visible person other than the player` are descriptions: patterns for things, as holes are for words. Evaluating one tests a thing against it. `(called thief)` after one names what matched, for the rest of the condition and the body, but not out of `or` or `not`. As the subject of a state, a description is true if there is any such thing: `if someone is asleep`.
+`someone`, `a lit lamp` and `some visible person other than the player` are descriptions: patterns for objects, as holes are for words. Evaluating one tests an object against it. `(called thief)` after one names what matched, for the rest of the condition and the body, but not out of `or` or `not`. As the subject of a state, a description is true if any object fits: `if someone is asleep`.
 
-A statement has to be about a particular thing. `random` makes a description into one, as in `someone random in the den takes the lamp`, and it is an error if nothing fits. `someone takes the lamp` and `the guard takes a treasure` can only be expressions, as in the test of a rule.
+A statement has to be about a particular object. `random` makes a description into one, as in `someone random in the den takes the lamp`, and it is an error if nothing fits. `someone takes the lamp` and `the guard takes a treasure` can only be expressions, as in the test of a rule.
 
 A class alone is the exception. `a dog is fierce` on a line of its own is about the class, and so about every dog.
 
@@ -450,9 +451,9 @@ if the player has taken the crown, say "You still feel its weight."
 
 `was` means at some point this turn, and `has` means at any time so far. `in the last 3 turns` counts this one, and `ever` is from the start of play. Something still so counts as having been.
 
-What was done is what worked: a player stopped from waiting was not waiting, but `was trying to wait`. Every different thing done is kept in the world, with the last turns it was tried and it worked. The descriptions in a question about the past are matched as things are now.
+What was done is what worked: a player stopped from waiting was not waiting, but `was trying to wait`. Every different deed is kept in the world, with the last turns it was tried and it worked. The descriptions in a condition about the past are matched against objects as they are now.
 
-Whether something was so, as in `the lamp was lit`, is followed from the start of play, so the fact must be known when the story is compiled. The thing itself needn't be: `x was lit` follows it for every thing. `the lamp was in x` is an error, and so is using it with anything but a thing.
+Whether something was so, as in `the lamp was lit`, is followed from the start of play, so the fact must be known when the story is compiled. The object needn't be: `x was lit` follows it for every object. `the lamp was in x` is an error, and so is using it with anything but an object.
 
 The library knows the pasts of common irregular verbs. `"shewn" is the past of showing` adds one.
 
@@ -460,7 +461,7 @@ The library knows the pasts of common irregular verbs. `"shewn" is the past of s
 
 A closure can be examined without being run. `@find-triggers(condition, pointer)` returns each way a condition could be true, as what a variable would have to be, and `@run-rules(rules, general first)` runs a list of rules as above, which means finding whether one condition being true implies another is. They unfold a condition through every definition in it, so it doesn't matter what words it is written in. What they can't work out, such as `x > 5` implying `x > 3`, they treat as unrelated.
 
-`@watch(condition, body)` notes everything a condition looks at while it is evaluated, and evaluates it again when one of those changes. `@watch-each` evaluates it for every thing, as `it`. The results are not kept in the world, but worked out again from it after undo or restore.
+`@watch(condition, body)` notes everything a condition looks at while it is evaluated, and evaluates it again when one of those changes. `@watch-each` evaluates it for every object, as `it`. The results are not kept in the world, but worked out again from it after undo or restore.
 
 ## Limits
 

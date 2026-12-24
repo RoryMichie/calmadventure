@@ -41,24 +41,24 @@ pub type Outcome = Result<Value, Signal>;
 /// read.
 pub type Reader = Box<dyn FnMut(&str) -> Option<String>>;
 
-/// How code is run. It is told when it is a line, and asked anywhere else.
-/// Most code does the same either way; a fact is made so by one, and looked
-/// at by the other.
+/// How code is run. A statement is asserted, and an expression is evaluated.
+/// Most code does the same either way, but asserting a fact makes it true,
+/// and evaluating it tests whether it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Mode {
-    Ask,
-    Tell,
-    /// Told not to be so.
-    Untell,
+    Evaluate,
+    Assert,
+    /// Makes a fact false.
+    Retract,
 }
 
 impl Mode {
     /// What is wrong with something that can't be run this way.
     pub fn wrong(self) -> &'static str {
         match self {
-            Mode::Ask => "does something, and gives no answer",
-            Mode::Tell => "can be asked, but not made true",
-            Mode::Untell => "can't be made untrue",
+            Mode::Evaluate => "does something, and returns no value",
+            Mode::Assert => "can be tested, but not made true",
+            Mode::Retract => "can't be made false",
         }
     }
 }
@@ -323,7 +323,7 @@ impl Vm {
         }
         let outer = std::mem::replace(&mut self.stream, stream);
         let running = self.doing(|| Did::Stage("doing it"));
-        let result = self.eval(&node, Mode::Tell);
+        let result = self.eval(&node, Mode::Assert);
         self.done(running, &result);
         self.stream = outer;
         result
@@ -390,7 +390,7 @@ impl Vm {
     /// change.
     pub fn look(&mut self, node: &Node) -> Outcome {
         self.matching += 1;
-        let result = self.eval(node, Mode::Ask);
+        let result = self.eval(node, Mode::Evaluate);
         self.matching -= 1;
         result
     }
@@ -416,7 +416,7 @@ impl Vm {
     /// Ask a condition about a thing.
     pub(crate) fn matching_with(&mut self, object: u32, test: Value) -> Result<bool, Signal> {
         self.matching += 1;
-        let result = self.run_about(Value::Object(object), test, Mode::Ask);
+        let result = self.run_about(Value::Object(object), test, Mode::Evaluate);
         self.matching -= 1;
         Ok(self.truth(&result?))
     }
@@ -442,7 +442,7 @@ impl Vm {
                 return fault("a rule has to be a list of a condition, a body, and whether it is instead of others");
             };
             self.named.clear();
-            let result = self.run_code(test, None, Mode::Ask)?;
+            let result = self.run_code(test, None, Mode::Evaluate)?;
             if self.truth(&result) {
                 live.push(Live { test: test.clone(), body: body.clone(), instead: self.truth(instead), named: self.take_named() });
             }
@@ -460,7 +460,7 @@ impl Vm {
         }
         for rule in chosen {
             self.put_named(rule.named);
-            self.run_in(rule.body, Mode::Tell)?;
+            self.run_in(rule.body, Mode::Assert)?;
         }
         Ok(replaced)
     }
@@ -513,7 +513,7 @@ impl Vm {
     pub fn scope_things(&mut self, scope: &str) -> Result<Vec<u32>, Signal> {
         let def = self.world.scopes[scope];
         self.matching += 1;
-        let result = self.call(def, Vec::new(), Mode::Ask);
+        let result = self.call(def, Vec::new(), Mode::Evaluate);
         self.matching -= 1;
         let Value::List(items) = result? else { return fault(format!("the scope \"{scope}\" isn't a list")) };
         let mut things = Vec::new();
@@ -531,10 +531,10 @@ impl Vm {
     pub fn passes(&mut self, guard: usize, args: &[(Name, Arg)]) -> Result<bool, Signal> {
         self.matching += 1;
         let values: Result<Vec<Value>, Signal> = args.iter().map(|(_, arg)| match arg {
-            Arg::Run(node) => self.eval(node, Mode::Ask),
+            Arg::Run(node) => self.eval(node, Mode::Evaluate),
             Arg::Unrun(node) => Ok(Value::Code(Rc::new(Code::of(node)))),
         }).collect();
-        let result = values.and_then(|values| self.call(guard, values, Mode::Ask));
+        let result = values.and_then(|values| self.call(guard, values, Mode::Evaluate));
         self.matching -= 1;
         result.map(|value| self.truth(&value))
     }
@@ -771,7 +771,7 @@ impl Vm {
     /// Read a place. A packet kept in a property runs with `it` as the
     /// object it was read from.
     pub fn get(&mut self, place: Place) -> Outcome {
-        self.get_in(place, Mode::Ask)
+        self.get_in(place, Mode::Evaluate)
     }
 
     pub(crate) fn get_in(&mut self, place: Place, mode: Mode) -> Outcome {

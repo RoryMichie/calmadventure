@@ -193,7 +193,9 @@ You'd rather not.
 
 Versions can be anywhere, in any file, and in any order.
 
-## Things
+## Objects
+
+An object is anything with a name and properties: a lamp, a room, a person.
 
 ### Classes
 
@@ -216,11 +218,11 @@ say Tripod's legs
 3
 ```
 
-A property is looked for on the thing, then on its class, then on that class's parent. Nothing is copied when a thing is made, so changing the class changes everything that hasn't a value of its own. A property nobody has set is `nothing`.
+A property is looked for on the object, then on its class, then on that class's parent. Nothing is copied when an object is made, so changing the class changes everything that hasn't a value of its own. A property nobody has set is `nothing`.
 
 `Rex.legs` is another way to write `Rex's legs`, and `Tom.wild` is true if Tom is wild. If the word is also an action, it is the action: `box.open` makes the box open something, so to test whether it is open, write `if the box is open`.
 
-A class has one parent, or none if it `is a class`. For something that cuts across classes, use an adjective, which any thing can have.
+A class has one parent, or none if it `is a class`. For something that cuts across classes, use an adjective, which any object can have.
 
 ```cas
 animal is a subclass of item
@@ -278,7 +280,7 @@ Inky
 
 If something else in your story has the same name as a plural, such as a variable called `cards`, the name means that instead.
 
-### Things that are several
+### Plural objects
 
 Write `are`, `were`, `have` and `become` for `is`, `was`, `has` and `becomes` wherever they read better, in facts of your own too:
 
@@ -301,7 +303,7 @@ Clank.
 The guards nod off.
 ```
 
-With a class, this is about the class and not each thing in it. `coins are shiny` makes every coin shiny that doesn't say otherwise, but `if coins are shiny` doesn't look at the coins.
+With a class, this is about the class and not each object in it. `coins are shiny` makes every coin shiny that hasn't a value of its own, but `if coins are shiny` doesn't look at the coins.
 
 ### Choosing from a list
 
@@ -371,15 +373,15 @@ bone
 2
 ```
 
-Without a name, each is `it`. `every` means the same as `each`, and `all` gives the things as a list.
+Without a name, each is `it`. `every` means the same as `each`, and `all` returns the objects as a list.
 
-If what follows `for each` isn't a class, it is a new name, and you get everything in the list. A thing after `in` stands for what is in it.
+If what follows `for each` isn't a class, it is a new name, and you get everything in the list. An object after `in` stands for what is in it.
 
-`in the kennel` is what is straight inside it. `within the kennel` is also what can be seen inside those things.
+`in the kennel` is what is straight inside it. `within the kennel` is also what can be seen inside those objects.
 
 When you say that something is in one place, only what is in that place is looked at, so `dogs that are in the kennel` is quick even if there are a thousand dogs elsewhere. They come in the order they are in there, which in play is the latest to arrive first.
 
-### Making things in play
+### Making objects in play
 
 ```cas
 coin is a subclass of item
@@ -399,9 +401,9 @@ A coin worth 5.
 You are carrying a coin.
 ```
 
-`initialize` is a routine that the library runs for each thing, when play begins or when the thing is made. Add a version for the ones you care about. It is a routine like any other, so one for a subclass of coin adds to the one for coins.
+`initialize` is a routine that the library runs for each object, when play begins or when the object is made. Add a version for the ones you care about. It is a routine like any other, so one for a subclass of coin adds to the one for coins.
 
-A new thing has its class's name unless you give it one. `called` is for an ordinary name, and `named` for a proper one, which takes no article.
+A new object has its class's name unless you give it one. `called` is for an ordinary name, and `named` for a proper one, which takes no article.
 
 ```cas
 dog is a subclass of item
@@ -427,11 +429,11 @@ You adopt Old Yeller.
 Dropped.
 ```
 
-The player can use the name at once, but the source can't, since code only knows what is declared in it. Keep the thing in a variable, a property or a list.
+The player can use the name at once, but the source can't, since code only knows what is declared in it. Keep the object in a variable, a property or a list.
 
 ### Relations
 
-A relation is a property that holds other things, and that can be used from either end. Say how many there can be at each:
+A relation is a property that holds other objects, and that can be used from either end. Say how many there can be at each:
 
 ```cas
 owner relates many items to one person, with inverse belongings
@@ -461,13 +463,13 @@ Bob
 Poor Bob.
 ```
 
-An end that can have one is a thing, or nothing. An end that can have many is a list. You can change either, and the other follows. Giving something a second where there is only room for one takes the first away.
+An end that can have one is an object, or nothing. An end that can have many is a list. You can change either, and the other follows. Giving something a second where there is only room for one takes the first away.
 
 * `with inverse belongings` names the other end. Leave it out if you'll only use one.
 * `undirected` is for a relation that is the same from both ends, so there is one name for both. The rest are directed, and you can say so.
 * `without loops`, which goes last, is for one that can't lead back to where it began. The box can't be in the bag if the bag is in the box.
 
-Where things are is a relation too: `location relates many entities to one entity, with inverse contents, without loops`.
+Where objects are is a relation too: `location relates many entities to one entity, with inverse contents, without loops`.
 
 To give one verbs, say what they mean. They can be used in statements as well as in expressions:
 
@@ -496,11 +498,11 @@ Quiet.
 Oh dear.
 ```
 
-* The verb goes from the thing with the property to what the property holds. For one that goes the other way, use the inverse: with `owner relates many items to one person, with inverse belongings`, write `to own means belongings`.
+* The verb goes from the object with the property to what the property holds. For one that goes the other way, use the inverse: with `owner relates many items to one person, with inverse belongings`, write `to own means belongings`.
 * Write what the relation is above the line that gives it verbs. The verbs themselves can be used anywhere in the file.
 * A verb can have only one meaning, and can't be an action's, as `take` is.
-* It can't be a word that the library puts between two things, such as `on`, `with` or `and`. `to on means` is an insane request, and the error says so. More words make it fine: `to be keen on`, `to sit on`.
-* Each verb has a plural too, for a thing that is several: `the guards use the ring`, `the guards aren't using the ring`.
+* It can't be a word that the library puts between two objects, such as `on`, `with` or `and`. `to on means` is an insane request, and the error says so. More words make it fine: `to be keen on`, `to sit on`.
+* Each verb has a plural too, for an object whose pronouns are plural: `the guards use the ring`, `the guards aren't using the ring`.
 
 Alone after `when`, a verb is about the moment it comes true:
 
@@ -529,7 +531,7 @@ With anything else beside it, as in the third rule, it is only something that ha
 
 ### Links and paths
 
-A link can carry a value. It is for what is true of the link, and not of the things at either end, such as how long a road is:
+A link can carry a value. It is for what is true of the link, and not of the objects at either end, such as how long a road is:
 
 ```cas
 city is a subclass of entity
@@ -551,9 +553,9 @@ York and Hull
 63
 ```
 
-A link that carries nothing is `nothing`, and what one carries goes when the link does. An undirected link carries the same thing both ways.
+A link that carries nothing is `nothing`, and what one carries goes when the link does. An undirected link carries the same value both ways.
 
-A path is the cheapest way there is, as a list of the things along it without the first. It and the distance are `nothing` if there is no way, which you can test for with `if there is a path from Leeds to Hull by roads`, or `no path`. To follow any of several relations, give a list: `by [roads, rivers]`.
+A path is the cheapest way there is, as a list of the objects along it without the first. It and the distance are `nothing` if there is no way, which you can test for with `if there is a path from Leeds to Hull by roads`, or `no path`. To follow any of several relations, give a list: `by [roads, rivers]`.
 
 A link costs the number it carries, or 1. To have it cost something else, write a version of the routine that says so. `nothing` means that there is no way along it, and a cost can't be less than 0. `who` is whoever comes after `for`, if anyone does:
 
@@ -628,7 +630,7 @@ A locked door stops whoever doesn't have its key, and one that is only closed st
 
 ### Descriptions
 
-`someone`, `a lit lamp` and `an item that is not heavy` say what sort of thing, and not which one. You can use them in conditions:
+`someone`, `a lit lamp` and `an item that is not heavy` are descriptions. Each can fit many objects, and doesn't name a particular one. You can use them in conditions:
 
 ```cas
 lit is an adjective
@@ -673,11 +675,11 @@ Whoosh.
 
 ## Text
 
-Square brackets in a quote hold code, and what it gives is said there. Some other things can go in them too.
+Square brackets in a quote hold code, and the value it returns is printed there. They can also hold some special forms.
 
 ### Names
 
-`[the x]` and `[a x]` give a thing's name with an article, and `[the x's]` is for what belongs to it. The player is always `you`. A thing declared with no article, as Bob is, never gets one.
+`[the x]` and `[a x]` print an object's name with an article, and `[the x's]` is for what belongs to it. The player is always `you`. An object declared with no article, as Bob is, never gets one.
 
 ```cas
 Some milk is an item in the den
@@ -700,7 +702,7 @@ Say whose pronouns are what, and then write *they* in the brackets, whoever it i
 
 The five forms are `[they]`, `[them]`, `[their]`, `[theirs]` and `[themself]`. *They* is used because no two of its forms are the same, where *her* could be either of two.
 
-`[they]` is whoever was last named in brackets, or the thing itself in a description. `[Zed.they]` is always Zed.
+`[they]` is whoever was last named in brackets, or the object itself in a description. `[Zed.they]` is always Zed.
 
 We have deliberately put a mistake in this example, and it doesn't behave the way you might expect - it never says "xemself". Try to spot the problem.
 
@@ -913,7 +915,7 @@ The shtool ish shoft.
 
 ## Actions
 
-An action is something a person or thing does. Unlike a routine, it can be tried, refused, noticed and remembered.
+An action is something a person or other object does. Unlike a routine, it can be tried, refused, noticed and remembered.
 
 ```cas
 animal is a subclass of item
@@ -1070,13 +1072,13 @@ The lamp hisses.
 * `each turn` runs after each command.
 * `when typing` responds to a command.
 
-A hole in `when typing` says where to look for what was named. `held`, `visible`, `reachable`, `ground` and `directions` are in the library. Each is a routine called `things` and the word, that gives a list, so you can make your own:
+A hole in `when typing` names a scope, which is a list of the objects the player can mean there. `held`, `visible`, `reachable`, `ground` and `directions` are in the library. Each is a routine called `scope` and the word, which returns the list, so you can define your own:
 
 ```cas
 The apple is an item in the den
 The brick is an item in the den
 the apple is edible
-def things tasty = everything in player's location where it is edible
+def scope tasty = everything in player's location where it is edible
 when typing "nibble [x: tasty]", say "You nibble [the x]."
 ```
 ```play
@@ -1086,7 +1088,7 @@ You nibble the apple.
 You can't see any such thing.
 ```
 
-With `each`, the player can name several things, or say `all`. Write the body for one. It runs for each of them, with the thing's name before what it says:
+With `each`, the player can name several objects, or type `all`. Write the body for one. It runs for each of them, with the object's name before what it prints:
 
 ```cas+
 The pie is an item in the den
@@ -1103,7 +1105,7 @@ Pie: Delicious.
 Delicious.
 ```
 
-The library's `take`, `drop`, `put` and `give` do this, and so does `take all from box`, which is only what is in the box. `all` is everything in that place, unless there is a routine for what it means there: `def things all-tasty` would be for this one. For `take`, it leaves out people, scenery and what is fixed.
+The library's `take`, `drop`, `put` and `give` do this, and so does `take all from box`, which is only what is in the box. `all` is everything in the scope, unless there is a second scope for it with `all-` before the name: `def scope all-tasty` would be for this one. For `take`, it leaves out people, scenery and what is fixed.
 
 ## Code for later
 
@@ -1123,7 +1125,7 @@ You sweep.
 You've done enough.
 ```
 
-In a property, `it` is the thing it was read from:
+In a property, `it` is the object it was read from:
 
 ```cas
 animal is a subclass of item
@@ -1167,9 +1169,9 @@ Done.
 
 There is no way to return a value early. Arrange the routine as `if` and `else` instead, so that the value is on the last line of whichever part runs.
 
-## Asking the player something
+## Getting a line from the player
 
-`ask` says a question, waits for a line, and gives it as a text:
+`ask` prints a question, waits for a line, and returns it as a text:
 
 ```cas
 when typing "sign the book" {
@@ -1188,11 +1190,11 @@ What name?
 You write Viv in careful letters.
 ```
 
-It is `@input()` with a question before it. The answer isn't read as a command, so anything can be typed. It is all part of one turn, and `undo` afterwards goes back to before `sign the book`. The game can't be saved until the turn is over, so don't make a whole game out of `ask`: use commands, which can be.
+It is `@input()` with a question before it. The line isn't read as a command, so anything can be typed. It is all part of one turn, and `undo` afterwards goes back to before `sign the book`. The game can't be saved until the turn is over, so don't make a whole game out of `ask`: use commands, which can be.
 
 ## Games without rooms
 
-`ministdlib.cai` is a smaller library, with everything that isn't about places. It has the language itself, things, classes, actions, rules, `when typing`, numbers, `undo`, `restart`, `quit`, `save`, `restore` and `again`. It has no rooms, `location` or `contents`, and none of the usual actions, such as taking and looking.
+`ministdlib.cai` is a smaller library, with everything that isn't about places. It has the language itself, objects, classes, actions, rules, `when typing`, numbers, `undo`, `restart`, `quit`, `save`, `restore` and `again`. It has no rooms, `location` or `contents`, and none of the usual actions, such as taking and looking.
 
 ```cas
 use ministdlib.cai
@@ -1225,7 +1227,7 @@ Try: add 5
 
 For what happens after each command, write an `each turn` rule. `game over is true` ends the game, though the player can still undo, and `player.win` and `player.lose` say so as well. `games/guess.cas` is a whole game made this way.
 
-Things and actions work as they do anywhere else. With no rooms to hide them, all things are visible, so `[c: visible]` takes any of them:
+Objects and actions work as they do anywhere else. With no rooms to hide them, all objects are visible, so `[c: visible]` takes any of them:
 
 ```cas
 use ministdlib.cai
@@ -1281,7 +1283,7 @@ No such luck.
 
 `complaint for` has versions, and only the most general was replaced. To replace one of the others, give its `when` as well. To add a version you don't need `replace`, since that is a new one.
 
-`Open Standard Library` in Intfic shows all of the library's routines. To change what an action does, write a rule instead: it can be about one thing.
+`Open Standard Library` in Intfic shows all of the library's routines. To change what an action does, write a rule instead: it can be about one object.
 
 For bigger changes, have a library of your own. `ca library <folder>` writes out the usual one, and a file of it beside your game is used in place of the one with the same name. Or make a new file that begins with `use stdlib.cai`, and begin your games with that.
 
@@ -1356,7 +1358,7 @@ A pattern's level is its precedence. The list of levels is at the top of `kernel
 
 ### New quotes, brackets and comments
 
-These take two more groups, which are about finding where things end and not what they mean:
+These take two more groups, which are for finding where code ends and not what it means:
 
 * `whitespace` is what counts as space, such as a comment.
 * `delimited` is what a line can end inside without ending the statement, such as a block.
@@ -1410,8 +1412,8 @@ Nothing else lets the player run code, so leave these out of the game you give p
 ## Which to use
 
 * It works something out, or does something simple: a `def`.
-* It depends on what sort of thing it is given: a `def` with versions.
-* It is something a thing can be: an adjective, or a `def` with `is` if it follows from something else.
+* It depends on what sort of value it is given: a `def` with versions.
+* It is something an object can be: an adjective, or a `def` with `is` if it follows from something else.
 * Someone does it, and it could be refused or noticed: an action.
 * It happens because something else did: a rule, `becomes`, or an event.
 * It takes a block, a new name or a variable to change: a `def` whose holes have kinds.

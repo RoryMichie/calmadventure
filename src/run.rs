@@ -27,8 +27,8 @@ impl Vm {
     /// Run matched code that is in no definition, and so has no holes.
     pub fn eval(&mut self, node: &Node, mode: Mode) -> Outcome {
         match node {
-            Node::Object(id) if mode == Mode::Ask => Ok(Value::Object(*id)),
-            Node::Literal(value) if mode == Mode::Ask => Ok(value.clone()),
+            Node::Object(id) if mode == Mode::Evaluate => Ok(Value::Object(*id)),
+            Node::Literal(value) if mode == Mode::Evaluate => Ok(value.clone()),
             Node::Choice { .. } => fault("this could mean more than one thing"),
             node => self.exec(&assemble(node), &mut 0, &None, mode),
         }
@@ -36,14 +36,14 @@ impl Vm {
 
     /// Run a packet for its answer.
     pub fn run(&mut self, value: Value) -> Outcome {
-        self.run_in(value, Mode::Ask)
+        self.run_in(value, Mode::Evaluate)
     }
 
     pub fn run_in(&mut self, value: Value, mode: Mode) -> Outcome {
         match value {
             Value::Code(code) => self.run_code(&code, None, mode),
             Value::Cell(id) => self.get_in(Place::Cell(id), mode),
-            _ if mode == Mode::Untell => wrong(mode),
+            _ if mode == Mode::Retract => wrong(mode),
             value => Ok(value),
         }
     }
@@ -117,13 +117,13 @@ impl Vm {
     #[inline(always)]
     fn step(&mut self, chunk: &ChunkRef, at: &mut usize, env: &Env, mode: Mode, event: Option<usize>) -> Outcome {
         match chunk.byte(at) {
-            NOTHING | FALSE | TRUE | NUMBER | VALUE | THING | LIST if mode == Mode::Untell => wrong(mode),
+            NOTHING | FALSE | TRUE | NUMBER | VALUE | OBJECT | LIST if mode == Mode::Retract => wrong(mode),
             NOTHING => Ok(Value::Nothing),
             FALSE => Ok(Value::Bool(false)),
             TRUE => Ok(Value::Bool(true)),
             NUMBER => Ok(Value::Number(chunk.signed(at))),
             VALUE => Ok(chunk.values[chunk.count(at)].clone()),
-            THING => Ok(Value::Object(chunk.number(at) as u32)),
+            OBJECT => Ok(Value::Object(chunk.number(at) as u32)),
             VARIABLE => self.get_in(Place::Variable(chunk.number(at) as u32), mode),
             HOLE => {
                 let value = local(chunk.name(at), env)?.clone();
@@ -166,19 +166,19 @@ impl Vm {
             // one is wanted
             BLOCK => {
                 let count = chunk.count(at);
-                if mode == Mode::Untell && count != 1 {
+                if mode == Mode::Retract && count != 1 {
                     return fault(format!("a block {}", mode.wrong()));
                 }
                 let mut last = Value::Nothing;
                 for index in 1..=count {
-                    last = self.exec(chunk, at, env, if index == count { mode } else { Mode::Tell })?;
+                    last = self.exec(chunk, at, env, if index == count { mode } else { Mode::Assert })?;
                 }
                 Ok(last)
             }
             LETS => self.block(chunk, at, env, mode),
             LET => {
                 chunk.name(at);
-                self.exec(chunk, at, env, Mode::Ask)
+                self.exec(chunk, at, env, Mode::Evaluate)
             }
             LIST => {
                 let values = self.all(chunk, at, env)?;
@@ -206,7 +206,7 @@ impl Vm {
             }
             CHOICE => fault("this could mean more than one thing"),
             AGAIN | LATER => {
-                let value = self.exec(chunk, at, env, Mode::Ask)?;
+                let value = self.exec(chunk, at, env, Mode::Evaluate)?;
                 self.run_in(value, mode)
             }
             ONCE => self.exec(chunk, at, env, mode),
@@ -242,7 +242,7 @@ impl Vm {
         for index in 0..count {
             let is_later = chunk.bytes[*at] == LATER;
             *at += is_later as usize;
-            let value = self.exec(chunk, at, env, Mode::Ask)?;
+            let value = self.exec(chunk, at, env, Mode::Evaluate)?;
             if is_later && matches!(value, Value::Code(_) | Value::Cell(_)) {
                 later.push(index);
             }
@@ -258,7 +258,7 @@ impl Vm {
     /// the statements after.
     fn block(&mut self, chunk: &ChunkRef, at: &mut usize, env: &Env, mode: Mode) -> Outcome {
         let count = chunk.count(at);
-        if mode == Mode::Untell && count != 1 {
+        if mode == Mode::Retract && count != 1 {
             return fault(format!("a block {}", mode.wrong()));
         }
         let mut inner = env.clone();
@@ -268,7 +268,7 @@ impl Vm {
             result = if chunk.bytes[*at] == LET {
                 *at += 1;
                 let name = chunk.name(at);
-                self.exec(chunk, at, &inner, Mode::Ask).map(|value| {
+                self.exec(chunk, at, &inner, Mode::Evaluate).map(|value| {
                     let after_last = self.world.cells.last_key_value().map_or(0, |(id, _)| id + 1);
                     let id = self.next_cell.max(after_last);
                     self.next_cell = id + 1;
@@ -278,7 +278,7 @@ impl Vm {
                     Value::Nothing
                 })
             } else {
-                self.exec(chunk, at, &inner, if index == count { mode } else { Mode::Tell })
+                self.exec(chunk, at, &inner, if index == count { mode } else { Mode::Assert })
             };
             if result.is_err() {
                 break;
@@ -331,7 +331,7 @@ impl Vm {
     }
 
     fn part_true(&mut self, chunk: &ChunkRef, at: usize, env: &Env) -> Result<bool, Signal> {
-        let value = self.part(chunk, at, env, Mode::Ask)?;
+        let value = self.part(chunk, at, env, Mode::Evaluate)?;
         Ok(self.truth(&value))
     }
 
@@ -357,38 +357,38 @@ impl Vm {
         match (call, mode) {
             // How to ask it, how to make it so, and how to make it not so. A
             // deed is the same, but happens each time it is told
-            (HostCall::Fact | HostCall::Deed, Mode::Ask) => self.part(chunk, first, env, mode),
-            (HostCall::Fact | HostCall::Deed, _) => match parts[if mode == Mode::Tell { 1 } else { 2 }] {
-                Some(how) => self.part(chunk, how, env, Mode::Tell),
+            (HostCall::Fact | HostCall::Deed, Mode::Evaluate) => self.part(chunk, first, env, mode),
+            (HostCall::Fact | HostCall::Deed, _) => match parts[if mode == Mode::Assert { 1 } else { 2 }] {
+                Some(how) => self.part(chunk, how, env, Mode::Assert),
                 None => wrong(mode),
             },
-            (HostCall::And, Mode::Ask) => {
+            (HostCall::And, Mode::Evaluate) => {
                 if self.part_true(chunk, first, env)? { self.part(chunk, second, env, mode) } else { Ok(Value::Bool(false)) }
             }
-            (HostCall::And, Mode::Tell) => {
+            (HostCall::And, Mode::Assert) => {
                 self.part(chunk, first, env, mode)?;
                 self.part(chunk, second, env, mode)
             }
-            (HostCall::Or, Mode::Ask) => {
+            (HostCall::Or, Mode::Evaluate) => {
                 if self.part_true(chunk, first, env)? { Ok(Value::Bool(true)) } else { self.part(chunk, second, env, mode) }
             }
             (HostCall::And | HostCall::Or, _) => wrong(mode),
-            (HostCall::Not, Mode::Ask) => Ok(Value::Bool(!self.part_true(chunk, first, env)?)),
-            (HostCall::Not, Mode::Tell) => self.part(chunk, first, env, Mode::Untell),
-            (HostCall::Not, Mode::Untell) => self.part(chunk, first, env, Mode::Tell),
+            (HostCall::Not, Mode::Evaluate) => Ok(Value::Bool(!self.part_true(chunk, first, env)?)),
+            (HostCall::Not, Mode::Assert) => self.part(chunk, first, env, Mode::Retract),
+            (HostCall::Not, Mode::Retract) => self.part(chunk, first, env, Mode::Assert),
             (HostCall::If, _) => {
                 let chosen = if self.part_true(chunk, first, env)? { Some(second) } else { parts[2] };
                 chosen.map_or(Ok(Value::Nothing), |chosen| self.part(chunk, chosen, env, mode))
             }
             (HostCall::While, _) => {
                 while self.part_true(chunk, first, env)? {
-                    self.part(chunk, second, env, Mode::Tell)?;
+                    self.part(chunk, second, env, Mode::Assert)?;
                 }
                 Ok(Value::Nothing)
             }
             (HostCall::Run, _) => self.part(chunk, first, env, mode),
-            (HostCall::Tell, _) => self.part(chunk, first, env, Mode::Tell),
-            (HostCall::CatchStop, _) => match self.part(chunk, first, env, Mode::Tell) {
+            (HostCall::Assert, _) => self.part(chunk, first, env, Mode::Assert),
+            (HostCall::CatchStop, _) => match self.part(chunk, first, env, Mode::Assert) {
                 Ok(_) => Ok(Value::Bool(true)),
                 Err(Signal::Stop) => Ok(Value::Bool(false)),
                 Err(signal) => Err(signal),
@@ -401,7 +401,7 @@ impl Vm {
     /// lamp's weight, or anything defined as one of those.
     fn place_of(&mut self, chunk: &ChunkRef, mut at: usize, env: &Env) -> Result<Place, Signal> {
         let at = &mut at;
-        const ONLY_ASKED: &str = "this can be asked, but not changed";
+        const ONLY_READ: &str = "this can be read, but not changed";
         match chunk.byte(at) {
             VARIABLE => Ok(Place::Variable(chunk.number(at) as u32)),
             KNOWING | DEFERRED => {
@@ -414,10 +414,10 @@ impl Vm {
                 chunk.number(at);
                 self.place_of(chunk, *at, env)
             }
-            AGAIN => match self.exec(chunk, at, env, Mode::Ask)? {
+            AGAIN => match self.exec(chunk, at, env, Mode::Evaluate)? {
                 Value::Place(place) => Ok(place),
                 Value::Code(code) => self.place_of(&code.chunk, code.at as usize, &code.env),
-                _ => fault(ONLY_ASKED),
+                _ => fault(ONLY_READ),
             },
             op @ (HOLE | HELD | PASSED) => {
                 *at += (op != HOLE) as usize;
@@ -445,13 +445,13 @@ impl Vm {
                 }
             }
             op if op >= HOST && chunk.count(at) == 1 => match HostCall::ALL[(op - HOST) as usize] {
-                HostCall::Peek => match self.exec(chunk, at, env, Mode::Ask)? {
+                HostCall::Peek => match self.exec(chunk, at, env, Mode::Evaluate)? {
                     Value::Place(place) => Ok(place),
                     _ => fault("this can't be changed"),
                 },
-                _ => fault(ONLY_ASKED),
+                _ => fault(ONLY_READ),
             },
-            _ => fault(ONLY_ASKED),
+            _ => fault(ONLY_READ),
         }
     }
 
@@ -480,7 +480,7 @@ impl Vm {
                 Ok(code) => {
                     let env = if values.is_empty() { None } else { framed(def.params.clone(), values, None) };
                     if &**group == "tail" {
-                        self.exec(&code, &mut 0, &env, Mode::Ask).and_then(|value| self.run_in(value, mode))
+                        self.exec(&code, &mut 0, &env, Mode::Evaluate).and_then(|value| self.run_in(value, mode))
                     } else {
                         self.exec(&code, &mut 0, &env, mode)
                     }
@@ -524,18 +524,18 @@ impl Vm {
         for version in self.in_order(index, versions).iter().copied() {
             let def = self.world.defs[version].clone();
             if let Some(when) = def.when {
-                let fits = self.call(when, values.clone(), Mode::Ask)?;
+                let fits = self.call(when, values.clone(), Mode::Evaluate)?;
                 if !self.truth(&fits) {
                     continue;
                 }
             }
             chosen.push(version);
             // One like `(x) is heavy` is a fact, and is made so once
-            if mode != Mode::Tell || def.instead || def.level == COMPARISON {
+            if mode != Mode::Assert || def.instead || def.level == COMPARISON {
                 break;
             }
         }
-        if chosen.is_empty() && mode == Mode::Untell {
+        if chosen.is_empty() && mode == Mode::Retract {
             return wrong(mode);
         }
         let mut last = Value::Nothing;

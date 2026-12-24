@@ -1,12 +1,12 @@
 // A smaller standard library: everything that doesn't depend on there being
-// places. It has things, classes, actions, rules and commands, but no rooms,
+// places. It has objects, classes, actions, rules and commands, but no rooms,
 // location or contents, and no actions to begin with but winning and losing.
 
 use kernel.cai        // text, numbers, lists, variables, if and the like
-use objects.cai       // things, properties and classes
+use objects.cai       // objects, properties and classes
 use names.cai         // items, people and the player, and names in text
 use descriptions.cai  // someone, a lit lamp
 use commands.cai      // commands, turns, undo and quit
 use actions.cai       // actions, events and rules
-use parser.cai        // commands about things: visible, it, all
+use parser.cai        // commands about objects: visible, it, all
 use numbers.cai       // numbers as a player types them

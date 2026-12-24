@@ -56,7 +56,7 @@ impl Census {
         *self.counts.entry(op).or_default() += 1;
         let inside = match op {
             NOTHING | FALSE | TRUE | CHOICE => 0,
-            NUMBER | VALUE | THING | VARIABLE | HOLE | PLACE => {
+            NUMBER | VALUE | OBJECT | VARIABLE | HOLE | PLACE => {
                 chunk.number(at);
                 0
             }
@@ -88,7 +88,7 @@ impl Census {
 
 fn name(op: u8) -> String {
     const CORE: [&str; 23] = [
-        "nothing", "false", "true", "number", "value", "thing", "variable", "hole", "held", "passed", "place", "closure", "block", "lets", "let",
+        "nothing", "false", "true", "number", "value", "object", "variable", "hole", "held", "passed", "place", "closure", "block", "lets", "let",
         "list", "using", "deferred", "call", "undecided", "again", "once", "later",
     ];
     if op >= HOST { format!("@{}", HostCall::ALL[(op - HOST) as usize].name()) } else { CORE[op as usize].into() }
@@ -121,7 +121,7 @@ fn story(path: &str) {
     let kept = world.defs.iter().filter(|d| !d.is_gone()).count();
     println!("\n{path}: {} lines", source.lines().count());
     println!("  file {} bytes, {whole} before compression; {kept} of {all} definitions kept", file.len());
-    println!("  {} things, {} variables, {} chunks", world.objects.len(), world.variables.len(), census.seen.len());
+    println!("  {} objects, {} variables, {} chunks", world.objects.len(), world.variables.len(), census.seen.len());
     println!("  {} bytes of code, {total} instructions, {:.2} bytes each, {} deep at most", census.bytes, census.bytes as f64 / total as f64, census.deepest);
     println!("  {} names and {} values in chunk tables", census.names, census.values);
     let core: usize = census.counts.iter().filter(|(op, _)| **op < HOST).map(|(_, n)| n).sum();

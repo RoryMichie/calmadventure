@@ -1,11 +1,11 @@
-//! Finding code that is told and can only be asked, or the other way about,
+//! Finding statements that can only be expressions, or the other way about,
 //! before anyone plays. `gold > 5` on a line of its own does nothing, and
-//! `if move the lamp to the den` has no answer.
+//! `if move the lamp to the den` has no value to test.
 //!
 //! Each definition is looked at once for each way it can be used, which
 //! gives either what is wrong with that, or how it uses its holes. A use of
 //! it then only has to look at what it puts in them. Code that is kept for
-//! later is only wrong if it could be neither told nor asked.
+//! later is only wrong if it could be neither.
 
 use crate::host::{takes_code, HostCall};
 use crate::vm::{Mode, Signal, Vm};
@@ -20,8 +20,8 @@ enum Use {
     Place,
 }
 
-const ASK: Use = Use::Run(Mode::Ask);
-const TELL: Use = Use::Run(Mode::Tell);
+const EVALUATE: Use = Use::Run(Mode::Evaluate);
+const ASSERT: Use = Use::Run(Mode::Assert);
 
 /// What is wrong, and the line it is on where that is known.
 #[derive(Debug, Clone)]
@@ -42,7 +42,7 @@ fn wrong(what: impl Into<String>) -> Checked {
 fn refused(usage: Use) -> Checked {
     match usage {
         Use::Run(mode) => wrong(format!("this {}", mode.wrong())),
-        Use::Place => wrong("this can be asked, but not changed"),
+        Use::Place => wrong("this can be read, but not changed"),
     }
 }
 
@@ -82,21 +82,21 @@ impl Checker {
         if !matches!(def.body, Body::Source { .. }) {
             return Ok(());
         }
-        let asked = self.needs(vm, index, ASK);
-        // A guard is only ever asked
+        let evaluated = self.needs(vm, index, EVALUATE);
+        // A guard is only ever evaluated
         if &*def.group == "guard" {
-            return asked.map(|_| ());
+            return evaluated.map(|_| ());
         }
-        let told = if asked.is_ok() { return Ok(()) } else { self.needs(vm, index, TELL) };
-        match (asked, told) {
-            (Err(asked), Err(told)) => Err(if told.line > 0 { told } else { asked }),
+        let asserted = if evaluated.is_ok() { return Ok(()) } else { self.needs(vm, index, ASSERT) };
+        match (evaluated, asserted) {
+            (Err(evaluated), Err(asserted)) => Err(if asserted.line > 0 { asserted } else { evaluated }),
             _ => Ok(()),
         }
     }
 
     /// What is wrong with a statement at the top level.
     pub fn statement(&mut self, vm: &mut Vm, node: &Rc<Node>) -> Checked {
-        self.check(vm, node, TELL, &mut Inside { elems: &[], needs: Vec::new(), made: Vec::new() })
+        self.check(vm, node, ASSERT, &mut Inside { elems: &[], needs: Vec::new(), made: Vec::new() })
     }
 
     fn needs(&mut self, vm: &mut Vm, index: usize, usage: Use) -> Result<Rc<Needs>, Wrong> {
@@ -132,11 +132,11 @@ impl Checker {
         result
     }
 
-    /// Whether it is wrong both to tell something and to ask it.
+    /// Whether it is wrong both to assert something and to evaluate it.
     fn either(&mut self, vm: &mut Vm, node: &Rc<Node>, inside: &mut Inside) -> Checked {
         let outer = std::mem::take(&mut inside.needs);
-        let told = self.check(vm, node, TELL, inside);
-        let result = if told.is_ok() { Ok(()) } else { self.check(vm, node, ASK, inside).or(told) };
+        let asserted = self.check(vm, node, ASSERT, inside);
+        let result = if asserted.is_ok() { Ok(()) } else { self.check(vm, node, EVALUATE, inside).or(asserted) };
         inside.needs = outer;
         result
     }
@@ -152,11 +152,11 @@ impl Checker {
     fn check(&mut self, vm: &mut Vm, node: &Rc<Node>, usage: Use, inside: &mut Inside) -> Checked {
         match &**node {
             Node::Line(line, inner) => self.check(vm, inner, usage, inside).map_err(|wrong| Wrong { line: if wrong.line > 0 { wrong.line } else { *line }, ..wrong }),
-            Node::Literal(_) | Node::Object(_) if usage != ASK && usage != TELL => refused(usage),
+            Node::Literal(_) | Node::Object(_) if usage != EVALUATE && usage != ASSERT => refused(usage),
             Node::Literal(_) | Node::Object(_) | Node::Place(_) | Node::Choice { .. } => Ok(()),
             // Not made until a story has passed this
             Node::Packed(_) | Node::Passed(_) | Node::Again(_) | Node::Later(_) | Node::Once(_) => Ok(()),
-            Node::Variable(_) if usage == Use::Run(Mode::Untell) => refused(usage),
+            Node::Variable(_) if usage == Use::Run(Mode::Retract) => refused(usage),
             Node::Variable(_) => Ok(()),
             Node::Named(_, inner) | Node::Deferred(_, inner) => self.check(vm, inner, usage, inside),
             Node::Local(name) if inside.made.contains(name) => Ok(()),
@@ -169,17 +169,17 @@ impl Checker {
             // Kept for later, but some holes say what for
             Node::Packet(name) => {
                 let usage = match inside.kind(name) {
-                    Some(Kind::Group { group, .. }) if &**group == "tail" => Some(TELL),
-                    Some(Kind::Group { question: true, .. }) => Some(ASK),
+                    Some(Kind::Group { group, .. }) if &**group == "tail" => Some(ASSERT),
+                    Some(Kind::Group { question: true, .. }) => Some(EVALUATE),
                     _ => None,
                 };
                 usage.into_iter().for_each(|usage| inside.need(name, usage));
                 Ok(())
             }
-            Node::List(nodes) => nodes.iter().try_for_each(|n| self.check(vm, n, ASK, inside)),
-            Node::Let(_, inner) => self.check(vm, inner, ASK, inside),
+            Node::List(nodes) => nodes.iter().try_for_each(|n| self.check(vm, n, EVALUATE, inside)),
+            Node::Let(_, inner) => self.check(vm, inner, EVALUATE, inside),
             Node::Block(nodes) => {
-                if nodes.len() != 1 && usage != ASK && usage != TELL {
+                if nodes.len() != 1 && usage != EVALUATE && usage != ASSERT {
                     return refused(usage);
                 }
                 let made = inside.made.len();
@@ -187,14 +187,14 @@ impl Checker {
                 let mut facts = 0;
                 for (index, node) in nodes.iter().enumerate() {
                     let last = index + 1 == nodes.len();
-                    result = self.check(vm, node, if last { usage } else { TELL }, inside);
+                    result = self.check(vm, node, if last { usage } else { ASSERT }, inside);
                     if let Node::Let(name, _) = &**node {
                         inside.made.push(name.clone());
                     }
-                    if usage == ASK && is_fact(vm, node) {
+                    if usage == EVALUATE && is_fact(vm, node) {
                         facts += 1;
                         if last && facts > 1 && result.is_ok() {
-                            result = wrong("this makes several things so, and would only ask about the last. To ask about them all, join them with \"and\"; if the last is the answer, put it in brackets");
+                            result = wrong("this makes several facts true, and would only return whether the last one is. To test them all, join them with \"and\"; if the last is the value to return, put it in brackets");
                         }
                     }
                     if result.is_err() {
@@ -207,7 +207,7 @@ impl Checker {
             Node::Call { def, args } => {
                 for (_, arg) in args {
                     if let Arg::Run(node) = arg {
-                        self.check(vm, node, ASK, inside)?;
+                        self.check(vm, node, EVALUATE, inside)?;
                     }
                 }
                 let needs = match self.needs(vm, *def, usage) {
@@ -230,7 +230,7 @@ impl Checker {
                                 if let Some(held) = packed(vm, node) {
                                     self.check(vm, &held, *usage, inside)?;
                                 } else if *usage == Use::Place {
-                                    return wrong("this can be asked, but not changed");
+                                    return wrong("this can be read, but not changed");
                                 }
                             }
                         }
@@ -250,49 +250,49 @@ impl Checker {
         match (call.name(), args, usage) {
             ("run", [what], _) => return self.part(vm, what, usage, inside),
             ("address-of", [what], _) => return self.check(vm, what, Use::Place, inside),
-            ("peek", [of], Use::Place) => return self.check(vm, of, ASK, inside),
+            ("peek", [of], Use::Place) => return self.check(vm, of, EVALUATE, inside),
             (_, _, Use::Place) => return refused(usage),
-            ("fact" | "deed", [ask, ..], ASK) => {
+            ("fact" | "deed", [ask, ..], EVALUATE) => {
                 if let Some(message) = fails(vm, ask) {
                     return wrong(message);
                 }
-                return self.part(vm, ask, ASK, inside);
+                return self.part(vm, ask, EVALUATE, inside);
             }
             ("fact" | "deed", _, _) => {
-                let how = args.get(if usage == TELL { 1 } else { 2 });
+                let how = args.get(if usage == ASSERT { 1 } else { 2 });
                 let Some(how) = how else { return refused(usage) };
                 if let Some(message) = fails(vm, how) {
                     return wrong(message);
                 }
-                return self.part(vm, how, TELL, inside);
+                return self.part(vm, how, ASSERT, inside);
             }
-            ("and", [x, y], ASK | TELL) | ("or", [x, y], ASK) => {
+            ("and", [x, y], EVALUATE | ASSERT) | ("or", [x, y], EVALUATE) => {
                 self.part(vm, x, usage, inside)?;
                 return self.part(vm, y, usage, inside);
             }
             ("and" | "or", _, _) => return refused(usage),
             ("not", [what], _) => {
                 let usage = match usage {
-                    TELL => Use::Run(Mode::Untell),
-                    ASK => ASK,
-                    _ => TELL,
+                    ASSERT => Use::Run(Mode::Retract),
+                    EVALUATE => EVALUATE,
+                    _ => ASSERT,
                 };
                 return self.part(vm, what, usage, inside);
             }
             ("if", [test, branches @ ..], _) => {
-                self.part(vm, test, ASK, inside)?;
+                self.part(vm, test, EVALUATE, inside)?;
                 return branches.iter().try_for_each(|b| self.part(vm, b, usage, inside));
             }
             ("while", [test, body], _) => {
-                self.part(vm, test, ASK, inside)?;
-                return self.part(vm, body, TELL, inside);
+                self.part(vm, test, EVALUATE, inside)?;
+                return self.part(vm, body, ASSERT, inside);
             }
-            ("template", _, TELL) => return wrong("this text is never said. To say it, put \"say\" before it"),
-            ("tell" | "catch-stop", [what], _) => return self.part(vm, what, TELL, inside),
+            ("template", _, ASSERT) => return wrong("this text is never printed. To print it, put \"say\" before it"),
+            ("assert" | "catch-stop", [what], _) => return self.part(vm, what, ASSERT, inside),
             _ => {}
         }
         let can = match usage {
-            Use::Run(mode) => call.can(mode) && !(mode == Mode::Ask && call.only_does()),
+            Use::Run(mode) => call.can(mode) && !(mode == Mode::Evaluate && call.only_does()),
             Use::Place => false,
         };
         if !can {
@@ -302,14 +302,14 @@ impl Checker {
             let held = match &**arg {
                 Node::Local(_) if takes_code(call, index, args.len()) => Some(arg.clone()),
                 _ => {
-                    self.check(vm, arg, ASK, inside)?;
+                    self.check(vm, arg, EVALUATE, inside)?;
                     packed(vm, arg)
                 }
             };
             let usage = match (call.name(), index) {
                 ("map" | "with-it", _) => Some(usage),
-                ("filter" | "find" | "path", _) | ("watch" | "watch-each", 0) => Some(ASK),
-                ("watch" | "watch-each", 1) | ("define", 2) => Some(TELL),
+                ("filter" | "find" | "path", _) | ("watch" | "watch-each", 0) => Some(EVALUATE),
+                ("watch" | "watch-each", 1) | ("define", 2) => Some(ASSERT),
                 _ => None,
             };
             if let (Some(held), Some(usage), true) = (held, usage, takes_code(call, index, args.len())) {

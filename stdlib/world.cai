@@ -1,13 +1,13 @@
 // The world a story is set in: rooms, what is in them, the map, and what can
 // be seen and reached from where. Everything about place is here and in
 // verbs.cai, so a story can leave both out by using ministdlib.cai. The
-// routines this replaces are how the rest of the library asks about it.
+// rest of the library gets at it through the routines this replaces.
 
-// Where things are
+// Where objects are
 
 location relates many entities to one entity, with inverse contents, without loops
 
-def location of (thing) = thing's location
+def location of (object) = object's location
 def contents of (holder) = holder's contents
 def at comparison: (x)'s location is (holder) = @fact(@equal(@peek(@property-address(x, location)), holder), move x to holder)
 def at comparison: (x) is in (holder) = x's location is holder
@@ -19,20 +19,20 @@ def at comparison: (x) is (article: a-or-an) (class) in (holder) = @fact(@is-ins
   move x to holder
   @set-it(x)
 })
-def move (thing) to (holder) = @fact(no answer, @poke(@property-address(thing, location), holder))
-def no answer = @panic("this does something, and gives no answer")
-def remove (thing) from play = move thing to nothing
+def move (object) to (holder) = @fact(no value, @poke(@property-address(object, location), holder))
+def no value = @panic("this does something, and returns no value")
+def remove (object) from play = move object to nothing
 
 // Descriptions with a place in them: someone in the den, a coin on the table
 
 def in trait at clause: in (place: phrase up to postfix) = its location suits place
 def in trait at clause: on (place: phrase up to postfix) = its location suits place
-// A thing stands for what is in it: all dogs in the kennel
-replace def those in (place) = if place is nothing or (place is a thing and place is not a class) {place's contents} else {members of place}
+// An object stands for what is in it: all dogs in the kennel
+replace def those in (place) = if place is nothing or (place is an object and place is not a class) {place's contents} else {members of place}
 def in in-place: on (place: phrase up to call) = it is among place
 def in placed at primary: on (place: phrase up to call) = those in place
 def in placed at comparison: it is on (place: phrase up to call) = those in place
-def in each-of: (what: closure sort-of) on (place: phrase up to call) = @filter(only things of those in place, what)
+def in each-of: (what: closure sort-of) on (place: phrase up to call) = @filter(only objects of those in place, what)
 def in each-of: (what: closure sort-of) within (place: phrase up to call) = @filter(everything within place, what)
 def at comparison: (x) has (what: closure indefinite) = there is one of x's contents where @closure(what)
 def at comparison: (x) is in (what: closure indefinite) = @fact(@with-it(x's location, what))
@@ -164,19 +164,19 @@ def everything within each of (holders) = @flatten(each of holders as one, every
 def everything showing in (one) = if one is see-through and one is not a person {everything within one} else empty list
 def (x) is held by (who) = @contains(everything within who, x)
 
-// Where the things a command names are looked for, besides "visible"
+// Scopes, besides "visible": see parser.cai
 
-def things held = player's contents
-def things reachable = everything visible
-def things ground = everything within player's location joined to doors of player's location
-def things directions = all instances of direction
+def scope held = player's contents
+def scope reachable = everything visible
+def scope ground = everything within player's location joined to doors of player's location
+def scope directions = all instances of direction
 // What can be taken from something, which could be in the player's own bag
-def things removable = everything visible
-def things all-removable = things all-visible where it is not fixed and it is not a gen-actor
+def scope removable = everything visible
+def scope all-removable = scope all-visible where it is not fixed and it is not a gen-actor
 // All that could be taken leaves out what is in something else that will be
-replace def things all-visible = everything visible where it is not player and it is not scenery
-def things all-reachable = things all-visible
-def things all-ground = things to take in player's location
+replace def scope all-visible = everything visible where it is not player and it is not scenery
+def scope all-reachable = scope all-visible
+def scope all-ground = things to take in player's location
 def things to take in (holder) = @flatten(each of holder's contents as one, things to take at one)
 def things to take at (one) {
   if one is a gen-actor {
@@ -188,7 +188,7 @@ def things to take at (one) {
   }
 }
 
-// What the player is shown, and told of a line that couldn't be read
+// The status line, and the complaints about a line that couldn't be read
 
 replace def status line = "[location of player]     Turns: [turns]"
 

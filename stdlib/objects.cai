@@ -1,5 +1,5 @@
-// Things, their properties and their classes, and making new ones. It needs
-// only kernel.cai, so a story can have things without having any rooms:
+// Objects, their properties and their classes, and making new ones. It needs
+// only kernel.cai, so a story can have objects without having any rooms:
 //
 //   use kernel.cai
 //   use objects.cai
@@ -25,9 +25,9 @@ def in properties: (name: property) = @list(name)
 def in properties: (name: property), (rest: properties) = @concat-lists(@list(name), rest)
 def in properties: (name: property) and (rest: properties) = @concat-lists(@list(name), rest)
 
-// One that belongs to a class can only be given to things of that class.
-// Asking for it of anything else gives nothing, as it does for any property
-// that hasn't been set. It can be said again, to give it to another class.
+// One that belongs to a class can only be given to objects of that class. For
+// any other object its value is nothing, as it is for any property that hasn't
+// been set. It can be declared again, to give it to another class.
 def in declaration: (name: fresh) is an adjective of (class: rest) = @declare-property(name)
 def in declaration: (name: fresh) is a property of (class: rest) = @declare-property(name)
 def in declaration: (names: new-properties) are properties of (class: rest)
@@ -41,15 +41,15 @@ def at statement: (names: properties) are adjectives of (class) {
   each of names as one, @declare-owner(one, class)
 }
 
-// Relations. One is a property that holds things, and its inverse, which
-// says the same from the other end. Changing either changes the other, and
+// Relations. One is a property that holds objects, and its inverse, which has
+// the same links from the other end. Changing either changes the other, and
 // neither is inherited. The counts are how many there can be at each end:
 //
 //   owner relates many items to one person, with inverse belongings
 //   friends relates many people to many people, undirected
 //   spouse relates one person to one person, undirected
 //
-// An end with one holds a thing, and an end with many holds a list. Giving
+// An end with one holds an object, and an end with many holds a list. Giving
 // something a second where there can only be one takes away the first.
 
 def in declaration: (name: fresh) relates (ends: rest) = @declare-property(name)
@@ -75,7 +75,7 @@ def relate (name) and (other) by (ends), (loops) {
   @declare-owner(inverse, @nth(ends, 4))
 }
 
-// Short for one to many, between things of any class
+// Short for one to many, between objects of any class
 def (list: property) is the inverse of (one: property) = @declare-relation(one, list, false, true, true)
 
 // On a line of its own, Bob's friends contains Ann makes her one
@@ -109,7 +109,7 @@ def give (verb) to (relation) {
   each of @nth(verb, 1) as form, @define("relating", form, relation)
   each of @nth(verb, 2) as form, @define("unrelating", form, relation)
 }
-// Only a relation has links to ask for
+// Only a relation has links, so getting the address of one is the check
 def check (name) is a relation {
   let anything be @declare-object("the end of a link")
   @link-address(anything, name, anything)
@@ -143,10 +143,10 @@ def linked to (x) by (how) {
 // the link does.
 def at call: the link from (a: phrase up to call) to (b: phrase up to call) by (how: phrase up to call) = @peek(@link-address(a, how, b))
 
-// The cheapest way from one thing to another by a relation, or by any of a
+// The cheapest way from one object to another by a relation, or by any of a
 // list of them. For the ways to go from room to room, see world.cai.
 //
-//   the path from Leeds to Hull by roads        the things along it, but the first
+//   the path from Leeds to Hull by roads        the objects along it, but the first
 //   the distance from Leeds to Hull by roads    what it costs
 //   if there is a path from Leeds to Hull by roads
 //
@@ -169,7 +169,7 @@ def cost of (how) from (here) to (there) for (who) {
   if carried is a number {carried} else {1}
 }
 
-// Properties. "it" is the thing last introduced, or the one whose property
+// Properties. "it" is the object last introduced, or the one whose property
 // is being read.
 
 def it = @it()
@@ -180,7 +180,7 @@ def at postfix: (owner).(name: property) = @peek(@property-address(owner, name))
 def its (name: property) = @peek(@property-address(@it(), name))
 def at comparison: (x) is (adjective: property) = @fact(@peek(@property-address(x, adjective)), @poke(@property-address(x, adjective), true), @poke(@property-address(x, adjective), false))
 
-// Classes. A class is a thing that others inherit properties from. Its
+// Classes. A class is an object that others inherit properties from. Its
 // plural means the same as its name does, unless something else is called
 // that: properties of cards, all instances of cards.
 
@@ -205,10 +205,10 @@ def at comparison: (x) is (article: a-or-an) (class) = @fact(@is-instance(x, cla
 })
 def all instances of (class) = @instances(class) where it is not abstract
 
-// Lists narrowed by what is so of each thing in them. A class stands for all
+// Lists narrowed by a test of each object in them. A class stands for all
 // of it: cards where flipped and worth > 3, cards that are not flipped, cards
 // whose worth > 3
-replace def members of (items) = if items is a thing and items is a class {all instances of items} else {items}
+replace def members of (items) = if items is an object and items is a class {all instances of items} else {items}
 def in test at primary: (quality: property) = @peek(@property-address(it, quality))
 def in test at comparison: (fact: closure whose phrase) = @run(fact)
 def at clause: (items) that are (how: selection question) = chosen items by how
@@ -218,18 +218,18 @@ def at clause: (items) whose (how: selection question) = chosen items by how
 replace def chosen (items) by (how) {
   if @nth(how, 1) is nothing {
     @filter(members of items, {@run(@nth(how, 2))})
-  } else if items is a thing and items is a class {
+  } else if items is an object and items is a class {
     @filter(@nth(how, 1), {@is-instance(it, items) and it is not abstract})
   } else {
     @filter(items, {@contains(@nth(how, 1), it)})
   }
 }
 
-// Making things in play. A routine called initialize is run for each thing
+// Making objects in play. A routine called initialize is run for each object
 // as it is made, and by actions.cai for the rest as play begins. A story
 // adds to it for some of them: def initialize (x) when x is a coin
-def initialize (thing) = nothing
-def set up (thing) = @with-it(thing, {initialize thing})
+def initialize (object) = nothing
+def set up (object) = @with-it(object, {initialize object})
 
 def a new (class) = made ready @instantiate(class)
 // One with a name of its own: a new sword called "rusty sword" is the rusty
@@ -253,13 +253,13 @@ def made ready (made) given (settings) {
 def in settings: (name: property) (value) = @list(@list(name, @closure(value)))
 def in settings: (name: property) (value), (rest: settings) = @concat-lists(@list(@list(name, @closure(value))), rest)
 def in settings: (name: property) (value) and (rest: settings) = @concat-lists(@list(@list(name, @closure(value))), rest)
-def made ready (thing) {
-  thing is not abstract
-  set up thing
-  thing
+def made ready (object) {
+  object is not abstract
+  set up object
+  object
 }
 
-// Lists of things by a property they have
+// Lists of objects by a property they have
 
 def at call: every (name: property) of (items) = each of items as one, @peek(@property-address(one, name))
 def at call: total (name: property) of (items) = total of (each of items as one, @peek(@property-address(one, name)))

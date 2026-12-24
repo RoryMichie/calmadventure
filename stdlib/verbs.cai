@@ -1,7 +1,7 @@
 // The standard actions, their usual rules, and the words for them.
 //
 // What is wrong at the moment, such as a box being locked, is refused in
-// the trying. What can't be done with a thing at all is refused in the
+// the trying. What can't be done with an object at all is refused in the
 // doing, so that a story can say how it is done with one: when opening the
 // letter, say "You slit it open." instead. What is said of something done
 // is a rule of its own, so that a story can change only that.
@@ -22,9 +22,9 @@ def describe (room) {
   mention things to notice in room
   room is visited
 }
-def mention (things) {
-  if things, say "You can see [things listed] here."
-  each of things as one {
+def mention (items) {
+  if items, say "You can see [items listed] here."
+  each of items as one {
     if one is a supporter and things to notice in one, say "On [the one] you can see [(things to notice in one) listed]."
   }
 }
@@ -118,12 +118,12 @@ when someone gives {
 when typing "inventory/inv/i", player.inventory
 // The first is for what is there, so that "all" means only that and a coin is
 // the one in the box. The second can say what is wrong with anything else.
-// Plain taking comes after, since the last that didn't fit is what a line
-// that can't be read is answered by.
+// Plain taking comes after, since a line that can't be read gets the complaint
+// of the last that didn't fit.
 def in command: take/get/remove (item: each removable) from/off (holder: reachable) provided item is in holder = player.take item from holder
 when typing "take/get/remove [item: each removable] from/off [holder: reachable]", player.take item from holder
 def in command: take/get/remove all/everything from/off (holder: reachable) provided nothing to take from holder = player.take from holder
-def nothing to take from (holder) = (things all-removable where it is in holder) is empty
+def nothing to take from (holder) = (scope all-removable where it is in holder) is empty
 when typing "take/get [item: each ground]", player.take item
 when typing "pick up [item: each ground]", player.take item
 when typing "drop [item: each held]", player.drop item

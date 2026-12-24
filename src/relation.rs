@@ -90,8 +90,8 @@ impl Vm {
         };
         let in_group = |group: &str| self.world.groups.get(&Name::from(group)).into_iter().flatten().map(|i| &self.world.defs[*i]).filter(|def| in_library(&def.file));
         let why = match in_group("phrase").find(|def| joins(def)) {
-            Some(def) => format!("the library already joins things with it, as in \"{}\"", def.head),
-            None => in_group("preposition").find(|def| is_all(&def.elems)).map(|_| "it already goes between the things a command is about".to_string())?,
+            Some(def) => format!("the library already joins objects with it, as in \"{}\"", def.head),
+            None => in_group("preposition").find(|def| is_all(&def.elems)).map(|_| "it already goes between the objects of a command".to_string())?,
         };
         Some(format!("insane request: \"{verb}\" can't be a verb, since {why}"))
     }
@@ -127,11 +127,11 @@ impl Vm {
                 let things = items.iter().map(|item| if let Value::Object(id) = item { Some(*id) } else { None });
                 match things.collect() {
                     Some(things) => things,
-                    None => return fault(format!("{name} is in a relation, so it can only have things in it")),
+                    None => return fault(format!("{name} is in a relation, so it can only have objects in it")),
                 }
             }
-            (_, false) => return fault(format!("{name} is in a relation, so it can only be a thing or nothing")),
-            (_, true) => return fault(format!("{name} is in a relation, so it can only be a list of things. To add one, say: add x to y's {name}")),
+            (_, false) => return fault(format!("{name} is in a relation, so it can only be an object or nothing")),
+            (_, true) => return fault(format!("{name} is in a relation, so it can only be a list of objects. To add one, say: add x to y's {name}")),
         };
         let old = self.world.related(object, key);
         let (before, after): (HashSet<u32>, HashSet<u32>) = (old.iter().copied().collect(), wanted.iter().copied().collect());

@@ -77,7 +77,7 @@ fn is_plain(node: &Node) -> bool {
             name,
             ParseNumber | Template | CharFromCode | Render | ConcatText | List | Add | Subtract | Multiply | Divide | Remainder | Less | Equal
                 | Not | Type | Map | Filter | ConcatLists | Flatten | Count | Contains | SliceFrom | Range | Without | Shuffle | Sort | Reverse
-                | Indefinite | EnglishList | Possessive | SingularVerb | PluralVerb | Mentioned | OnlyAsking | DeclareObject | Instantiate
+                | Indefinite | EnglishList | Possessive | SingularVerb | PluralVerb | Mentioned | ReadOnly | DeclareObject | Instantiate
                 | IsInstance | Instances | Name | Proper | Random | Turn | SearchHistory | JustHappened | WasTrueSince | PrintLine | Print | Poke
                 | While | CatchStop | AddressOf | Input | Characters | Join | Uppercase | Lowercase
         ),
@@ -272,7 +272,7 @@ impl Inliner {
             let fixed = |n: &Rc<Node>| if let Node::Literal(value) = &**n { Some(value).filter(|v| is_fixed(v)).cloned() } else { None };
             if let Some(values) = args.iter().map(fixed).collect::<Option<Vec<Value>>>() {
                 // If it is a mistake, it is one for when it is run
-                if let Ok(value) = vm.host(name, values, Mode::Ask) {
+                if let Ok(value) = vm.host(name, values, Mode::Evaluate) {
                     return rc(Node::Literal(value));
                 }
             }
@@ -373,7 +373,7 @@ fn is_quiet_call(call: HostCall) -> bool {
     call.is_settled()
         || matches!(
             call,
-            Range | Without | Sort | Reverse | Flatten | Possessive | SingularVerb | PluralVerb | Mentioned | OnlyAsking | IsInstance | Instances
+            Range | Without | Sort | Reverse | Flatten | Possessive | SingularVerb | PluralVerb | Mentioned | ReadOnly | IsInstance | Instances
                 | VariableAddress | PropertyAddress | Peek | It | Name | Proper | Turn | AddressOf | LinkAddress | LinkValues
         )
 }
@@ -649,7 +649,7 @@ impl Filling<'_> {
                 ways.extend(rest.iter().map(|n| (n, false)));
                 self.either(name, &ways, false)?
             }
-            (Not | Run | Tell | CatchStop | AddressOf, [what]) => vec![self.part(name, what, asked && matches!(name, Not | Run))?],
+            (Not | Run | Assert | CatchStop | AddressOf, [what]) => vec![self.part(name, what, asked && matches!(name, Not | Run))?],
             _ if name.is_form() => return None,
             // One with a name for each item gives that to the code it runs,
             // which could then hide another
