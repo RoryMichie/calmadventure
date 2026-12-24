@@ -1497,6 +1497,12 @@ fn verbs_of_relations_can_be_wrong() {
     for verb in ["take", "be taking"] {
         assert!(wrong(&format!("to {verb} means belongings")).contains("taking is an action"));
     }
+    for verb in ["on", "On", "and", "is", "with", "onto", "be a"] {
+        assert!(wrong(&format!("to {verb} means liking")).contains("insane request"), "{verb}");
+    }
+    for verb in ["have", "contain", "be keen on", "sit on", "mind"] {
+        assert_eq!(says(&format!("{PEOPLE}to {verb} means liking")), "", "{verb}");
+    }
     assert!(wrong("to like means liking\nBob likes 5").contains("it can only have things in it"));
 }
 

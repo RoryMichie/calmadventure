@@ -6,7 +6,7 @@ use crate::english;
 use crate::logic;
 use crate::matcher::plain_name;
 use crate::pattern::parse_pattern;
-use crate::vm::{fault, Mode, Outcome, Request, Signal, Vm};
+use crate::vm::{fault, Mode, Outcome, Request, Signal, Vm, RELATING};
 use crate::watch::Read;
 use crate::world::*;
 use serde::{Deserialize, Serialize};
@@ -669,6 +669,11 @@ impl Vm {
                 let group = args.text(self)?;
                 let pattern = args.text(self)?;
                 let body = args.next()?;
+                if group == RELATING[0] {
+                    if let Some(why) = self.insane(&pattern.to_lowercase()) {
+                        return fault(why);
+                    }
+                }
                 let elems = parse_pattern(&chars(&pattern), true, &self.world.levels).or_else(fault)?;
                 let def = Def {
                     file: format!("in {group}").into(),

@@ -499,6 +499,7 @@ Oh dear.
 * The verb goes from the thing with the property to what the property holds. For one that goes the other way, use the inverse: with `owner relates many items to one person, with inverse belongings`, write `to own means belongings`.
 * Write what the relation is above the line that gives it verbs. The verbs themselves can be used anywhere in the file.
 * A verb can have only one meaning, and can't be an action's, as `take` is.
+* It can't be a word that the library puts between two things, such as `on`, `with` or `and`. `to on means` is an insane request, and the error says so. More words make it fine: `to be keen on`, `to sit on`.
 * Each verb has a plural too, for a thing that is several: `the guards use the ring`, `the guards aren't using the ring`.
 
 Alone after `when`, a verb is about the moment it comes true:

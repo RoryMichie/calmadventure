@@ -4,6 +4,8 @@
 //! there can be: where there is only room for one, the older link goes. A
 //! link can carry a value, which goes when it does.
 
+use crate::english;
+use crate::source::in_library;
 use crate::vm::{fault, Outcome, Signal, Vm};
 use crate::watch::Read;
 use crate::world::*;
@@ -57,6 +59,41 @@ impl Vm {
             self.set_related(object, one, value)?;
         }
         Ok(Value::Property(inverse))
+    }
+
+    /// Why some words can't be a relation's verb, if the library joins two
+    /// things with them. With `to on means wearing`, `perform the act by Bob
+    /// on the lamp` would ask whether Bob is wearing the lamp, and nothing
+    /// would say so.
+    pub(crate) fn insane(&self, verb: &str) -> Option<String> {
+        // Has and contains can be, since they only come where a verb does.
+        // They are the forms that go with she, unless it's one of to be
+        let plural = english::plural_verb(verb);
+        if plural != verb && !["are", "were"].contains(&plural.split(' ').next()?) {
+            return None;
+        }
+        let words: Vec<Vec<Sym>> = verb.split(' ').map(chars).collect();
+        let is_word = |elem: &Elem, word: &Vec<Sym>| match elem {
+            Elem::Literal(text) => text == word,
+            Elem::Either(choices) => choices.contains(word),
+            _ => false,
+        };
+        let is_all = |elems: &[Elem]| {
+            // Every other one is a space
+            elems.len() == words.len() * 2 - 1 && elems.iter().step_by(2).zip(&words).all(|(e, w)| is_word(e, w)) && elems.iter().skip(1).step_by(2).all(|e| *e == Elem::Space)
+        };
+        let joins = |def: &Def| {
+            def.elems.windows(words.len() * 2 + 3).any(|part| match part {
+                [Elem::Hole { .. }, Elem::Space, middle @ .., Elem::Space, Elem::Hole { .. }] => is_all(middle),
+                _ => false,
+            })
+        };
+        let in_group = |group: &str| self.world.groups.get(&Name::from(group)).into_iter().flatten().map(|i| &self.world.defs[*i]).filter(|def| in_library(&def.file));
+        let why = match in_group("phrase").find(|def| joins(def)) {
+            Some(def) => format!("the library already joins things with it, as in \"{}\"", def.head),
+            None => in_group("preposition").find(|def| is_all(&def.elems)).map(|_| "it already goes between the things a command is about".to_string())?,
+        };
+        Some(format!("insane request: \"{verb}\" can't be a verb, since {why}"))
     }
 
     /// Check that a thing can have a property. While a story is compiled,
