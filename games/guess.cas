@@ -4,11 +4,11 @@
 
 use kernel.cai
 
-story title starts as "Guess the Number"
-story author starts as "CalmComputers"
+story title is "Guess the Number"
+story author is "CalmComputers"
 
-secret starts at 0
-guesses starts at 0
+secret is 0
+guesses is 0
 
 match in root: #play-start {
   say story title

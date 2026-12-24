@@ -74,6 +74,8 @@ pub struct Vm {
     /// The statements of each file, with their lines, until it is known
     /// that they only tell what can be told.
     pub(crate) statements: Vec<(String, usize, Rc<Node>)>,
+    /// Names from the line just read by `@declare-if-set`.
+    pub(crate) perhaps: Vec<String>,
     pub dir: PathBuf,
     /// Whether the line just executed took a turn, and so can be undone.
     pub turned: bool,
@@ -117,6 +119,7 @@ impl Vm {
             out: String::new(),
             errors: Vec::new(),
             statements: Vec::new(),
+            perhaps: Vec::new(),
             dir: PathBuf::new(),
             turned: false,
             matching: 0,
@@ -747,7 +750,7 @@ impl Vm {
             }
             return Ok(result);
         }
-        // Nothing yet, or its kind's, or code that gives one
+        // Nothing yet, or its class's, or code that gives one
         let mut items = Args::of(call, vec![self.get(place)?]).list()?;
         let result = change(Rc::make_mut(&mut items));
         self.set(place, Value::List(items))?;

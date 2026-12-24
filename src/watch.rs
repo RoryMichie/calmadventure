@@ -22,7 +22,7 @@ use std::rc::Rc;
 pub enum Read {
     Variable(u32),
     Property(u32, u32),
-    Kind(u32),
+    Class(u32),
     Name(u32),
     /// Which things there are.
     Things,
@@ -55,7 +55,7 @@ impl Vm {
         }
     }
 
-    /// Note all that a property depends on, or a kind if it has none.
+    /// Note all that a property depends on, or a class if it has none.
     pub fn looked_up(&mut self, object: u32, property: Option<u32>) {
         if self.reads.is_none() {
             return;
@@ -71,7 +71,7 @@ impl Vm {
                     return;
                 }
             }
-            self.looked_at(Read::Kind(id));
+            self.looked_at(Read::Class(id));
             at = self.world.objects[id as usize].parent;
         }
     }

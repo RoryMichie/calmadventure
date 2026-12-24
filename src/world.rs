@@ -493,10 +493,10 @@ impl World {
         Rc::make_mut(&mut self.objects[id as usize])
     }
 
-    pub fn is_a(&self, object: u32, kind: u32) -> bool {
+    pub fn is_a(&self, object: u32, class: u32) -> bool {
         let mut at = Some(object);
         while let Some(id) = at {
-            if id == kind {
+            if id == class {
                 return true;
             }
             at = self.objects[id as usize].parent;
@@ -512,7 +512,7 @@ impl World {
         })
     }
 
-    /// A property of an object or of the nearest kind that has it. One with
+    /// A property of an object or of the nearest class that has it. One with
     /// an inverse is each thing's own.
     pub fn property(&self, object: u32, property: u32) -> Option<Value> {
         if let Some(side) = self.side(property) {

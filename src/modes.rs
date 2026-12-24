@@ -321,7 +321,7 @@ impl Checker {
 }
 
 /// The one thing in a block of one.
-fn single(node: &Rc<Node>) -> Rc<Node> {
+pub fn single(node: &Rc<Node>) -> Rc<Node> {
     match &**node {
         Node::Line(_, inner) | Node::Named(_, inner) | Node::Deferred(_, inner) => single(inner),
         Node::Block(nodes) if nodes.len() == 1 => single(&nodes[0]),

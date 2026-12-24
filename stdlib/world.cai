@@ -1,6 +1,7 @@
-// Things, kinds of thing, and where they are.
+// Things, their classes, and where they are.
 
-match in declaration: (name: fresh) is (article: a-or-an) (kind: rest) = @declare-object(name)
+match in declaration: (name: fresh) is (article: a-or-an) (class: rest) = @declare-object(name)
+match in declaration: (name: fresh) is a new (value: rest) = @declare-if-set(name)
 match in declaration: (name: fresh) is an adjective = @declare-property(name)
 match in declaration: (name: fresh) is a property = @declare-property(name)
 match in declaration: (owner: fresh)'s (name: fresh) is (value: rest) = @declare-property(name)
@@ -22,7 +23,7 @@ match in properties: (name: property) and (rest: properties) = nothing
 
 // A property that holds a thing can have an inverse, which is the list of
 // all the things that hold this one in it. Changing the first changes the
-// second. Neither is passed on by a kind.
+// second. Neither is inherited.
 match (list: property) is the inverse of (one: property) = @declare-inverse(list, one)
 
 // Properties. "it" is the thing last introduced, or the one whose property
@@ -33,29 +34,29 @@ match at postfix: (owner)'s (name: property) = @peek(@property-address(owner, na
 match its (name: property) = @peek(@property-address(@it(), name))
 match at comparison: (x) is (adjective: property) = @fact(@peek(@property-address(x, adjective)), @poke(@property-address(x, adjective), true), @poke(@property-address(x, adjective), false))
 
-// Kinds. A kind is a thing others take their properties from.
+// Classes. A class is a thing that others inherit properties from.
 
 abstract is a property
-match at comparison: (x) is a kind = @fact(x is abstract, {
+match at comparison: (x) is a class = @fact(x is abstract, {
   @set-it(x)
   x is abstract
 })
-match at comparison: (x) is a kind of (parent) = @fact(@is-instance(x, parent), {
+match at comparison: (x) is a subclass of (parent) = @fact(@is-instance(x, parent), {
   @set-class(x, parent)
-  x is a kind
+  x is a class
 })
-match at comparison: (x) is (article: a-or-an) (kind) = @fact(@is-instance(x, kind), {
-  @set-class(x, kind)
+match at comparison: (x) is (article: a-or-an) (class) = @fact(@is-instance(x, class), {
+  @set-class(x, class)
   x is not abstract
   @set-it(x)
 })
-match at comparison: (x) is (article: a-or-an) (kind) in (holder) = @fact(@is-instance(x, kind) and x is in holder, {
-  @set-class(x, kind)
+match at comparison: (x) is (article: a-or-an) (class) in (holder) = @fact(@is-instance(x, class) and x is in holder, {
+  @set-class(x, class)
   x is not abstract
   move x to holder
   @set-it(x)
 })
-def all instances of (kind) = @instances(kind) where it is not abstract
+def all instances of (class) = @instances(class) where it is not abstract
 
 // Making things in play. A routine called initialize is run for each thing
 // as play begins, or as it is made. A story adds to it for some of them:
@@ -63,21 +64,21 @@ def all instances of (kind) = @instances(kind) where it is not abstract
 def initialize (thing) = nothing
 def set up (thing) = @with-it(thing, {initialize thing})
 
-def a new (kind) = made ready @instantiate(kind)
+def a new (class) = made ready @instantiate(class)
 // One with a name of its own: a new sword called "rusty sword" is the rusty
 // sword, and a new dog named "Rex" is Rex, with no article
-def a new (kind) called (name) = made ready (new kind known as name, false)
-def a new (kind) named (name) = made ready (new kind known as name, true)
-def new (kind) known as (name), (proper) {
-  let made be @instantiate(kind)
+def a new (class) called (name) = made ready (new class known as name, false)
+def a new (class) named (name) = made ready (new class known as name, true)
+def new (class) known as (name), (proper) {
+  let made be @instantiate(class)
   @rename(made, name, proper)
   made
 }
 // A new card with suit s, rank r and worth n. This is after arithmetic, so
 // that in "worth n * 10" it is n that is multiplied.
-match at clause: a new (kind) with (settings: settings) = made ready @instantiate(kind) given settings
-match at clause: a new (kind) called (name) with (settings: settings) = made ready (new kind known as name, false) given settings
-match at clause: a new (kind) named (name) with (settings: settings) = made ready (new kind known as name, true) given settings
+match at clause: a new (class) with (settings: settings) = made ready @instantiate(class) given settings
+match at clause: a new (class) called (name) with (settings: settings) = made ready (new class known as name, false) given settings
+match at clause: a new (class) named (name) with (settings: settings) = made ready (new class known as name, true) given settings
 def made ready (made) given (settings) {
   for each setting in settings, @poke(@property-address(made, first of setting), last of setting)
   made ready made
@@ -217,17 +218,17 @@ match in pronoun-set: plural = "plural"
 match in pronoun-set: [(forms: listed)] = forms
 match at comparison: (x)'s pronouns are (set: pronoun-set) = @fact(@equal(x's pronouns, set), @poke(@property-address(x, pronouns), set))
 
-// The kinds of a story
+// The classes of a story
 
-entity is a kind
-room is a kind of entity
-direction is a kind of entity
-item is a kind of entity
-gen-actor is a kind of item
-person is a kind of gen-actor
-container is a kind of item
-supporter is a kind of item
-door-key is a kind of item
+entity is a class
+room is a subclass of entity
+direction is a subclass of entity
+item is a subclass of entity
+gen-actor is a subclass of item
+person is a subclass of gen-actor
+container is a subclass of item
+supporter is a subclass of item
+door-key is a subclass of item
 entity's pronouns are it
 person's pronouns are they
 

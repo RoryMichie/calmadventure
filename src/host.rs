@@ -50,7 +50,7 @@ host_calls! {
     SingularVerb "singular-verb", PluralVerb "plural-verb", Mention "mention", Mentioned "mentioned", OnlyAsking "only-asking",
     // The world
     DeclareVariable "declare-variable", DeclareProperty "declare-property", DeclareObject "declare-object",
-    DeclareVerb "declare-verb", DeclareInverse "declare-inverse", Instantiate "instantiate", SetClass "set-class",
+    DeclareIfSet "declare-if-set", DeclareVerb "declare-verb", DeclareInverse "declare-inverse", Instantiate "instantiate", SetClass "set-class",
     IsInstance "is-instance", Instances "instances", It "it", SetIt "set-it", Name "name",
     Proper "proper", Rename "rename", Alias "alias", Random "random",
     // Patterns and streams
@@ -84,7 +84,7 @@ impl HostCall {
     pub fn writes(self) -> bool {
         matches!(
             self,
-            DeclareVariable | DeclareProperty | DeclareObject | DeclareVerb | DeclareInverse | Instantiate | SetClass | Poke | Append
+            DeclareVariable | DeclareIfSet | DeclareProperty | DeclareObject | DeclareVerb | DeclareInverse | Instantiate | SetClass | Poke | Append
                 | Prepend | PopFirst | Remove | SetIt | Rename | Alias | Random | Shuffle | Match | Use | Watch | WatchEach
                 | BeginWatching | RecordAction | PastOf | FixRandomSeed | Undo | Restart | Quit | Save | Restore
         )
@@ -425,6 +425,15 @@ impl Vm {
                 }
                 Ok(Value::Nothing)
             }
+            // A variable, if nothing else has the name once the whole file
+            // has been gone through, and the line does set it
+            DeclareIfSet => {
+                let name = plain_name(&args.text(self)?);
+                if !self.world.names.contains_key(&name) {
+                    self.perhaps.push(name);
+                }
+                Ok(Value::Nothing)
+            }
             DeclareProperty => {
                 let name = plain_name(&args.text(self)?);
                 match self.world.names.get(&name) {
@@ -443,36 +452,36 @@ impl Vm {
                 self.named_object(&written)
             }
             Instantiate => {
-                let kind = args.object()?;
-                let name = self.world.objects[kind as usize].name.clone();
+                let class = args.object()?;
+                let name = self.world.objects[class as usize].name.clone();
                 self.before_change()?;
                 let id = self.create(&name, false);
-                self.world.object_mut(id).parent = Some(kind);
+                self.world.object_mut(id).parent = Some(class);
                 self.created(id)?;
                 Ok(Value::Object(id))
             }
             SetClass => {
-                let (object, kind) = (args.object()?, args.object()?);
-                if self.world.is_a(kind, object) {
-                    return fault("a thing can't be a kind of itself");
+                let (object, class) = (args.object()?, args.object()?);
+                if self.world.is_a(class, object) {
+                    return fault("a class can't be a subclass of itself");
                 }
                 self.before_change()?;
-                self.world.object_mut(object).parent = Some(kind);
-                self.changed(Read::Kind(object))?;
+                self.world.object_mut(object).parent = Some(class);
+                self.changed(Read::Class(object))?;
                 Ok(Value::Object(object))
             }
             IsInstance => match (args.next()?, args.next()?) {
-                (Value::Object(object), Value::Object(kind)) => {
+                (Value::Object(object), Value::Object(class)) => {
                     self.looked_up(object, None);
-                    truth(self.world.is_a(object, kind))
+                    truth(self.world.is_a(object, class))
                 }
                 _ => truth(false),
             },
             Instances => {
-                let kind = args.object()?;
+                let class = args.object()?;
                 self.looked_at(Read::Things);
                 let all = 0..self.world.objects.len() as u32;
-                list(all.filter(|id| *id != kind && self.world.is_a(*id, kind)).map(Value::Object).collect())
+                list(all.filter(|id| *id != class && self.world.is_a(*id, class)).map(Value::Object).collect())
             }
             VariableAddress => match args.next()? {
                 Value::Variable(id) => Ok(Value::Place(Place::Variable(id))),

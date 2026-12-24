@@ -11,14 +11,14 @@ description "One table, one dealer, and no clocks. You can bet, hit and stand."
 
 // Cards are things, and are always in one of these
 
-card is a kind of entity
+card is a subclass of entity
 suit, rank and worth are properties
 The deck is an entity
 The hand is an entity
 The house is an entity
 
-chips starts at 100
-stake starts at 0
+chips is 100
+stake is 0
 
 when play begins {
   let ranks be ["ace", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "jack", "queen", "king"]

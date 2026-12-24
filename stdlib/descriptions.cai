@@ -8,10 +8,10 @@ match in some: an = nothing
 match in some: some = nothing
 match in some: any = nothing
 
-// What can come before the kind: a visible lit lamp. A quality is anything
+// What can come before the class: a visible lit lamp. A quality is anything
 // that a match or def says something can be, as "(x) is heavy" does.
 
-match in qualified at primary: (kind: phrase up to primary) = @fact(@is-instance(it, kind), kind)
+match in qualified at primary: (class: phrase up to primary) = @fact(@is-instance(it, class), class)
 match in qualified at primary: (quality: property) (rest: qualified) = rest and @peek(@property-address(it, quality))
 match in qualified at primary: (quality: quality) (rest: qualified) = rest and quality
 
@@ -60,7 +60,7 @@ def one of (items) {
   random item of items
 }
 
-// Either those or a particular thing. A kind stands for all of it. Asked,
+// Either those or a particular thing. A class stands for all of it. Asked,
 // a description is a test of "it". Told, it is the thing itself.
 
 match at comparison: (x) suits (wanted) = @or(@is-instance(x, wanted), @equal(x, wanted))
@@ -71,7 +71,7 @@ match in description at clause: (what: closure chosen after postfix) = @fact(wha
 def no telling which = @panic("this could be about any of several things, and making it so needs to know which one. To pick one, say random: a random treasure, someone random")
 
 // Asking about one asks whether there is such a thing: if someone visible
-// is asleep. Telling works for a kind alone, and is about the kind itself:
+// is asleep. Telling works for a class alone, and is about the class:
 // "A dog is an item" and "a dog is fierce". A description on the next line
 // is then of that.
 

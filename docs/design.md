@@ -140,8 +140,8 @@ Names are global, apart from holes and what `let` makes. Those hide global names
 ## Variables and properties
 
 ```
-chips starts at 100
-deck starts empty
+chips is 100
+deck is a list
 suit, rank and worth are properties
 card's worth is 1
 let c be a new card with suit "hearts", rank "ace" and worth 11
@@ -151,7 +151,7 @@ let d be a new dog named "Rex" with age 3
 
 `called` gives an ordinary name and `named` a proper one, which takes no article.
 
-`starts at`, or `starts as`, declares a variable and gives it a value. `chips is 100` only sets one, so that a misspelt name is an error and not a new variable. `gold is a number` declares one too, starting at 0; the types say only what a variable starts as. A property given to a kind is what everything of that kind starts with.
+At the top level, `chips is 100` declares a variable if nothing else in the file has that name, wherever in it that is. What follows `is` has to be a value, so `the lmap is lit` is an error and not a new variable. Inside a block, a rule or a routine, an unknown name is always an error. `gold is a number` declares one too, starting at 0; the types say only what a variable starts as. A property given to a class is inherited by everything of that class.
 
 ```
 owner is a property
@@ -160,7 +160,7 @@ the ring's owner is the king
 if the king's belongings contains the ring, ...
 ```
 
-A property that holds a thing can have an inverse: the list of everything that has this one in it. The VM keeps the two in step, so `belongings` can be read and not changed. The latest to be added comes first. Say so before giving either to anything. A kind passes neither on, since whatever is in one list has to be there itself. `nothing's owner` is nothing, and `nothing's belongings` is empty.
+A property that holds a thing can have an inverse: the list of everything that has this one in it. The VM keeps the two in step, so `belongings` can be read and not changed. The latest to be added comes first. Say so before giving either to anything. Neither is inherited, since whatever is in the list has to be there itself. `nothing's owner` is nothing, and `nothing's belongings` is empty.
 
 `contents is the inverse of location` is a line of `world.cai`. `x is in y` is `x's location is y`, and that goes through `move`, which won't put something inside itself. Other pairs can go in a circle.
 
@@ -172,7 +172,7 @@ A closure or template that uses a `let` can outlive the block, and still finds i
 
 `@mention(x)` notes that something has been named, and `@mentioned()` lists what has, the latest first. `[the x]`, `[a x]` and pronouns all do it. So does an action, with what it is done to or else who does it, and a quote read from a property, with the thing it was read from. `[they]` is the first in the list. Typed pronouns are the first that fits and is in the right place, except that `it` is what the player last did something to.
 
-Pronouns are kept in the property `pronouns`, as the name of a set or a list of five. `article` holds what comes before a name in place of `a` or `an`, and declaring `some milk` sets it. Both can be given to a kind.
+Pronouns are kept in the property `pronouns`, as the name of a set or a list of five. `article` holds what comes before a name in place of `a` or `an`, and declaring `some milk` sets it. Both can be given to a class.
 
 `[the actor takes]` is read as a name and a verb, and not as asking whether the actor takes something.
 
@@ -281,7 +281,7 @@ An action and what follows it is a fact. Told, it happens: `the guard takes the 
 
 Telling needs a thing. `random` makes a description into one, as in `someone random in the den takes the lamp`, and it is an error if nothing fits. `someone takes the lamp` and `the guard takes a treasure` can be asked and not told.
 
-A kind alone is the exception. `a dog is fierce` on a line of its own is about the kind, and so about every dog.
+A class alone is the exception. `a dog is fierce` on a line of its own is about the class, and so about every dog.
 
 ## Becoming
 
@@ -320,9 +320,9 @@ A closure can be asked about without being run. `@find-triggers(condition, point
 
 * `match` and `def` work only at the top level of a file. `when typing` works anywhere, play included.
 * A routine can't change what it is given. That takes a `match` with a `closure` hole.
-* `>` and the like need numbers, so `(x) is heavy` can only be asked of what has a weight. Give the kind one.
+* `>` and the like need numbers, so `(x) is heavy` can only be asked of what has a weight. Give the class one.
 * Numbers are whole.
-* `act is taking` asks whether `act` is doing the taking, as `the guard is taking` does. To ask which action a variable holds, put the action first: `taking is act`.
+* `act is taking` asks whether `act` is doing the taking, as `the guard is taking` does. To ask which action a variable holds, put the action first: `taking is act`. To put one in a variable, say `act is the action taking`.
 * There are no doors, light, clothing or conversation in the library.
 * `else` goes on the line its `if` ends on.
 * An error in the middle of a long block can name what was expected without saying which pattern wanted it.

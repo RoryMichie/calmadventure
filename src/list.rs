@@ -64,7 +64,7 @@ pub fn story(world: &World, length: usize) -> String {
     for (id, object) in world.objects.iter().enumerate() {
         let _ = write!(out, "{id}: {}", object.name);
         if let Some(parent) = object.parent {
-            let _ = write!(out, ", a kind of {}", thing(parent));
+            let _ = write!(out, ", of class {}", thing(parent));
         }
         out.push('\n');
         for (key, held) in &object.props {

@@ -15,7 +15,7 @@ use std::rc::Rc;
 const NAME: &[u8] = b"CalmAdventure ";
 /// The number goes up when anything about a file changes, which includes
 /// the host calls or their order.
-const MAGIC: &[u8] = b"CalmAdventure 13\n";
+const MAGIC: &[u8] = b"CalmAdventure 14\n";
 
 #[derive(Default)]
 struct Tables {

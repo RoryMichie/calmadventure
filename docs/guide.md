@@ -32,6 +32,8 @@ It's off.
 
 There is only one `is`, and only one `is lit`. Where you write it decides which it does.
 
+At the top level, `gold is 5` also declares `gold` if nothing else has that name. Inside code, a name you haven't declared is an error.
+
 Some things can be told and asked:
 
 * what a variable or property is: `gold is 5`, `the lamp's weight is 3`
@@ -48,7 +50,7 @@ Doing something is a bit of both. `the guard takes the lamp` tells the guard to.
 `is` comes before `and`. To keep the answer to a longer question, put it in brackets:
 
 ```cas
-gold starts at 5
+gold is 5
 rich is a bool
 rich is (gold > 3 and gold is not 100)
 if rich, say "Rich."
@@ -148,8 +150,8 @@ Locked.
 A routine can have a version for `when` something is so.
 
 ```cas
-dog is a kind of item
-puppy is a kind of dog
+dog is a subclass of item
+puppy is a subclass of dog
 Rex is a dog
 Spot is a puppy
 The stone is an item
@@ -173,7 +175,7 @@ Where an answer is wanted, the closest version gives it. Spot is a dog too, but 
 Where it is told, every version that fits runs, from the most general to the closest. `instead` leaves out the more general ones.
 
 ```cas
-dog is a kind of item
+dog is a subclass of item
 Rex is a dog
 Fang is a dog
 def greet (x) = say "You wave at [the x]."
@@ -193,12 +195,12 @@ Versions can be anywhere, in any file, and in any order.
 
 ## Things
 
-### Kinds
+### Classes
 
 ```cas
-animal is a kind of item
+animal is a subclass of item
 animal's legs is 4
-dog is a kind of animal
+dog is a subclass of animal
 Rex is a dog
 Tripod is a dog
 Tripod's legs is 3
@@ -214,13 +216,13 @@ say Tripod's legs
 3
 ```
 
-A property is looked for on the thing, then on its kind, then on that kind's kind. Nothing is copied when a thing is made, so changing the kind changes everything that hasn't a value of its own. A property nobody has set is `nothing`.
+A property is looked for on the thing, then on its class, then on that class's parent. Nothing is copied when a thing is made, so changing the class changes everything that hasn't a value of its own. A property nobody has set is `nothing`.
 
-A kind has one parent. For something that cuts across kinds, use an adjective, which any thing can have.
+A class has one parent, or none if it `is a class`. For something that cuts across classes, use an adjective, which any thing can have.
 
 ```cas
-animal is a kind of item
-dog is a kind of animal
+animal is a subclass of item
+dog is a subclass of animal
 wild is an adjective
 Rex is a dog
 Tom is an animal
@@ -241,7 +243,7 @@ Tom
 ### Making things in play
 
 ```cas
-coin is a kind of item
+coin is a subclass of item
 coin's worth is 1
 coin's year is 0
 def initialize (x) when x is a coin = its year is a random number from 1900 to 1999
@@ -258,13 +260,13 @@ A coin worth 5.
 You are carrying a coin.
 ```
 
-`initialize` is a routine that the library runs for each thing, when play begins or when the thing is made. Add a version for the ones you care about. It is a routine like any other, so one for a kind of coin adds to the one for coins.
+`initialize` is a routine that the library runs for each thing, when play begins or when the thing is made. Add a version for the ones you care about. It is a routine like any other, so one for a subclass of coin adds to the one for coins.
 
-A new thing has its kind's name unless you give it one. `called` is for an ordinary name, and `named` for a proper one, which takes no article.
+A new thing has its class's name unless you give it one. `called` is for an ordinary name, and `named` for a proper one, which takes no article.
 
 ```cas
-dog is a kind of item
-sword is a kind of item
+dog is a subclass of item
+sword is a subclass of item
 when typing "forge" {
 	let s be a new sword called "rusty sword"
 	s is also called "blade"
@@ -335,7 +337,7 @@ if the lamp is a lit item, say 4
 
 `random` picks one, which can be told things: `someone random takes a random treasure`.
 
-What can follow the kind: an adjective, `that is ...` or `who is ...`, `whose worth > 5`, `in the den`, `other than Bob`, and `(called x)`, which names what was found.
+What can follow the class: an adjective, `that is ...` or `who is ...`, `whose worth > 5`, `in the den`, `other than Bob`, and `(called x)`, which names what was found.
 
 ## Text
 
@@ -446,8 +448,8 @@ Each `[one of]` in your source keeps its own place, and there can be more bracke
 An action is something a person or thing does. Unlike a routine, it can be tried, refused, noticed and remembered.
 
 ```cas
-animal is a kind of item
-dog is a kind of animal
+animal is a subclass of item
+dog is a subclass of animal
 Rex is a dog in the den
 Tom is an animal in the den
 
@@ -480,10 +482,10 @@ A rule can be about four stages:
 
 In the last two, the closest goes last, so that what a story adds is said after what the library says.
 
-An action belongs to a kind of performer, which can be any kind.
+An action belongs to a class of performer, which can be any class.
 
 ```cas
-machine is a kind of entity
+machine is a subclass of entity
 The mill is a machine in the den
 The grain is an item in the den
 jammed is an adjective
@@ -573,7 +575,7 @@ The library's `take`, `drop` and `put` do this. `all` is everything in that plac
 Code in braces isn't run where it stands. It can be kept in a variable, a property or a list, and naming it runs it.
 
 ```cas
-chore starts as {say "You sweep."}
+chore is {say "You sweep."}
 when typing "work" {
 	chore
 	chore is {say "You've done enough."}
@@ -589,7 +591,7 @@ You've done enough.
 In a property, `it` is the thing it was read from:
 
 ```cas
-animal is a kind of item
+animal is a subclass of item
 animal's hunger is 2
 animal's meals is 1
 animal's appetite is {its hunger * its meals}
@@ -663,7 +665,7 @@ A `def` is given values, and works on them as the game runs. A `match` is given 
 
 ```cas
 match double up (where: closure) = @poke(@address-of(where), where * 2)
-gold starts at 5
+gold is 5
 double up gold
 say gold
 

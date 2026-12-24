@@ -5,8 +5,9 @@
 //! changes how text is divided up (`blank`, `skim`) counts from the next
 //! line, since finding the lines depends on it.
 
+use crate::host::HostCall;
 use crate::matcher::*;
-use crate::modes::Checker;
+use crate::modes::{single, Checker};
 use crate::pattern::*;
 use crate::vm::{Mode, Signal, Vm};
 use crate::world::*;
@@ -152,6 +153,7 @@ impl Vm {
         let breaks: Vec<usize> = (0..input.len()).filter(|p| input[*p] == '\n' as Sym).collect();
         let line_of = |pos: usize| 1 + breaks.partition_point(|b| *b < pos);
         let mut statements = Vec::new();
+        let mut perhaps = Vec::new();
         let mut pos = 0;
         loop {
             let mut matcher = Matcher::new(input.clone(), Vec::new());
@@ -173,13 +175,22 @@ impl Vm {
             }
             let found = matcher.group(self, pos, &"declaration".into(), 0);
             if let Some(reading) = best(pos, &found) {
-                if let Err(signal) = self.eval(&reading.node, Mode::Ask) {
-                    self.report(file, line_of(pos), signal);
+                // In "flag is gold is 5" the name could end in two places
+                let ways = match &*reading.node {
+                    Node::Choice { options, .. } if options.iter().all(|o| self.only_perhaps(o)) => options.clone(),
+                    _ => vec![reading.node.clone()],
+                };
+                for way in ways {
+                    if let Err(signal) = self.eval(&way, Mode::Ask) {
+                        self.report(file, line_of(pos), signal);
+                    }
                 }
+                perhaps.extend(self.perhaps.drain(..).map(|name| (name, pos)));
             }
             statements.push(pos);
             pos = Matcher::new(input.clone(), Vec::new()).skim_line(self, pos, None);
         }
+        self.declare_set(&input, perhaps);
         let breaks = Rc::new(breaks.clone());
         for start in statements {
             if self.errors.len() - already >= FILE_LIMIT {
@@ -196,6 +207,69 @@ impl Vm {
                 },
             }
         }
+    }
+
+    /// Whether a declaration is only `@declare-if-set`.
+    fn only_perhaps(&mut self, node: &Rc<Node>) -> bool {
+        let Node::Call { def, .. } = &**node else { return false };
+        self.compiled(*def).is_ok_and(|body| matches!(&*single(&body), Node::Host { name: HostCall::DeclareIfSet, .. }))
+    }
+
+    /// Declare variables from the lines that set them, as `chips is 100`
+    /// does. Every other name in the file is known by now, so what is left
+    /// is new. A line that wouldn't set it, as in `the lmap is lit`, is
+    /// left to be a mistake.
+    fn declare_set(&mut self, input: &Rc<Vec<Sym>>, perhaps: Vec<(String, usize)>) {
+        let mut left: Vec<(String, usize, u32)> = Vec::new();
+        for (name, pos) in perhaps {
+            // `gold + 1 is 5` is only a question, and `glod + 1` no name
+            let plain = name.split(' ').all(|word| word.starts_with(char::is_alphanumeric));
+            if plain && !self.world.names.contains_key(&name) && self.read_whole(input, pos).is_none() {
+                self.world.variables.push(Value::Nothing);
+                left.push((name, pos, self.world.variables.len() as u32 - 1));
+            }
+        }
+        // One can use another that is further down, so go round until no
+        // more can be read
+        loop {
+            let before = left.len();
+            left.retain(|(name, pos, id)| {
+                if self.world.names.contains_key(name) {
+                    return false;
+                }
+                Rc::make_mut(&mut self.world.names).insert(name.clone(), Entity::Variable(*id));
+                let sets = self.sets(input, *pos, name, *id);
+                if !sets {
+                    Rc::make_mut(&mut self.world.names).remove(name);
+                }
+                !sets
+            });
+            if left.is_empty() || left.len() == before {
+                return;
+            }
+        }
+    }
+
+    /// What the whole statement at `pos` is, if it can be read.
+    fn read_whole(&mut self, input: &Rc<Vec<Sym>>, pos: usize) -> Option<Rc<Node>> {
+        let mut matcher = Matcher::new(input.clone(), Vec::new());
+        let found = matcher.group(self, pos, &"phrase".into(), 0);
+        let whole: Vec<Reading> = found.iter().filter(|r| matcher.ends_line(self, r.end)).cloned().collect();
+        best(pos, &whole).map(|reading| reading.node)
+    }
+
+    /// Whether the line at `pos` is a variable, a word, and a value for it.
+    fn sets(&mut self, input: &Rc<Vec<Sym>>, pos: usize, name: &str, id: u32) -> bool {
+        let Some(node) = self.read_whole(input, pos) else { return false };
+        let Node::Call { def, args } = &*node else { return false };
+        let is_phrase = |e: &Elem| matches!(e, Elem::Hole { kind: Kind::Group { group, .. }, .. } if &**group == "phrase");
+        let [first, Elem::Space, Elem::Literal(word), Elem::Space, last] = &self.world.defs[*def].elems[..] else { return false };
+        // In "glod is 1 or gold is 2" the name isn't all but the last of it
+        if name.split(' ').any(|w| chars(w) == *word) {
+            return false;
+        }
+        let [(_, Arg::Run(to) | Arg::Unrun(to)), (_, Arg::Run(value) | Arg::Unrun(value))] = &args[..] else { return false };
+        is_phrase(first) && is_phrase(last) && **to == Node::Variable(id) && !matches!(**value, Node::Literal(Value::Property(_)))
     }
 
     fn report(&mut self, file: &str, line: usize, signal: Signal) {

@@ -23,8 +23,8 @@
 // doing, and last in the other two, and for events, so that what a story
 // adds is said after what the library says.
 
-event is a kind
-action is a kind of event
+event is a class
+action is a subclass of event
 
 performer is a property
 trying-rules is a property
@@ -35,6 +35,9 @@ failing-rules is a property
 match in declaration: (name: fresh) is an event = @declare-verb(name)
 match in declaration: (name: fresh) is an action of (who: rest) = @declare-verb(name)
 match at comparison: (what) is an action of (who) = what is an action and what's performer is who
+// "Act is taking" asks whether act is doing it, so an action is put in a
+// variable with: act is the action taking
+def the action (act) = act
 // For a verb whose past the library doesn't know: "shewn" is the past of showing
 match at comparison: (word) is the past of (action) = @past-of(action, word)
 
@@ -258,7 +261,7 @@ def set (act) by (who) on (what) and (other) {
   done with is other
 }
 def make sure of (x) {
-  if x is a thing and x is abstract, @panic("[@name(x)] is a kind of thing, and this needs to know which one. To pick one, say: a random [@name(x)]")
+  if x is a thing and x is abstract, @panic("[@name(x)] is a class, and this needs to know which thing. To pick one, say: a random [@name(x)]")
 }
 
 def refuse (text) {

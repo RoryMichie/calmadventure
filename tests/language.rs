@@ -123,7 +123,7 @@ fn every_way_to_write_a_pattern_can_do_the_same() {
 #[test]
 fn putting_code_where_it_is_used_changes_nothing() {
     let zap = |source: &str| play(source, 1, &["zap"]).remove(0);
-    let list = "L starts at [10, 3, 4, 1]\n";
+    let list = "L is [10, 3, 4, 1]\n";
     // Both sides do something, so which is first matters
     assert_eq!(zap(&format!("{list}when typing \"zap\", say (draw from L) - (draw from L) * (draw from L)")), "-2");
     // What a routine is given is worked out once, however often it is used
@@ -133,7 +133,7 @@ fn putting_code_where_it_is_used_changes_nothing() {
     assert_eq!(zap(&format!("{list}match at call:ignoring (x) = 7\nwhen typing \"zap\", say \"[ignoring (draw from L)], [draw from L]\"")), "7, 3");
     assert_eq!(zap(&format!("{list}match at call:if-so (x) or-else (y) = @if(x, x, y)\nwhen typing \"zap\", say \"[if-so 0 or-else (draw from L)], [draw from L]\"")), "10, 3");
     // It is worked out before the body changes anything
-    assert_eq!(zap("n starts at 1\nmatch bump by (x) {\n  n is 5\n  say x\n}\nwhen typing \"zap\", bump by (n + 1)"), "2");
+    assert_eq!(zap("n is 1\nmatch bump by (x) {\n  n is 5\n  say x\n}\nwhen typing \"zap\", bump by (n + 1)"), "2");
     // A loop in a pattern keeps its name to itself
     assert_eq!(zap("match at call:tripled (x: closure) = @map([1, 2, 3], \"i\", {x})\nwhen typing \"zap\" {\n  for each i in [8, 9], say tripled i\n}"), "8, 8, and 8\n9, 9, and 9");
     // A closure that gives a closure is run only as often as it was
@@ -169,8 +169,8 @@ fn a_property_can_have_an_inverse() {
     assert!(said[11].contains("owner has an inverse, so it can only be a thing or nothing"), "{}", said[11]);
     assert!(error("owner is a property\nThe king is a person\nking's owner is king\nbelongings is the inverse of owner").contains("before giving either to anything"));
     assert!(error(&format!("{pair}things is the inverse of owner")).contains("owner already has an inverse"));
-    // A kind doesn't pass one on, and other pairs can go in a circle
-    assert_eq!(says(&format!("{pair}dog is a kind of item\nThe king is a person\ndog's owner is king\nRex is a dog\nking's owner is king\nsay type of Rex's owner\nsay king's owner")), "nothing\nking\n");
+    // It isn't inherited, and other pairs can go in a circle
+    assert_eq!(says(&format!("{pair}dog is a subclass of item\nThe king is a person\ndog's owner is king\nRex is a dog\nking's owner is king\nsay type of Rex's owner\nsay king's owner")), "nothing\nking\n");
 }
 
 #[test]
@@ -233,7 +233,7 @@ fn each_time_round_and_each_call_has_a_let_of_its_own() {
 
 #[test]
 fn a_closure_waits_however_it_is_first_kept() {
-    let source = "n starts at 1\nlater starts as {n * 10}\ndog is a kind of item\nage, twice are properties\ncompile {\n  let soon be {n + 1}\n  let d be a new dog with age 4, twice {its age * 2} and description \"[it], [its age]\"\n  n is 5\n  say later\n  say soon\n  say d's twice\n  d's age is 6\n  say d's twice\n  say d's description\n}";
+    let source = "n is 1\nlater is {n * 10}\ndog is a subclass of item\nage, twice are properties\ncompile {\n  let soon be {n + 1}\n  let d be a new dog with age 4, twice {its age * 2} and description \"[it], [its age]\"\n  n is 5\n  say later\n  say soon\n  say d's twice\n  d's age is 6\n  say d's twice\n  say d's description\n}";
     assert_eq!(says(source), "50\n6\n8\n12\nDog, 6\n");
 }
 
@@ -267,17 +267,17 @@ fn let_can_be_undone_and_used_while_matching() {
 
 #[test]
 fn lists_can_be_made_and_changed() {
-    let source = "L starts empty\nadd 3 to L\nadd 1 to L\nadd 2 to L\nsay L\nremove 1 from L\nsay L\nsay draw from L\nsay L\nL is [5, \"five\", [1, 2]]\nsay count of L\nsay last of L\nsay item 2 of L\nsay count of []\nsay [2 to 4]\nsay count of [4 to 2]";
+    let source = "L is a list\nadd 3 to L\nadd 1 to L\nadd 2 to L\nsay L\nremove 1 from L\nsay L\nsay draw from L\nsay L\nL is [5, \"five\", [1, 2]]\nsay count of L\nsay last of L\nsay item 2 of L\nsay count of []\nsay [2 to 4]\nsay count of [4 to 2]";
     assert_eq!(says(source), "3, 1, and 2\n3 and 2\n3\n2\n3\n1 and 2\nfive\n0\n2, 3, and 4\n0\n");
-    let source = "L starts as [3, 1, 2]\nsay total of L\nsay highest of L\nsay lowest of L\nsay L sorted\nsay L sorted reversed\nsay L without 1\nsay [\"b\", \"C\", \"a\"] sorted\nsay smaller of 3 and 2\nsay larger of 3 and 2\nrepeat 2 times, say \"hey\"\nsay \"[[1, 2] listed]\"";
+    let source = "L is [3, 1, 2]\nsay total of L\nsay highest of L\nsay lowest of L\nsay L sorted\nsay L sorted reversed\nsay L without 1\nsay [\"b\", \"C\", \"a\"] sorted\nsay smaller of 3 and 2\nsay larger of 3 and 2\nrepeat 2 times, say \"hey\"\nsay \"[[1, 2] listed]\"";
     assert_eq!(says(source), "6\n3\n1\n1, 2, and 3\n3, 2, and 1\n3 and 2\na, b, and C\n2\n3\nhey\nhey\n1 and 2\n");
-    assert!(error("L starts empty\nsay draw from L").contains("nothing left to draw"));
+    assert!(error("L is a list\nsay draw from L").contains("nothing left to draw"));
     assert!(error("say [1, \"a\"] sorted").contains("can't be put in order together"));
 }
 
 #[test]
 fn shuffling_keeps_everything_and_goes_with_the_dice() {
-    let source = "L starts as [1 to 20]\nwhen typing \"shuffle\" {\n  shuffle L\n  say L\n}\nwhen typing \"sort\", say L sorted";
+    let source = "L is [1 to 20]\nwhen typing \"shuffle\" {\n  shuffle L\n  say L\n}\nwhen typing \"sort\", say L sorted";
     let answers = play(source, 1, &["sort", "shuffle", "sort", "undo", "undo", "shuffle"]);
     assert_eq!(answers[0], answers[2]);
     assert_ne!(answers[0], answers[1]);
@@ -286,13 +286,13 @@ fn shuffling_keeps_everything_and_goes_with_the_dice() {
 
 #[test]
 fn things_can_be_made_with_properties_and_listed_by_them() {
-    let source = "card is a kind of entity\nsuit, rank and worth are properties\nred, shiny are adjectives\ncard's worth is 1\ntotal score starts at 5\nL starts empty\nfor each n in 1 to 3 {\n  add a new card with rank n + 1, suit \"s[n]\" and worth n * 10 to L\n}\nadd a new card with rank 9 to L\nsay total worth of L\nsay highest rank of L\nsay every suit of (L sorted by rank reversed)\nsay (first of (L sorted by worth))'s rank\nif L contains a card whose worth is 20, say \"yes\"\nif L contains a card whose worth > 30, say \"no\"\nif L contains a card whose suit is \"s3\", say \"s3\"\nsay total score";
+    let source = "card is a subclass of entity\nsuit, rank and worth are properties\nred, shiny are adjectives\ncard's worth is 1\ntotal score is 5\nL is a list\nfor each n in 1 to 3 {\n  add a new card with rank n + 1, suit \"s[n]\" and worth n * 10 to L\n}\nadd a new card with rank 9 to L\nsay total worth of L\nsay highest rank of L\nsay every suit of (L sorted by rank reversed)\nsay (first of (L sorted by worth))'s rank\nif L contains a card whose worth is 20, say \"yes\"\nif L contains a card whose worth > 30, say \"no\"\nif L contains a card whose suit is \"s3\", say \"s3\"\nsay total score";
     assert_eq!(says(source), "61\n9\n, s3, s2, and s1\n9\nyes\ns3\n5\n");
 }
 
 #[test]
 fn a_thing_made_in_play_can_be_given_a_name() {
-    let source = "dog is a kind of item\nsword is a kind of item\nage is a property\ndef initialize (x) when x is a dog = say \"Here is [the x], [its age].\"\ndef initialize (x) when x is a sword = say \"Here is [the it].\"\nwhen typing \"buy [words: rest]\", move (a new dog named words with age 1 + 2) to the den\nwhen typing \"forge\", move (a new sword called \"rusty sword\") to the den\nwhen typing \"smith\", move (a new sword called \"old [\"iron\"] sword\" with age 9) to the den\nwhen typing \"adopt\", move (a new dog named \"Fido\") to the den";
+    let source = "dog is a subclass of item\nsword is a subclass of item\nage is a property\ndef initialize (x) when x is a dog = say \"Here is [the x], [its age].\"\ndef initialize (x) when x is a sword = say \"Here is [the it].\"\nwhen typing \"buy [words: rest]\", move (a new dog named words with age 1 + 2) to the den\nwhen typing \"forge\", move (a new sword called \"rusty sword\") to the den\nwhen typing \"smith\", move (a new sword called \"old [\"iron\"] sword\" with age 9) to the den\nwhen typing \"adopt\", move (a new dog named \"Fido\") to the den";
     let answers = play(source, 1, &["buy Old Yeller", "forge", "smith", "adopt", "look", "take yeller", "take rusty sword", "take old sword", "undo", "i"]);
     assert_eq!(answers[..4], ["Here is Old Yeller, 3.", "Here is the rusty sword.", "Here is the old iron sword.", "Here is Fido, ."]);
     assert!(answers[4].ends_with("You can see Fido, an old iron sword, a rusty sword, and Old Yeller here."), "{}", answers[4]);
@@ -310,8 +310,23 @@ fn contents_are_listed_newest_first() {
 }
 
 #[test]
-fn starting_a_variable_is_not_setting_one() {
-    assert!(error("gold starts at 5\nglod is 6").contains("can't read this from \"glod"));
+fn a_variable_is_declared_by_setting_it_at_the_top_level() {
+    assert_eq!(says("gold is 5\nThe big sum is gold * 2\nsay the big sum\ngold is 6\nsay gold\nL is []\nadd 3 to L\nsay L"), "10\n6\n3\n");
+    // It is known before that line, and can wait for one further down
+    assert_eq!(play("when typing \"count\", say later\nlater is {gold + 1}\ngold is 5", 1, &["count"]), ["6"]);
+    let roll = play("the dice are fixed\nroll is a random number from 5 to 5\ndog is a subclass of item\npet is a new dog named \"Rex\"\nflag is (roll is 5)\nwhen typing \"roll\", say \"[roll], [pet], [flag]\"", 1, &["roll"]);
+    assert_eq!(roll, ["5, Rex, true"]);
+    // A thing or property of that name can be declared after it is used
+    assert_eq!(says("The lamp is lit\nThe lamp is an item\nlit is an adjective\nif the lamp is lit, say 1"), "1\n");
+    // Only a value will do, so that a slip isn't a new variable
+    let slips = "The lamp is an item in the den\nlit is an adjective\ndef (x) is fierce = x is lit\nweight is a property\n";
+    for line in ["the lmap is lit", "the lmap is in the den", "the lmap is fierce", "the lmap is not lit", "lmap is weight", "lmap is 5 +", "lmap is glod", "lmap + 1 is 5", "lmap is glod or lamp is 2"] {
+        assert!(error(&format!("{ROOM}{slips}{line}")).contains("can't read this"), "{line}");
+    }
+    // Inside code, a name has to be known
+    assert!(error("gold is 5\nwhen typing \"x\", glod is 6").contains("can't read this from \"glod"));
+    assert!(error("gold is 5\ndef reset {\n  glod is 6\n}").contains("can't read this from \"glod"));
+    assert!(error("gold is 5\nif glod is 6, say 1").contains("can't read this from \"glod"));
 }
 
 #[test]
@@ -399,7 +414,7 @@ fn a_routine_groups_tightly() {
     assert!(error("def twice (n: phrase up to postfix) = n * 2").contains("is a match"));
 }
 
-const BEASTS: &str = "dog is a kind of item\npuppy is a kind of dog\nRex is a dog\nSpot is a puppy\nThe cat is an item\n";
+const BEASTS: &str = "dog is a subclass of item\npuppy is a subclass of dog\nRex is a dog\nSpot is a puppy\nThe cat is an item\n";
 
 #[test]
 fn a_routine_can_have_versions() {
@@ -424,23 +439,23 @@ fn a_routine_can_have_versions() {
 
 #[test]
 fn an_article_is_not_a_description_where_a_thing_is_made() {
-    let source = "A beast is a kind of item\nA beast is fixed\nAn ox is a beast\nif ox is fixed, say 1\nif a beast is fixed, say 2\nif a beast is lit, say 3\nlit is an adjective";
+    let source = "A beast is a subclass of item\nA beast is fixed\nAn ox is a beast\nif ox is fixed, say 1\nif a beast is fixed, say 2\nif a beast is lit, say 3\nlit is an adjective";
     assert_eq!(says(source), "1\n2\n");
 }
 
 #[test]
 fn a_loop_can_be_only_its_name() {
-    assert_eq!(says("n is a number\nL starts as [{n += 1}, {n += 2}]\nfor each h in L, h\nsay n"), "3\n");
+    assert_eq!(says("n is a number\nL is [{n += 1}, {n += 2}]\nfor each h in L, h\nsay n"), "3\n");
 }
 
 #[test]
 fn a_command_does_not_hide_a_variable_by_its_words() {
-    assert_eq!(play("chips starts at 5\nwhen typing \"chips\", say chips", 1, &["chips"]), ["5"]);
+    assert_eq!(play("chips is 5\nwhen typing \"chips\", say chips", 1, &["chips"]), ["5"]);
 }
 
 #[test]
 fn an_action_is_a_value_where_one_is_wanted() {
-    let source = "for each act in [taking, dropping], say act\nact starts as taking\nif taking is act, say 1\nif taking, say 2";
+    let source = "for each act in [taking, dropping], say act\nact is the action taking\nif taking is act, say 1\nif taking, say 2";
     assert_eq!(says(source), "taking\ndropping\n1\n");
 }
 
@@ -537,27 +552,27 @@ fn each_one_of_remembers_for_itself() {
 #[test]
 fn changing_a_list_changes_only_that_one() {
     // The second has the same list until one of them changes
-    assert_eq!(says("L is [1, 2, 3]\nL starts as [1, 2, 3]\nM starts as L\nadd 4 to L\nput 0 at the front of L\nremove 2 from L\nremove 9 from L\nsay draw from L\nsay L\nsay M").as_str(), "0\n1, 3, and 4\n1, 2, and 3\n");
+    assert_eq!(says("L is [1, 2, 3]\nL is [1, 2, 3]\nM is L\nadd 4 to L\nput 0 at the front of L\nremove 2 from L\nremove 9 from L\nsay draw from L\nsay L\nsay M").as_str(), "0\n1, 3, and 4\n1, 2, and 3\n");
     // One being gone through stays as it was
-    assert_eq!(says("L starts as [1, 2]\nfor each n in L, add n + 2 to L\nsay L"), "1, 2, 3, and 4\n");
+    assert_eq!(says("L is [1, 2]\nfor each n in L, add n + 2 to L\nsay L"), "1, 2, 3, and 4\n");
     // A list a thing has from its kind, or doesn't have yet
-    let source = "bag is a kind of item\nbag's marks is [1]\nThe sack is a bag\nThe purse is a bag\nadd 2 to the sack's marks\nadd 3 to the sack's marks\nadd 5 to the sack's notes\nnotes is a property\nsay sack's marks\nsay purse's marks\nsay sack's notes";
+    let source = "bag is a subclass of item\nbag's marks is [1]\nThe sack is a bag\nThe purse is a bag\nadd 2 to the sack's marks\nadd 3 to the sack's marks\nadd 5 to the sack's notes\nnotes is a property\nsay sack's marks\nsay purse's marks\nsay sack's notes";
     assert_eq!(says(source), "1, 2, and 3\n1\n5\n");
     // One made by let, and one that isn't a list
     assert_eq!(says("compile {\n  let l be []\n  for each n in 1 to 3, put n at the front of l\n  say l\n}"), "3, 2, and 1\n");
-    assert!(error("gold starts at 5\nadd 1 to gold").contains("needs a list and was given a number"));
+    assert!(error("gold is 5\nadd 1 to gold").contains("needs a list and was given a number"));
 }
 
 #[test]
 fn a_change_to_a_list_is_noticed_and_undone() {
     let source = "The cup is an item in the den\nthe cup's marks is [1]\nwhen the cup's marks contains 3, say \"no\"\n".replace("when the cup's marks contains 3, say \"no\"\n", "def (x) is full = count of x's marks > 2\nwhen the cup becomes full, say \"Full.\"\n")
-        + "L starts empty\nwhen typing \"mark\" {\n  add 7 to the cup's marks\n  add 7 to L\n  say count of L\n}";
+        + "L is a list\nwhen typing \"mark\" {\n  add 7 to the cup's marks\n  add 7 to L\n  say count of L\n}";
     assert_eq!(play(&source, 1, &["mark", "mark", "undo", "mark"]), ["1", "Full.\n2", "Undone.", "Full.\n2"]);
 }
 
 #[test]
 fn each_of_takes_all_that_follows() {
-    assert_eq!(says("M starts empty\nM is each of [1, 2] as x, x + 1\nsay M\nsay each of [1, 2] as x, x * 10 + 1"), "2 and 3\n11 and 21\n");
+    assert_eq!(says("M is a list\nM is each of [1, 2] as x, x + 1\nsay M\nsay each of [1, 2] as x, x * 10 + 1"), "2 and 3\n11 and 21\n");
 }
 
 #[test]
@@ -635,13 +650,13 @@ fn mistakes_say_where_they_are() {
 
 #[test]
 fn a_property_routine_knows_what_it_belongs_to() {
-    let source = "sack is a kind of container\nsack's size is 3\nsack's room left is {its size - count of its things}\nsack's things is {contents of it}\nThe red sack is a sack\nThe blue sack is a sack\nblue sack's size is 9\nThe pea is an item in the blue sack\nsay red sack's room left\nsay blue sack's room left";
+    let source = "sack is a subclass of container\nsack's size is 3\nsack's room left is {its size - count of its things}\nsack's things is {contents of it}\nThe red sack is a sack\nThe blue sack is a sack\nblue sack's size is 9\nThe pea is an item in the blue sack\nsay red sack's room left\nsay blue sack's room left";
     assert_eq!(says(source), "3\n8\n");
 }
 
 #[test]
 fn a_quote_from_a_property_routine_is_about_its_owner() {
-    let source = "dog is a kind of item\ndog's noise is \"woof\"\ndog's greeting is {\"[it] says [its noise]\"}\ndog's pal is nothing\ndog's intro is {\n  let me be it\n  \"[me] and [its pal's greeting], [its noise]\"\n}\nRex is a dog\nRex's noise is \"arf\"\nFido is a dog\nRex's pal is Fido\nThe stone is an item\nsay Rex's greeting\nsay Rex's intro";
+    let source = "dog is a subclass of item\ndog's noise is \"woof\"\ndog's greeting is {\"[it] says [its noise]\"}\ndog's pal is nothing\ndog's intro is {\n  let me be it\n  \"[me] and [its pal's greeting], [its noise]\"\n}\nRex is a dog\nRex's noise is \"arf\"\nFido is a dog\nRex's pal is Fido\nThe stone is an item\nsay Rex's greeting\nsay Rex's intro";
     assert_eq!(says(source), "Rex says arf\nRex and Fido says woof, arf\n");
 }
 
@@ -742,7 +757,7 @@ fn after_is_only_about_what_was_just_done() {
 
 #[test]
 fn the_closest_kind_wins_whatever_the_order() {
-    let source = "treasure is a kind of item\ncrown is a kind of treasure\nThe gold crown is a crown in the den\nThe ring is a treasure in the den\nThe stick is an item in the den\nwhen taking the gold crown, say \"gold crown\"\nwhen taking a crown, say \"old crown\"\nwhen taking a crown, say \"new crown\"\nwhen taking a treasure, say \"treasure\"\nwhen taking an item, say \"item\"\nwhen taking, say \"anything\"";
+    let source = "treasure is a subclass of item\ncrown is a subclass of treasure\nThe gold crown is a crown in the den\nThe ring is a treasure in the den\nThe stick is an item in the den\nwhen taking the gold crown, say \"gold crown\"\nwhen taking a crown, say \"old crown\"\nwhen taking a crown, say \"new crown\"\nwhen taking a treasure, say \"treasure\"\nwhen taking an item, say \"item\"\nwhen taking, say \"anything\"";
     let answers = play(source, 1, &["take gold crown", "take ring", "take stick"]);
     assert_eq!(answers, ["gold crown\nnew crown\nold crown\ntreasure\nitem\nanything\nTaken.", "treasure\nitem\nanything\nTaken.", "item\nanything\nTaken."]);
 }
@@ -765,7 +780,7 @@ fn which_rules_run_is_settled_before_any_do() {
     assert_eq!(play(source, 1, &["wait", "take coal", "wait"]), ["Time passes.", "It flares up.\ncool\nTaken.\nTick.", "It glows.\nTime passes.\nTick."]);
 }
 
-const GUARD: &str = "The guard is a person in the den\nThe lamp is an item in the den\nThe cup is an item in the den\nlit is an adjective\nasleep is an adjective\ntreasure is a kind of item\nThe crown is a treasure in the den\n";
+const GUARD: &str = "The guard is a person in the den\nThe lamp is an item in the den\nThe cup is an item in the den\nlit is an adjective\nasleep is an adjective\ntreasure is a subclass of item\nThe crown is a treasure in the den\n";
 
 /// Play with a guard, a lamp, a cup and a crown.
 fn guarded(source: &str, lines: &[&str]) -> Vec<String> {
@@ -1020,7 +1035,7 @@ fn text_can_be_compiled_and_executed_on_purpose() {
 
 #[test]
 fn a_hash_is_only_special_before_a_letter() {
-    let source = "// see #bug and #2\nsay \"We're #1 in C# (# \\#winning \\ \\#2)\" // #really\nchips starts at 5 // #b\nsay chips // #last";
+    let source = "// see #bug and #2\nsay \"We're #1 in C# (# \\#winning \\ \\#2)\" // #really\nchips is 5 // #b\nsay chips // #last";
     assert_eq!(says(source), "We're #1 in C# (# #winning \\ #2)\n5\n");
     let message = error("say \"fine\"\nsay \"We are #winning today\"");
     assert!(message.starts_with("test.cas:3:") && message.contains("#winning is a metacharacter") && message.contains("write \\#."), "{message}");
@@ -1088,10 +1103,10 @@ fn a_story_file_has_only_what_play_can_reach() {
 #[test]
 fn a_story_can_be_listed() {
     let text = with_stack(|| {
-        let (world, _) = compile(&format!("{ROOM}The cup is an item in the den\ngold starts at 5\nwhen taking the cup, gold += 1")).unwrap();
+        let (world, _) = compile(&format!("{ROOM}The cup is an item in the den\ngold is 5\nwhen taking the cup, gold += 1")).unwrap();
         calmadventure::list::story(&world, 0)
     });
-    for wanted in [": cup, a kind of ", ": gold: 5", "\nClosures\n1\n", "\n#command-start", "@add"] {
+    for wanted in [": cup, of class ", ": gold: 5", "\nClosures\n1\n", "\n#command-start", "@add"] {
         assert!(text.contains(wanted) || text.contains(&wanted.replace("\n#", ": #")), "no {wanted}");
     }
 }

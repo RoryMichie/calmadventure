@@ -236,13 +236,10 @@ match in variable-type: list = empty list
 match in variable-type: bool = false
 match in variable-type: variable = nothing
 match in declaration: (name: fresh) is a (type: variable-type) = @declare-variable(name, type)
-// Chips starts at 100: declares it, and says what it is to begin with
-match in declaration: (name: fresh) starts at (value: rest) = @declare-variable(name, nothing)
-match in declaration: (name: fresh) starts as (value: rest) = @declare-variable(name, nothing)
-match in declaration: (name: fresh) starts empty = @declare-variable(name, empty list)
-match (name: variable) starts at (value) = @poke(@variable-address(name), value)
-match (name: variable) starts as (value) = @poke(@variable-address(name), value)
-match (name: variable) starts empty = @poke(@variable-address(name), empty list)
+// Chips is 100: at the top level, this declares it if nothing else has. The
+// second is so that "a random number" isn't taken for a class.
+match in declaration: (name: fresh) is (value: rest) = @declare-if-set(name)
+match in declaration: (name: fresh) is a random (value: rest) = @declare-if-set(name)
 
 // Types of value. A template is a text that hasn't been rendered, so it
 // counts as one. These give the names @type uses.
