@@ -83,6 +83,59 @@ match at comparison: (owner)'s (list: property) contains (x) = @fact(@contains(@
   unless @contains(@peek(@property-address(owner, list)), x), @append(@property-address(owner, list), x)
 }, @remove(@property-address(owner, list), x))
 
+// Verbs for relations: to use and to be using mean using. Then "Bob uses the
+// ring" and "Bob is using the ring" both say that Bob's using contains the
+// ring, or is the ring if there can only be one. "Doesn't use" and "is not
+// using" deny it. The verbs are put in the group "relating" before any line is
+// read, so they can be used above the line that makes them.
+
+match in declaration: (verbs: relation-verbs) mean/means (name: fresh) {
+  let relation be @declare-property(name)
+  each of verbs as verb, give verb to relation
+}
+match (verbs: relation-verbs) mean/means (name: property) = check name is a relation
+match in relation-verbs: (verb: relation-verb) = @list(verb)
+match in relation-verbs: (verb: relation-verb), (rest: relation-verbs) = @concat-lists(@list(verb), rest)
+match in relation-verbs: (verb: relation-verb) and (rest: relation-verbs) = @concat-lists(@list(verb), rest)
+match in relation-verbs: (verb: relation-verb), and (rest: relation-verbs) = @concat-lists(@list(verb), rest)
+match in relation-verb: to (verb: naming) = @list(@singular-verb(verb), @concat-text("does not ", verb), @concat-text("doesn't ", verb))
+match in relation-verb: to be (what: naming) = @list(@concat-text("is ", what), nothing, @concat-text("isn't ", what))
+
+// One that already means something else is an error
+def give (verb) to (relation) {
+  @match("relating", @nth(verb, 1), relation)
+  unless @nth(verb, 2) is nothing, @match("unrelating", @nth(verb, 2), relation)
+  @match("unrelating", @nth(verb, 3), relation)
+}
+// Only a relation has links to ask for
+def check (name) is a relation {
+  let anything be @declare-object("the end of a link")
+  @link-address(anything, name, anything)
+  nothing
+}
+
+match at comparison: (x) (how: relating) (y) = link of x to y by how
+match at comparison: (x) (how: unrelating) (y) = not (link of x to y by how)
+def link of (x) to (y) by (how) = @fact(@contains(linked to x by how, y), {
+  if how holds many {
+    unless @contains(linked to x by how, y), @append(@property-address(x, how), y)
+  } else {
+    @poke(@property-address(x, how), y)
+  }
+}, {
+  if how holds many {
+    @remove(@property-address(x, how), y)
+  } else if @contains(linked to x by how, y) {
+    @poke(@property-address(x, how), nothing)
+  }
+})
+// Nothing has an empty list of what there can be many of
+def (how) holds many = @equal(@type(@peek(@property-address(nothing, how))), "list")
+def linked to (x) by (how) {
+  let held be @peek(@property-address(x, how))
+  if held is nothing {[]} else if how holds many {held} else {[held]}
+}
+
 // What a link carries, if anything: the link from Leeds to York by roads is
 // 25. It is for what is true of the link and not of either end, and goes when
 // the link does.

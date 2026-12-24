@@ -673,9 +673,15 @@ impl Vm {
                     body: Body::Packet(body),
                     ..Def::default()
                 };
-                // One made again in play takes the place of the first
-                let known = self.known_def(&def).is_some();
-                self.add_def(def, known).or_else(fault)?;
+                // One made again in play takes the place of the first, but
+                // the verb of a relation can't become another's
+                let known = self.known_def(&def);
+                if let (Some(Body::Packet(old @ Value::Property(_))), Body::Packet(new)) = (known.map(|i| &self.world.defs[i].body), &def.body) {
+                    if old != new {
+                        return fault(format!("\"{}\" already means something else", def.head));
+                    }
+                }
+                self.add_def(def, known.is_some()).or_else(fault)?;
                 Ok(Value::Nothing)
             }
             Use => {

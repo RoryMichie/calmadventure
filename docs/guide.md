@@ -444,19 +444,36 @@ An end that can have one is a thing, or nothing. An end that can have many is a 
 
 Where things are is a relation too: `location relates many entities to one entity, with inverse contents, without loops`.
 
-If you'd like a verb for one, write a routine. It can be told as well as asked:
+To give one verbs, say what they mean. They can be told as well as asked:
 
 ```cas
+using relates many people to many items, with inverse users
+to use and to be using mean using
 liking relates many people to many people
-def (x) likes (y) = x's liking contains y
+to like, to be fond of and to look up to mean liking
 Ann is a person
 Bob is a person
-Ann likes Bob
-if Ann likes Bob and not Bob likes Ann, say "Oh dear."
+The spoon is an item
+
+Bob is using the spoon
+if Bob uses the spoon, say "Clink."
+if someone uses the spoon and Ann doesn't use anything, say "Ann waits."
+Bob doesn't use the spoon
+if Bob isn't using the spoon, say "Quiet."
+
+Ann looks up to Bob
+if Ann likes Bob and Bob does not like Ann, say "Oh dear."
 ```
 ```says
+Clink.
+Ann waits.
+Quiet.
 Oh dear.
 ```
+
+* The verb goes from the thing with the property to what the property holds. For one that goes the other way, use the inverse: with `owner relates many items to one person, with inverse belongings`, write `to own means belongings`.
+* Write what the relation is above the line that gives it verbs. The verbs themselves can be used anywhere in the file.
+* A verb can have only one meaning, and can't be an action's, as `take` is.
 
 ### Links and paths
 

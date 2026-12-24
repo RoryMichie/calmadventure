@@ -38,6 +38,11 @@ match at comparison: (what) is an action of (who) = what is an action and what's
 // "Act is taking" asks whether act is doing it, so an action is put in a
 // variable with: act is the action taking
 def the action (act) = act
+// An action's words can't be a verb for a relation as well, since "Bob takes
+// the lamp" couldn't mean both. See relations, in objects.cai
+match in relation-verb: to (act: do) = taken by act
+match in relation-verb: to be (act: doing) = taken by act
+def taken by (act) = @panic("[act] is an action, so its verb can't mean a relation too")
 // For a verb whose past the library doesn't know: "shewn" is the past of showing
 match at comparison: (word) is the past of (action) = @past-of(action, word)
 

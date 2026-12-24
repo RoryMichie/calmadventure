@@ -13,7 +13,7 @@
 
 use crate::host::HostCall;
 use crate::pattern::*;
-use crate::vm::{Signal, Vm};
+use crate::vm::{Signal, Vm, RELATING};
 use crate::world::*;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -680,7 +680,12 @@ impl Matcher {
                 let value = matches!(kind, Kind::Group { unrun: false, question: false, .. }) && !respelled && &**group == "phrase";
                 let named = |end: usize| found.iter().any(|r| r.end == end && matches!(*r.node, Node::Object(_)));
                 let wanted = |r: &Reading| !value || matches!(*r.node, Node::Object(_)) || !named(r.end);
-                found.iter().filter(|r| fits(r.level) && r.end >= least && wanted(r)).map(|r| (r.end, arg(&r.node), r.score)).collect()
+                // The words of a relation's verb count as names, as those of
+                // an action do. Otherwise "looks up to Bob" would be looking
+                let is_verb = RELATING.contains(&&**group);
+                let exact = |end: usize| (pos..end).filter(|p| !is_blank(self.input[*p]) && (*p == pos || is_blank(self.input[*p - 1]))).count() as u32;
+                let score = |r: &Reading| if is_verb { r.score.plus(Score { exact: exact(r.end), ..none }) } else { r.score };
+                found.iter().filter(|r| fits(r.level) && r.end >= least && wanted(r)).map(|r| (r.end, arg(&r.node), score(r))).collect()
             }
             Kind::Group { group, .. } => {
                 let mut items = Vec::new();

@@ -1383,6 +1383,84 @@ fn things_can_be_related() {
     assert!(wrong("pal relates many people to many items, undirected").contains("both ends are the same class"));
 }
 
+const USING: &str = "using relates many people to many items, with inverse users\n";
+const VERBS: &str = "to use and to be using mean using\nto own means belongings\nto be fond of, to like, and to look up to mean liking\n\
+    to sit at means desk\n";
+
+/// Each is what is told, what is asked, and what that says. The verbs are
+/// made last, as they can be used above that.
+fn verbs_say(cases: &[(&str, String, &str)]) {
+    for (told, asked, wanted) in cases {
+        assert_eq!(says(&format!("{PEOPLE}{USING}{told}\n{asked}\n{VERBS}")), format!("{wanted}\n"), "{told}: {asked}");
+    }
+}
+
+fn yes(fact: &str) -> String {
+    format!("if {fact}, say 1 else say 0")
+}
+
+#[test]
+fn relations_can_have_verbs() {
+    verbs_say(&[
+        ("Bob uses the ring", yes("Bob is using the ring"), "1"),
+        ("Bob is using the ring", yes("Bob uses the ring"), "1"),
+        ("Bob is using the ring", "say the ring's users".into(), "Bob"),
+        ("Bob uses the ring\nBob uses the ring\nBob uses the orb", "say Bob's using".into(), "ring and orb"),
+        ("Bob uses the ring", yes("Ann uses the ring"), "0"),
+        // Of more than one word, though looking is an action
+        ("Ann looks up to Bob", yes("Ann is fond of Bob and Ann likes Bob and not Bob likes Ann"), "1"),
+        // Where there can only be one, and from the other end
+        ("Ann sits at the ring\nAnn sits at the orb", "say Ann's desk".into(), "orb"),
+        ("Bob owns the ring", "say the ring's owner".into(), "Bob"),
+    ]);
+}
+
+#[test]
+fn verbs_of_relations_can_be_denied() {
+    verbs_say(&[
+        ("Bob uses the ring", yes("Bob doesn't use the orb"), "1"),
+        ("Bob uses the ring", yes("Bob does not use the ring"), "0"),
+        ("Bob uses the ring", yes("Bob is not using the ring"), "0"),
+        ("Bob uses the ring", yes("Bob isn't using the orb"), "1"),
+        ("Bob uses the ring\nBob doesn't use the ring", yes("Bob uses the ring"), "0"),
+        ("Bob uses the ring\nBob is not using the ring", yes("Bob uses the ring"), "0"),
+        ("Ann sits at the ring\nAnn doesn't sit at the orb", "say Ann's desk".into(), "ring"),
+        ("Ann sits at the ring\nAnn doesn't sit at the ring", yes("Ann sits at the ring"), "0"),
+    ]);
+}
+
+#[test]
+fn verbs_of_relations_take_descriptions() {
+    verbs_say(&[
+        ("Bob uses the ring", yes("someone uses the ring"), "1"),
+        ("Bob uses the ring", yes("someone uses the orb"), "0"),
+        ("Bob uses the ring", yes("Bob uses an item"), "1"),
+        ("Bob uses the ring", yes("Ann uses something"), "0"),
+        ("Bob uses the ring", yes("Ann doesn't use anything"), "1"),
+        ("Bob uses the ring", "say people where it uses the ring".into(), "Bob"),
+    ]);
+}
+
+#[test]
+fn verbs_of_relations_can_be_wrong() {
+    let wrong = |line: &str| error(&format!("{PEOPLE}{line}"));
+    assert!(wrong("to like means likking").contains("likking isn't a relation"));
+    assert!(wrong("to like means description").contains("description isn't a relation"));
+    assert!(wrong("to like means liking\nto like means friends").contains("\"likes\" already means something else"));
+    for verb in ["take", "be taking"] {
+        assert!(wrong(&format!("to {verb} means belongings")).contains("taking is an action"));
+    }
+    assert!(wrong("to like means liking\nBob likes 5").contains("it can only have things in it"));
+}
+
+#[test]
+fn verbs_of_relations_work_in_play() {
+    let source = format!("{PEOPLE}{USING}{VERBS}when typing \"use\", Bob uses the ring\nwhen typing \"stop\", Bob doesn't use the ring\n\
+        when typing \"who\", say \"[if Bob is using the ring, \"yes\" else \"no\"]/[if someone uses an item, \"yes\" else \"no\"]\"");
+    let said = play(&source, 1, &["who", "use", "who", "stop", "undo", "who", "stop", "who"]);
+    assert_eq!(said, ["No/no", "", "Yes/yes", "", "Undone.", "Yes/yes", "", "No/no"]);
+}
+
 #[test]
 fn relations_are_watched_and_undone() {
     let source = format!("{PEOPLE}def (x) likes (y) = x's liking contains y\n\

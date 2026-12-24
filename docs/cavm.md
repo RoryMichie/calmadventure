@@ -504,7 +504,7 @@ Recursive descent, memoised by position, nonterminal and parameters in scope. Al
 For each end position and precedence level, the best parse is kept, compared by:
 
 1. most literal characters matched
-2. then most names matched in full
+2. then most names matched in full, counting each word matched by a hole of the kind `relating` or `unrelating` as one
 3. then most guards passed
 4. then fewest productions used
 
@@ -2396,7 +2396,7 @@ true
 109  match  nonterminal:text pattern:text body  [writes]
 ```
 
-Adds a production at run time, at precedence level `statement`. Parameters in the pattern are in square brackets. Replaces the production with the same pattern, if there is one. `when typing` compiles to this.
+Adds a production at run time, at precedence level `statement`. Parameters in the pattern are in square brackets. Replaces the production with the same pattern, if there is one. Faults if that one's body is a property and `body` is anything else, since it is the verb of a relation. `when typing` compiles to this.
 
 ```cas
 use ministdlib.cai

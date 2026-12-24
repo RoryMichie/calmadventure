@@ -132,4 +132,7 @@ match at comparison: (what: closure indefinite) (fact: closure its phrase using 
 match at comparison: (x) exists = @is-instance(x, entity)
 match at comparison: (x) is (what: closure indefinite) = @fact(@with-it(x, what))
 match at comparison: (items) contains (what: closure indefinite) = there is one of items where @closure(what)
+// With a verb for a relation: if Bob uses something red
+match at comparison: (x) (how: relating) (what: closure indefinite) = there is one of (linked to x by how) where @closure(what)
+match at comparison: (x) (how: unrelating) (what: closure indefinite) = not (there is one of (linked to x by how) where @closure(what))
 def there is one of (items) where (test) = @not(@equal(@find(items, test), nothing))

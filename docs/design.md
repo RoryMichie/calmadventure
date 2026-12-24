@@ -225,6 +225,8 @@ A relation is a pair of properties, each saying the same from its own end. The V
 
 With no inverse, the VM makes one that can't be named. `undirected` makes the property its own inverse. `without loops` makes it an error to link something so that it leads back to itself. `belongings is the inverse of owner` is short for many to one, between things of any class.
 
+`to use and to be using mean using` gives a relation verbs. It adds `uses` and `is using` to the group `relating`, and `doesn't use`, `does not use` and `isn't using` to the group `unrelating`, each standing for the property. `(x) (how: relating) (y)` is then a fact: `x's using` contains `y`, or is `y` if there can only be one. This happens in the first pass, so a verb can be used above the line that makes it. In a reading, each word of such a verb counts as a name, as an action's does, so that `Ann looks up to Bob` isn't looking.
+
 Where things are is `location relates many entities to one entity, with inverse contents, without loops`, a line of `world.cai`. `x is in y` is `x's location is y`.
 
 ```
