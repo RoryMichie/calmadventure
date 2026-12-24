@@ -1340,6 +1340,15 @@ fn an_action_answers_whether_it_worked() {
 }
 
 #[test]
+fn text_can_be_taken_apart() {
+    let source = "gold is 5\nsay characters of \"h\u{e9}[gold]\" joined by \"-\"\nsay \"<[characters of \"\" joined by \"x\"]>\"\nsay count of characters of \"\"\nsay \"<[empty list joined by \"x\"]>\"\nsay uppercase \"ab[gold]\u{e9}\"\nsay lowercase \"AB\u{c9}\"\nsay [\"a\", [1, 2], gold] joined by \"[gold]\"";
+    assert_eq!(says(source), "h-\u{e9}-5\n<>\n0\n<>\nAB5\u{c9}\nab\u{e9}\na51 and 255\n");
+    // What it is made from is rendered then, and not when it is said
+    assert_eq!(says("gold is 5\nloud is uppercase \"x[gold]\"\ngold is 6\nsay loud"), "X5\n");
+    assert!(error("say 5 joined by \"x\"").contains("list"));
+}
+
+#[test]
 fn the_sample_games_can_be_won() {
     for (story, script) in [
         (include_str!("../games/bedroom.cas"), "prepare"),

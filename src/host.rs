@@ -66,6 +66,8 @@ host_calls! {
     PrintLine "print-line", Print "print", EndLine "end-line", BeginTurn "begin-turn", FixRandomSeed "fix-random-seed",
     Undo "undo", Restart "restart", Quit "quit", Save "save", Restore "restore",
     Input "input",
+    // Inside text
+    Characters "characters", Join "join", Uppercase "uppercase", Lowercase "lowercase",
 }
 
 use HostCall::*;
@@ -103,7 +105,7 @@ impl HostCall {
             self,
             Nothing | True | False | ParseNumber | Template | CharFromCode | Render | ConcatText | List | Add | Subtract | Multiply
                 | Divide | Remainder | Less | Equal | Not | Type | If | Run | ConcatLists | Count | Nth | Contains | SliceFrom
-                | Indefinite | EnglishList | And | Or
+                | Indefinite | EnglishList | And | Or | Characters | Join | Uppercase | Lowercase
         )
     }
 
@@ -213,6 +215,23 @@ impl Vm {
                 }
                 Ok(Value::Text(out.into()))
             }
+            Characters => {
+                let text = args.text(self)?;
+                list(text.chars().map(|c| Value::Text(c.to_string().into())).collect())
+            }
+            Join => {
+                let (items, between) = (args.list()?, args.text(self)?);
+                let mut out = String::new();
+                for (i, item) in items.iter().enumerate() {
+                    if i > 0 {
+                        out.push_str(&between);
+                    }
+                    out.push_str(&self.render(item)?);
+                }
+                Ok(Value::Text(out.into()))
+            }
+            Uppercase => Ok(Value::Text(args.text(self)?.to_uppercase().into())),
+            Lowercase => Ok(Value::Text(args.text(self)?.to_lowercase().into())),
             List => list(args.values.collect()),
             CurrentTokens => Ok(Value::Stream(self.stream.clone())),
 

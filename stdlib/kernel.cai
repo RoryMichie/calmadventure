@@ -93,6 +93,14 @@ match say (text) = @print-line(text)
 match say (text) without a new line = @print(text)
 def text of (quote) = @render(quote)
 
+// To change what is in a text, take it apart, work on the list, and join it
+// up again. All of these render what they are given first.
+
+def characters of (text) = @characters(text)
+def (items) joined by (text) = @join(items, text)
+def uppercase (text) = @uppercase(text)
+def lowercase (text) = @lowercase(text)
+
 // Text that isn't the same each time: "[one of]Drip.[or]Drop.[at random]",
 // and "[first time]You must be new here. [only]". Each of these in the
 // source remembers for itself what it has said. A story can add an order:

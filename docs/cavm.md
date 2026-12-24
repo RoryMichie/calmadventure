@@ -50,8 +50,8 @@ The main loop:
 | | |
 | --- | --- |
 | Core opcodes | 23 (0 to 22) |
-| Host calls | 110 (32 to 141) |
-| Unassigned | 23 to 31, 142 to 255 |
+| Host calls | 114 (32 to 145) |
+| Unassigned | 23 to 31, 146 to 255 |
 | Mean instruction length | 2.2 bytes, immediates included |
 | Deepest expression in the sample stories | 15 |
 
@@ -537,7 +537,7 @@ Cloning copies only references. Objects and tables are copied when first written
 
 Story files (`.cax`) and saves are the same:
 
-1. The bytes `CalmAdventure 15`, then a newline. The number is the format. Readers must reject any other.
+1. The bytes `CalmAdventure 16`, then a newline. The number is the format. Readers must reject any other.
 2. A Brotli stream.
 
 The decompressed data is a [postcard](https://postcard.jamesmunns.com/wire-format) tuple:
@@ -2974,4 +2974,58 @@ when typing "sign" {
 What name?
 >Viv
 Signed, Viv.
+```
+
+### 12.12 Text contents
+
+### characters
+
+```
+142  characters  text -> (list)
+```
+
+Renders the operand and returns a list of its Unicode characters, each as a text. An accent that is a character of its own is separate from its letter.
+
+```cas
+say @count(@characters("Hello."))
+say @characters("a [1 + 1]")
+```
+```says
+6
+a,  , and 2
+```
+
+### join
+
+```
+143  join  items:list separator:text -> (text)
+```
+
+Renders each item and concatenates the results, with the separator between them. The result for an empty list is an empty text.
+
+```cas
+say @join([1, 2, 3], "-")
+say @join(@reverse(@characters("parrot")), "")
+```
+```says
+1-2-3
+torrap
+```
+
+### uppercase, lowercase
+
+```
+144  uppercase  text -> (text)
+145  lowercase  text -> (text)
+```
+
+Renders the operand and converts it with the Unicode case mappings, which can change its length.
+
+```cas
+say @uppercase("Straße [1 + 1]")
+say @lowercase("HELLO")
+```
+```says
+STRASSE 2
+hello
 ```

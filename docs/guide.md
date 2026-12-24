@@ -517,6 +517,48 @@ La la la. *hic*
 
 Setting a variable to a template that has the same variable in it, as in `sign is "[sign]!"`, makes one that contains itself, and saying it is an error. Use `sign is text of "[sign]!"`.
 
+### Changing what a text says
+
+`characters of` takes a text apart into a list, and `joined by` puts a list together with something between each. In the middle, it is a list like any other. There are also `uppercase` and `lowercase`.
+
+```cas
+def (text) backwards = characters of text reversed joined by ""
+def (text) with (old) as (new) = each of characters of text as c {if c is old {new} else {c}} joined by ""
+
+say "parrot" backwards
+say "Yes, this is swell." with "s" as "sh"
+say count of characters of "parrot"
+say ["red", "green", "blue"] joined by " / "
+when typing "tell parrot [words: rest]", say "[uppercase words]! Squawk!"
+```
+```says
+torrap
+Yesh, thish ish shwell.
+6
+red / green / blue
+```
+```play
+>tell parrot hello there
+HELLO THERE! Squawk!
+```
+
+All of these render a template first, so the result is text that won't change.
+
+The game makes the first letter of a sentence a capital as it is said, where it comes from brackets. That is too late for text you have taken apart, so put the result back in brackets:
+
+```cas+
+drunk is false
+replace match say (text) = @print-line(if drunk {"[text with "s" as "sh"]"} else {text})
+when typing "drink", drunk is true
+The stool is an item in the den
+when typing "sit", say "[the stool] is soft."
+```
+```play
+>drink
+>sit
+The shtool ish shoft.
+```
+
 ## Actions
 
 An action is something a person or thing does. Unlike a routine, it can be tried, refused, noticed and remembered.
