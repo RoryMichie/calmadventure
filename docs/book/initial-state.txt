@@ -1,68 +1,85 @@
 ** Initial State of the CAVM
 It's odd to say where the "compiler" ends and the VM begins, because as we mentioned, CAVM doesn't necessarily know anything about why it is running what it is. In fact, when it is initialized it understands only how to emit opcodes and define new patterns.
 
-What is a pattern, intrinsically? It is a shape for a piece of text, kept in a named group, usually with a meaning attached. The shape is made of literal text, which has to be there as written, and holes, which are gaps for something else to fill. The meaning is more code. Here is one from the kernel:
+An opcode is one of the machine's own instructions, such as `@add`, which adds two numbers, or `@print-line`, which prints a line of text. In source code an opcode is written with an @, its name, and its operands in round brackets, as in `@add(2, 2)`.
+
+What is a pattern, intrinsically? A pattern gives a meaning to a form of words. The following game defines a pattern and then uses it:
+```cas
+use kernel.cai
+def (x) doubled = x * 2
+say 5 doubled
 ```
-def (items) reversed = @reverse(items)
+```says
+10
 ```
-The shape is a hole called items, followed by the word "reversed". No group is given, so it goes in the one for ordinary code, which is called phrase. The meaning is an opcode, `@reverse`, with whatever filled the hole as its operand.
+The second line is the definition. To the left of the equals sign is the form of words: anything at all, which will be known as x, followed by the word "doubled". The part in round brackets is called a hole, because it is a gap for the user of the pattern to fill. To the right of the equals sign is the meaning, which is more code, and can use whatever filled the hole.
 
-To run some code, CAVM finds the patterns that fit it, and then does the same for the code that those patterns mean, and so on down. That would go on for ever if there were no floor. The floor is the opcodes: an @, a name, and operands in round brackets are always understood, and need no pattern. Apart from names, all the other code you will ever write in CA fits a pattern that somebody defined, on top of other patterns, on top of those.
+When CAVM reads `5 doubled`, it finds that the pattern fits, with 5 in the hole, and so that the meaning is `5 * 2`. But CAVM does not know what an asterisk means either. The file kernel.cai, which the first line of the game asks for, contains a pattern for it:
+```
+def at multiplicative: (x) * (y) = @multiply(x, y)
+```
+So `5 * 2` means `@multiply(5, 2)`, and there the process stops, because `@multiply` is an opcode, and an opcode needs no explanation. The words "at multiplicative" give the pattern its precedence, so that multiplication is done before addition. The word `say` has a pattern in the kernel too, which leads to `@print-line` in the same way.
 
-Defining a pattern is an opcode as well, called `@define`. It takes a group, a shape, and a meaning, and it is the only thing that ever adds a pattern. `def` is the way to write it, and is the one piece of syntax that can't be made from the others, because there would be nothing to make it with. Any other way to add a pattern is itself a pattern. When you write `when typing "jump"` in a game, for instance, you are using one from the library whose meaning is `@define`, with the group for commands filled in.
+All CA code is understood like this. A line of a game may pass through dozens of patterns, each defined in terms of others, but every path ends at opcodes.
 
-A `def` can go inside other code, in which case it takes effect when that code runs, even in the middle of a game. At the top level of a file, it takes effect before any of the file's statements are run.
+Patterns are sorted into groups, and each group has a name. The patterns in the group called `phrase` are those that can be used in ordinary code, and a `def` that does not mention a group adds to that one. To add to any other, the definition begins with "in" and the group's name:
+```
+def in even-number: two = 2
+```
+The word "two" would not then be allowed just anywhere, but only in a hole that asks for an `even-number`. A hole does so by giving the name of the group after a colon, as in `(n: even-number)`. What follows the colon is called the kind of the hole.
 
-This is the whole of what CAVM understands before it has read anything:
-* A statement is one line.
-* `def` and `replace def` define a pattern, and `level` adds a level of precedence.
-* A hole can have a kind, which limits what can fill it. A few kinds are built in, such as `rest`, which is everything up to the end of the line. Any other kind is the name of a group.
-* `@name(operands)` runs an opcode.
-* The names of objects, variables and properties can be used as values, once there are any. At first there are none.
-* A # and a name together make one metacharacter.
-* Certain groups have a job. Ordinary code is looked up in `phrase`, for example. The groups themselves are all empty.
+Defining a pattern is itself done by an opcode, called `@define`, and `def` is the usual way of writing it. When a game says `when typing "jump"`, it is using a pattern from the library, and the meaning of that pattern is a `@define` which adds to the group of commands that the player can type. Most of the syntax in this book can be traced back in this way to a definition in some file. The exception is `def`, which cannot have been defined with a `def`, and so has to be understood from the start.
+
+A newly initialized CAVM, then, understands the following and nothing else:
+* A statement is one line of source code.
+* `def` adds a pattern, `replace def` puts a new pattern in the place of an old one, and `level` adds a level of precedence.
+* An opcode is written as `@name(operands)`.
+* A few kinds of hole are built in. The kind `rest`, for example, accepts everything up to the end of the line. Any other kind is the name of a group.
+* The name of an object, a variable or a property stands for that thing. At first there are none of these to name.
+* A # followed by a name is a metacharacter, which is a single symbol that no player can type. The start of play, for example, is signalled by `#play-start`.
+* Some groups are consulted automatically, as `phrase` is to read ordinary code. At first all of these are empty.
 
 The next four sections describe CAVM's conventional stages of compilation: bootstrap, kernel, library, and game. Their boundaries are fuzzy, especially for the advanced user, who almost certainly doesn't fully abide by them. Briefly:
-1. Boot. First, you need to prepare CAVM to understand anything but simple patterns. Comments, quotes, and multiline patterns (or blocks) take shape, though only their shape: what is inside them has no meaning yet. And there is still no output.
+1. Boot. First, you need to prepare CAVM to understand anything but simple patterns. Comments, quotes, and multiline patterns (or blocks) are given their shape, so that CAVM can tell where each of them ends. They have no meaning yet, and there is still no output.
 2. Kernel. Arguably part of Boot, but I personally find it requires an almost orthogonal kind of thinking. Mostly it is mapping primitive language features (like literals, control flow statements, operators, simple I/O operations like printing, and syntactic sugar) to opcodes.
-3. Library. Here, the first objects are declared, and the VM is informed how to process the signals it receives from an interpreter, such as the start of play or a line that was typed. These arrive as metacharacters; more on those later in this chapter. Command parsing is set up, the world model is governed by more structure (including certain class, relation, and action definitions), and high-level tools for designing the game are added.
+3. Library. Here, the first objects are declared, and the VM is informed how to process the metacharacters it receives from an interpreter, which signal such things as the start of play or a line that the player has typed. Command parsing is set up, the world model is governed by more structure (including certain class, relation, and action definitions), and high-level tools for designing the game are added.
 4. Game. With all our pattern blocks stacked up in great towers of logic and language, we can finally get to designing in earnest.
 
-CAVM itself has no notion of a stage. Each one is only source files, read by the same machinery as any other, and what makes it a stage is the order. The single exception is Boot, which is read before every game without being requested. The rest are there because the game names them in a `use` line.
+CAVM itself has no notion of a stage. The kernel, the library and the game are all just files of source code, and a game chooses the first two by naming them in a `use` line. Boot is the only file with any special treatment: CAVM reads it before every game, whether the game asks or not.
 
 ** Boot
-Boot is one short file, boot.cai. Its purpose is to let CAVM divide a file into statements. It has to come first, since a statement can't be read until it is known where it ends, and on its own CAVM only knows that a statement ends with its line.
+The file boot.cai contains only sixteen lines of code, and has one purpose: to let CAVM divide a file into statements. Without it, every statement would have to fit on one line, and there would be no comments.
 
-A game with no `use` line has Boot and nothing more behind it. That makes for a very small language, but it is one:
+A game that has no `use` line has only Boot to rely on. Such a game can still do something, if it is content to work with opcodes:
 ```cas
 def one = @count(@list(@nothing()))
 def (x) plus (y) = @add(x, y)
 @print-line(one plus one)
 ```
-This prints:
 ```says
 2
 ```
-The first line looks perverse, but there is no other way to come by a number. It counts a list with one item in it, because numerals are not understood yet:
+The definition of `one` makes a list with a single item in it and counts the items. The obvious definition would have been `def one = 1`, but at this stage CAVM cannot read numerals, as a shorter game demonstrates:
 ```cas
 @print-line(5)
 ```
-That is an error:
 ```fails
 I can't read this from "5)". Expected use.
 ```
-Take the message literally. The pattern for `use` is the only one for ordinary code that Boot defines, so it is the only thing that could have been there. A quote gives the same error, even though Boot is concerned with quotes, and the difference between those two facts is the main thing to understand about this stage. Boot gives a quote an extent, and Kernel gives it a meaning.
+The error message lists everything that would have been acceptable in place of the 5. The list has only one entry, `use`, because Boot adds only one pattern to `phrase`. The meaning of numerals is left to the kernel.
 
 *** Comments
-The first line of the file is this one:
+Boot begins with the definition of a comment:
 ```
 def in whitespace: //(text: rest)
 ```
-It adds a pattern to the group `whitespace`: two slashes, and then a hole that takes the rest of the line. That group is one of those with a job. Wherever a space is allowed, CAVM also passes over anything that fits a pattern in `whitespace`. So this line makes a comment equivalent to a space, and that is all a comment is. The rest of the file can then have comments in it, and does.
+The pattern consists of two slashes and a hole. The hole is of the kind `rest`, so it accepts everything up to the end of the line.
 
-The pattern has no = after it, and so no meaning. It doesn't need one, as nothing is ever done with a comment. Every pattern in Boot that is concerned with extent is the same.
+The group `whitespace` is one of those that CAVM consults automatically. Wherever a space is allowed, CAVM also accepts anything that fits a pattern in `whitespace`, and ignores it as it would ignore a space. Once two slashes and the rest of a line have been added to the group, they are ignored too, and we have comments.
 
-You can add a kind of comment in the same way. It works from the next line onwards:
+The definition has no equals sign and no meaning, since a comment is never used for anything.
+
+A game can add comments of its own in the same way. The first line of the next example allows a semicolon to begin a comment, as it does in assembly language, and the other two lines have one comment of each sort:
 ```cas
 def in whitespace: ;(text: rest)
 def one = @count(@list(@nothing())) ; made without a numeral
@@ -73,17 +90,33 @@ def one = @count(@list(@nothing())) ; made without a numeral
 ```
 
 *** The end of a statement
-The second group is `delimited`, for whatever a statement can continue through. Boot puts two patterns in it: a block, which is anything between a pair of braces, and a quote.
+Most statements end where their line does, but a statement that contains a block usually covers several lines:
+```cas
+use kernel.cai
+if 5 > 3 {
+  say "One }" // this } is not the end either
+  say "Two"
+}
+say "Three"
+```
+```says
+One }
+Two
+Three
+```
+CAVM has to work out that the `if` statement ends at the brace on the fifth line. The line ends inside the block don't count, and neither does the brace in the quote, nor the one in the comment.
 
-To find the end of a statement, CAVM starts at the beginning of it, and repeats these steps:
-1. Pass over any spaces, and anything in `whitespace`.
-2. If this is the end of a line, the statement is over.
-3. If something in `delimited` fits here, go to the end of it.
-4. Otherwise, go forward by one character.
+Boot makes this possible by adding two patterns to a group called `delimited`. One is a block, from its opening brace to its closing brace, and the other is a quote, from its opening mark to its closing mark. CAVM consults the group whenever it is looking for the end of a statement. It starts at the first character, and then repeats these steps:
+1. Skip any spaces and comments.
+2. If the line ends here, so does the statement.
+3. If a block or a quote begins here, skip to the end of it.
+4. Otherwise, move forward by one character.
 
-A line end inside a block is therefore never noticed, because step 3 has already gone past it. Nothing in the block is understood by this process. It is measured, and read later.
+In the example, CAVM moves along the second line a character at a time until it reaches the opening brace. A block begins there, so by step 3 it skips the whole block at once, and arrives just after the closing brace on the fifth line. The line ends there, and so by step 2 the statement does too. The line ends inside the block were skipped along with everything else in it.
 
-To see the two jobs apart, here is a new kind of quote, in angle brackets. It takes one line for its extent and another for its meaning:
+Finding the end of a block does not involve understanding what is in it. The patterns in `delimited` have no meanings, because they are used only for measuring. When a statement has been measured, it is read again using the patterns in `phrase`, and it is those that give a block or a quote its meaning. The kernel defines both.
+
+A new kind of quote therefore needs two definitions, one for each purpose. The following game adds quotes in angle brackets, which can run over several lines:
 ```cas
 def in delimited: <(text: raw except <>)>
 def <(text: raw except <>)> = text
@@ -94,7 +127,7 @@ and another.>)
 One line,
 and another.
 ```
-The kind `raw except <>` takes one or more characters, line ends included, up to the first that is listed. Without the first `def`, the same game is an error:
+The hole is of the kind `raw except <>`, which accepts any characters except the ones listed, and goes on past the end of a line. The first definition is for measuring. The second says what the quote means, namely the text inside it. If the first definition is left out, the game no longer compiles:
 ```cas
 def <(text: raw except <>)> = text
 @print-line(<One line,
@@ -103,25 +136,10 @@ and another.>)
 ```fails
 I can't read this from "and another.>)". Expected use, or <.
 ```
-The meaning is still there, but the statement was taken to end with its line, and so the line after it was read as a statement of its own.
+CAVM knows what an angle bracket means, but not that a statement can continue inside one. It took the statement to end at the end of its first line, and then tried to read the next line as a new statement.
 
-A new pair of delimiters only has to be in `delimited` if it can go over a line end, or can hold a brace or a quotation mark that has no partner. If it does neither, the line would have ended in the same place anyway.
-
-*** Quotes inside brackets inside quotes
-A quote can have code in square brackets, that code can have a quote of its own, and so on. Boot has to find the right end for each. The difficulty is that a quotation mark looks the same whether it begins a quote or ends one.
-
-What decides it is where the mark is. Boot has three more groups, one for each place that text can be in:
-* `braces`: what can be inside a block. That is a comment, a quote, another block, or any other text.
-* `brackets`: what can be inside square brackets in a quote. That is a quote, more square brackets, or any other text.
-* `quotes`: what can be inside a quote. That is square brackets, or any other text.
-
-CAVM attaches no importance to these three. They have a use only because other patterns have holes for them. This is the pattern for a quote, for example:
-```
-def in string: "(inside: many quotes)"
-```
-A hole with `many` takes one thing after another from its group, for as long as something there fits. Now, there is a pattern in `brackets` that begins with a quotation mark, and there isn't one in `quotes`. So a mark inside square brackets begins a new quote. A mark directly inside a quote fits nothing, so the hole is finished, and the mark is free to be the end of the pattern.
-
-Here is that at work, with the kernel in use so that the quotes have a meaning:
+*** Quotes inside quotes
+A quote can contain code in square brackets, and the code can contain another quote:
 ```cas
 use kernel.cai
 say "The [text of "bell"] rings."
@@ -129,34 +147,48 @@ say "The [text of "bell"] rings."
 ```says
 The bell rings.
 ```
-Piece by piece:
-1. The first mark begins a quote, whose hole wants things from `quotes`.
-2. "The" and the space after it are other text.
-3. The opening square bracket begins the pattern for square brackets, whose hole wants things from `brackets`.
-4. "text of" and its space are other text.
-5. The second mark begins a new quote, because this is `brackets`. That quote takes "bell", and the third mark ends it.
-6. The closing square bracket fits nothing in `brackets`, so it ends them. We are back in the first quote.
-7. "rings." and the space before it are other text.
-8. The fourth mark fits nothing in `quotes`, so it ends the first quote.
+There are four quotation marks in the second line. A person can see that the first and fourth belong together, and so do the second and third. In many languages this line would be an error, because the second mark would be taken to end the quote that the first one began.
 
-Nothing has counted the marks. Each pattern waits for its own ending while the patterns inside it find theirs, so this works to any depth.
+CAVM reads it correctly because Boot defines separately what a quote can contain and what square brackets can contain. The definitions are in two groups:
+* In the group `quotes` are the things that a quote can contain, which are square brackets and plain text.
+* In the group `brackets` are the things that square brackets can contain, which are quotes, further square brackets, and plain text.
+
+The pattern for a quote is a quotation mark, any number of things from the group `quotes`, and another quotation mark:
+```
+def in string: "(inside: many quotes)"
+```
+The word `many` makes the hole accept one thing after another, until it reaches something that the group has no pattern for. The pattern for square brackets is similar, with a hole for `many brackets`.
+
+We can now follow CAVM through the example:
+1. The first quotation mark begins a quote. CAVM looks for things that a quote can contain.
+2. The word "The" and the space after it are plain text.
+3. The opening square bracket begins a pair of square brackets. CAVM now looks for things that square brackets can contain.
+4. The words "text of" are plain text.
+5. The second quotation mark begins a quote, since square brackets can contain one. The word "bell" is plain text within that quote. The third mark is not something a quote can contain, so it ends the quote.
+6. The closing square bracket is not something that square brackets can contain, so it ends them. CAVM is back in the first quote.
+7. The word "rings", with its space and full stop, is plain text.
+8. The fourth quotation mark is not something a quote can contain, so it ends the first quote.
+
+A quotation mark directly inside a quote always ends it, and a quotation mark directly inside square brackets always begins a new one. The two cases can never be confused, however deeply quotes and brackets are nested.
+
+Blocks work in the same way. The group `braces` holds the things that a block can contain, among them comments and quotes, which is why the extra braces in the earlier example did no harm.
 
 *** Using other files
-The last two lines of Boot define `use`:
+Boot ends by defining `use`, which reads another file:
 ```
 def in declaration: use (file: line) = @use(file)
 def use (file: line) = @nothing()
 ```
-There are two because CAVM reads each file twice. On the first pass it takes in every `def` at the top level, and looks up each other line in the group `declaration`. On the second it runs the statements in order. This is why a pattern or an object can be used further up a file than the line that makes it.
+There are two definitions because CAVM reads every file twice. On the first pass it takes in all the definitions, and on the second it runs the statements in order. As a result, a game can use a pattern on one line and define it further down.
 
-A `use` line does its work on the first pass, since the other file's patterns are needed before any statement can be read. The line is still there on the second pass, when the second pattern makes it do nothing.
+Some statements have to take effect on the first pass, along with the definitions. A line that declares an object is one, as the object's name may be used further up the file. A `use` line is another, as the patterns in the other file will be needed to read the rest of this one. CAVM therefore looks up each statement in the group `declaration` during the first pass, and runs whatever it finds there. The first definition of `use` is in that group, and reads the file.
 
-The other file is read completely, both passes, before the first one continues. So the stages are not so much one after another as one inside another: Boot is read, then your game, and the first line of your game has the Kernel and Library read on the spot. A file that has been read once is not read again, however many others use it.
+On the second pass CAVM comes to the `use` line again, this time as an ordinary statement. The file has been read by then, so the second definition does nothing.
+
+Suppose that a game begins with `use stdlib.cai`. CAVM reads Boot, and then starts on the first pass through the game. At the first line it puts the game aside and reads the whole of the library, both passes, before going on to the game's second line. The library is itself made of several files, the kernel among them, and it reads each of those with a `use` line of its own. If a file is used a second time, nothing happens, since CAVM has already read it.
 
 *** What can go wrong
-A missing quotation mark or closing brace is the mistake to know about at this stage, because the line number in the error can be a long way from the cause. Under each error, however, is the line that the statement began on. For these mistakes, that is the one to look at.
-
-If a quote has no closing mark, it borrows the next mark in the file, wherever that is. The text up to there becomes part of the quote, and the error is about whatever comes after it:
+If a quotation mark or a brace is missing, the error message may give the number of a line that has nothing wrong with it. In the next example, the mark at the end of the second line has been left out:
 ```cas
 use kernel.cai
 say "It has no end.
@@ -165,9 +197,9 @@ say "This is another line."
 ```fails
 I can't read this from "This is another line."". Expected joined, or +, or -, or *, or /, or mod, or is, or <.
 ```
-The words in that error were plainly meant to be inside a quote, which is the sign of a mark missing further up. The list of what was expected is no help here: it is only what could follow a quote.
+The quote that begins on the second line continues to the next quotation mark, which is the one after the `say` on the third line. The words "This is another line" are then outside any quote, and CAVM reports that it can't read them. When an error message complains of words that were meant to be in a quote, a mark is probably missing somewhere above them.
 
-If there is no later mark to borrow, or a block is never closed, then the whole of the file has been searched for the ending, and the error is at the end of it:
+A missing brace is reported at the very end of the file, since CAVM has searched that far for it:
 ```cas
 use kernel.cai
 if 5 > 3 {
@@ -177,7 +209,6 @@ say 5
 ```fails
 I can't read this at the end. Expected }.
 ```
+In both cases, the last line of the full error message shows where the statement began, which is `say "It has no end.` in the first example and `if 5 > 3 {` in the second. That is the place to start looking.
 
-Two smaller points:
-* The angle brackets above show that extent and meaning are separate. If you define something that can go over a line end and forget to put it in `delimited`, the error is about its second line.
-* A pattern in `whitespace` or `delimited` only affects the lines below it. Any other pattern can be used above the line that defines it.
+One other mistake is peculiar to new comments and new delimiters. A pattern in `whitespace` or `delimited` has an effect only on the lines below it, although other patterns can be used anywhere in the file. CAVM uses those two groups to divide the file into statements, and by the time it reaches the definition, it has already divided the lines above.

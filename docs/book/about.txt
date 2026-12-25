@@ -13,13 +13,11 @@ In terms of standard libraries, there are two: the full package (stdlib.cai), in
 I must give particular thanks to the developers of Inform6 and 7, in whose footsteps I have often followed while creating CA. CA is, in many ways, a synthesis of the ideals that made I6 and I7 nicest to work with for me.
 
 ** Get Started Super Fast
-If you have programmed before, the quickest way to learn what CA is like is to read a whole game in it. This one is blackjack. It isn't a typical piece of interactive fiction, but it is short, it is complete, and it uses a bit of everything.
-
-To play it, open Lightspeed's command palette and choose "IDE: CalmAdventure". Accept the first template, replace what is in the source box with the following, and press F5.
+Blackjack is a card game for a player and a dealer, each of whom tries to collect cards worth as close to 21 as possible without going over. It isn't a typical piece of interactive fiction, but it makes a good first look at CA, since the rules are simple and the whole game takes about a hundred lines. If you have programmed before, you will probably be able to follow most of them:
 ```cas games/blackjack.cas
 ```
 
-Here is one hand of it. The lines that begin with > were typed by the player:
+To play the game, open Lightspeed's command palette and choose "IDE: CalmAdventure". Press Enter to accept the first template, replace the text in the source box with the game, and press F5. One hand might go as follows. The lines that begin with > are typed by the player:
 ```play 3
 >bet ten
 You have the six of hearts and the six of clubs: 12.
@@ -34,11 +32,12 @@ Undone.
 The dealer has the king of clubs, the four of clubs, and the jack of hearts: 24.
 You win! You have 110 chips.
 ```
-That was cheating, of course. Nothing in the game mentions undo, or how to understand "ten" as a number, because both come with the library. Undo puts back everything, including the order of the random numbers, which is why the same king was waiting for the dealer.
+The player drew a king, lost, and cheated by typing "undo". Undoing a turn also undoes any random choices made in it, so the next card to be drawn was the king again. The player stood instead, and the dealer drew it and lost. The source has no code for undoing a turn, or for understanding "ten" as a number. Both are provided by the standard library, which the game asks for with the line `use stdlib.cai`.
 
-You can probably follow most of the source already. These are the parts that are worth a closer look.
+The rest of this section looks at four features of the game that may be unfamiliar.
 
-*** Objects and where they are
+*** Objects
+The game makes a class for cards, and three objects to hold them:
 ```from games/blackjack.cas
 card is a subclass of entity
 suit, rank and worth are properties of cards
@@ -46,23 +45,21 @@ The deck is an entity
 The hand is an entity
 The house is an entity
 ```
-None of this is built in. "Is a subclass of", "are properties of" and "is an" are patterns that the library defines, and you could define more. Lines like these, outside any block, run when the game is compiled.
-
-There is also no list of the cards in the deck. Every object can be inside another, so a card is in the deck or in somebody's hand in just the way that a lamp is in a room. To deal a card is to move it:
+An `entity` is the most general class in the library, and "the house" is the dealer. In CA, any object can be inside another. A lamp can be in a room, and a card can be in the deck, in the player's hand, or in the dealer's. The game therefore needs no lists of cards, and deals one simply by moving it:
 ```from games/blackjack.cas
 def deal to (holder) = move a random card in the deck to holder
 ```
 
-*** Functions that read as sentences
-A `def` like that one is the nearest thing CA has to a function. Its name can be several words, with the arguments, in round brackets, anywhere among them. This is the beginning of another, which has one in the middle and one at the end:
+*** Routines
+The word `def` defines a routine, which is what CA has in place of functions. The name of a routine can be several words long, and its parameters, in round brackets, can go anywhere among them. The routine that settles a bet has one parameter in the middle of its name and one at the end:
 ```from games/blackjack.cas
 def finish (words) winning (amount) {
 ```
-It is used like this:
+When the player goes over 21, the game calls the routine with "Bust!" for the first parameter and the lost stake for the second:
 ```from games/blackjack.cas
     if score of hand > 21, finish "Bust!" winning -stake
 ```
-There is no `return`. The value of a block is the value of its last line, which is why the routine for adding up a hand ends with `sum` on its own:
+A routine returns the value of its last line, and CA has no `return` statement. The routine that adds up a hand ends with the variable `sum`, and so returns it:
 ```from games/blackjack.cas
 def score of (holder) {
   let sum be total worth of holder's contents
@@ -71,14 +68,17 @@ def score of (holder) {
 }
 ```
 
-*** One word for two jobs
-In that game, `stake is n` and `if stake is 0` both use `is`. The first is a statement, so it makes the stake equal to n. The second is part of a condition, so it tests whether the stake is 0. This is true of facts throughout the language: on a line of its own, a fact is made true, and anywhere else, it is tested.
+*** Facts
+Many languages have one operator for assignment and another for comparison. CA uses the word `is` for both. In the command for betting, the line `stake is n` is a statement, and sets the stake to n. In the command for drawing a card, `if stake is 0` is a condition, and tests whether the stake is 0.
+
+Something that can be true or false, such as the stake being 0, is called a fact. The same rule applies to the others: a fact written as a statement is made true, and a fact written as a condition is tested. "The lamp is in the kitchen" would move the lamp there, and "if the lamp is in the kitchen" would find out whether it was there already.
 
 *** Commands
+The words `when typing` add a command that the player can type. The command for betting begins:
 ```from games/blackjack.cas
 when typing "bet [n: number]" {
 ```
-This is what lets the player bet. The square brackets are a hole for the player to fill, and `number` is what can go in it. Inside the block, n is whatever number was typed.
+The player can type "bet" followed by any number, and within the block that follows, n is the number that was typed. The square brackets mark a part of the command that can vary, much as round brackets do in the name of a routine.
 
-It looks rather like a `def` with its brackets changed, and that isn't a coincidence: the player's commands and your source code are read by the same parser. The next chapter is about how that comes to be, starting from a machine that doesn't know what a number is. If you would rather go on making games for now, you can skip it and come back.
+The resemblance between a command and a routine is no accident. CAVM reads the player's commands and the author's source code with the same parser, using patterns that are defined in much the same way. The next chapter explains how the parser learns the language, starting from almost nothing. Readers who would rather make games first can go straight on to the chapter after it, and return later.
 
