@@ -1,0 +1,228 @@
+** The Machine and the Debugger
+The CAVM has been in the background of every chapter. It reads the source, runs the game, understands the player, and takes back a turn when asked. This chapter is about the machine itself: what it does with a line of code, how to look inside it while a game is being played, and what is good and bad about building a language in this way.
+
+The good parts are easy to see, and most of the book has been about them. The bad parts are harder to notice, because interactive fiction happens to be a kind of program that hardly suffers from them. They are worth knowing all the same, before you try to write anything else like this.
+
+** From a Line to Opcodes
+Chapter 2 said that every line of CA comes down to opcodes in the end. Here is a very small game, with a routine called `leak`:
+```cas
+use kernel.cai
+pressure is 5
+def leak = pressure -= 1
+def in root: #play-start = leak
+```
+```code
+leak
+    0  @poke
+    2    @address-of
+    5      variable 0: pressure
+    7    @subtract
+    9      variable 0: pressure
+   11      number 1
+#play-start
+    0  call leak
+```
+The second listing is what CAVM made of it. The command `ca list`, followed by the name of a game, prints one for the whole of a game. Each line is an instruction, and the instructions that are indented under it supply what it needs. To run `leak`, CAVM finds the address of `pressure`, works out one less than its value, and stores the result there.
+
+The number at the left is the instruction's place, counted in bytes. The whole of `leak` takes thirteen of them.
+
+The `-=` has disappeared. It is a pattern in the kernel, and a game that called the kernel for every minus sign would spend most of its time doing that. When a game is compiled, small patterns from the library are replaced by what they mean, wherever CAVM can be certain that nobody could tell the difference. The game's own routines, such as `leak`, are left as they are, so that an error message can still mention them.
+
+*** What the machine keeps
+Many virtual machines imitate a real computer. They have a memory made of numbered bytes, and it is up to each program to decide what the bytes mean. The Z-machine, which plays Infocom's games and many of those written in Inform, is of this type. CAVM is not. What it keeps is a list of objects, a list of variables, the patterns, the state of the dice, and a record of what has been done. All of that together is called the world.
+
+The world is a single value, and it can be copied. A copy costs almost nothing, because the old world and the new one share every part that is the same in both. This makes several difficult things easy:
+* Undo goes back to the copy that was made before the last turn.
+* Saving writes the world to a file.
+* Restarting goes back to the world that the compiler left.
+* The debugger can try something in a copy, and then throw the copy away.
+
+The other unusual thing about CAVM is that it contains the parser. In most systems the machine knows nothing about language, and each game carries its own code for understanding the player. In this one, the game carries only patterns, and the machine does the reading, for source code and for commands alike.
+
+** The Debugger
+This is a complete game, and it has something wrong with it:
+```cas
+use stdlib.cai
+story title is "The Wren"
+The engine room is a room
+play begins here
+The pump is an item in the engine room
+the pump is fixed
+The tape is an item in the engine room
+
+leaking is an adjective
+the pump is leaking
+pressure is 5
+each turn, if the pump is leaking, pressure -= 1
+when pressure becomes 0, say "The engine coughs, and stops."
+
+when typing "patch [x: reachable] with [y: held]" {
+  x is not leaking
+  say "You wrap [the y] around [the x]."
+}
+when typing "gauge", say "The needle points to [pressure]."
+```
+```play
+>patch pump with tape
+You aren't carrying any such thing.
+>take tape
+Taken.
+>gauge
+The needle points to 4.
+>gauge
+The needle points to 3.
+```
+To follow along, put the game in Intfic's editor. Press Control+D, which opens the debug tools, and then F5 to play the game. The order matters. A game that is compiled while the tools are open keeps all of its patterns, and otherwise it keeps only the ones that play can reach. The tools come after the console when you press Tab. There are four, and each answers a different question.
+
+*** Try a Line: why wasn't that understood?
+Type a command in the box called "Try a line", and press Enter. CAVM reads the command and says what it made of it, but does not carry it out. This is the answer for `patch pump with tape`, before the tape has been taken:
+```
+Nothing reads this
+Nearly fits
+  patch (x: reachable) with (y: held): stopped at "tape", and wanted something in held, or me, or myself, or self, or it
+```
+The pattern is the right one, and the pump was accepted. The trouble is the tape, since that hole takes only what the player is holding. If the game ought to allow for this, `held` could be changed to `reachable`.
+
+When a line does fit, the tool shows which pattern was used and what went into each hole. If other patterns fit as well, it lists them and says why each one lost.
+
+*** The Information Changer: what is true at the moment?
+The Information Changer is a tree of the whole world. It has the variables, then every class with its objects inside, and then the patterns. To find something, type the beginning of its name. If you type "pressure" after the four commands above, you will find this:
+```
+pressure, number, 2
+```
+The last thing that the game said was that the needle pointed to 3. Nothing has happened since then, but the pressure is 2.
+
+Press Enter on a line to change its value. The change is made in the same way as if the game had made it, so rules about it will run, and typing "undo" takes it back.
+
+*** The Opcode Log: what did the last turn do?
+Something in the last turn lowered the pressure after the needle was read. The Opcode Log has everything that the turn did, as a tree of the patterns that were deployed. Each one contains those that it deployed itself. If you type "pressure -", the cursor will go to the line that did it:
+```
+pressure -= 1, kernel.cai line 307
+```
+Press Left Arrow to find out what that was part of, and keep pressing it to go further out. These are some of the lines on the way, with the innermost first:
+```
+if true pressure -= 1, kernel.cai line 194
+happen every turn, returned true, actions.cai line 317
+end of turn, returned true, actions.cai line 318
+take a turn to notice objects of gauge; gauge, returned true, commands.cai line 45
+gauge, returned true, commands.cai line 43
+```
+That is the mistake. Looking at the gauge takes a turn, and at the end of every turn the pump leaks. A player who checks the pressure too often will run out of it. Commands that shouldn't take a turn belong in the group `always`, so the last line of the game should have been this:
+```
+def in always: gauge = say "The needle points to [pressure]."
+```
+Below the patterns are the opcodes. You will seldom need them, but they are there if you want to know exactly what the machine did.
+
+Nothing is recorded while a game is being played, so the log costs nothing until you look at it. When you do, CAVM goes back to its copy of the world from before the turn, and plays the turn again with the same dice.
+
+*** The Executor: what would happen if?
+The Executor runs a line of code in the middle of a game. With the mistake corrected, we would like to know that the engine stops when it should, without waiting for five turns. Type this in the box called "Executor", and press Enter:
+```
+pressure is 1
+```
+Then go back to the console and type "wait", and the engine will cough and stop. Type "undo" to go on with the game.
+
+A line that returns a value shows the value, so the Executor can also answer questions. The code `pressure * 2` returns a number, and `all items in the engine room` returns a list. A fact needs a little more care. The line is a statement, so `the pump is leaking` will make the pump leak. To find out whether it is leaking, type `say the pump is leaking`, which prints "true" or "false".
+
+If a line goes wrong, nothing that it did is kept. If it changes something, typing "undo" takes it back.
+
+After the box is a list of groups. A line is read with the patterns of the group that is selected, and to begin with that is `phrase`, the group of ordinary code. The others are for finding out how CAVM works:
+* In `command`, the line `take tape` is what a player would type. It is only the command, without the turn that usually goes around it, so the pump won't leak.
+* In `root`, a line is a signal. The line `#command-start drop tape #command-end` is a command with its turn, just as the interpreter would send it.
+* In `number`, the line `twenty-one` returns 21.
+
+The group `declaration` shows something that chapter 2 could only describe. CAVM reads every file twice, and declares objects the first time. Suppose that you select `declaration` and run this line:
+```
+The spanner is an item in the engine room
+```
+There is now an object called the spanner, but if you look around the engine room, it isn't there. Select `phrase` and run the same line again, and it will be. The first pass makes the object, and the second puts it in its place.
+
+** What the Model Is Good At
+Now that we have seen all of it, here is what the arrangement gives you.
+
+First, the language can be shaped to fit the game. If a game is about bells, it can have a notation for tunes. If it is about ships, then "the Heron is tracking the Wren" can be a line of code. Code that uses the words of its subject is easier to read, and easier to remember a month later.
+
+Second, there is only one thing to learn. Commands, routines, brackets in text, comments and loops are all patterns with holes. Whatever you find out about one of them is useful for the others.
+
+Third, there is no wall between you and the authors of the library. They had nothing that you don't have. Anything they did can be read, copied or replaced.
+
+Finally, the machine can explain itself. A debugger can show why a command wasn't understood only because the understanding is done by the machine, with patterns that it can list. If each game had its own parser, no debugger could do that for all of them.
+
+** What It Costs
+*** A language that only you understand
+It is very easy to invent a shorthand. Suppose that a game about ships has a great deal of fighting in it, and that its author is tired of typing:
+```cas
+use stdlib.cai
+hull is a property
+The Heron is an entity
+the Heron's hull is 100
+
+def at statement: (x)!(n: digits) = x's hull -= @parse-number(n)
+Heron!5
+say the Heron's hull
+```
+```says
+95
+```
+The author knows what `Heron!5` means. Nobody else does, and they can't look it up, since it isn't in any manual. They would have to find the definition, and an exclamation mark is not easy to search for.
+
+If you work alone, this may do no harm at all. It can even help. You will probably remember a notation that you made up for your own reasons better than one that was made up by a stranger for theirs. The person to consider is yourself in two years' time. A comment beside the definition, with an example, is usually enough for them.
+
+*** Working with other people
+In a team, the same freedom becomes a problem. One author writes `Heron!5`, another writes `the Heron takes 5 damage`, and a third writes `hurt the Heron by 5`. All three work, and everyone has to learn all three. In a language with a fixed grammar there would have been fewer ways to say it, and less to discuss.
+
+CAVM notices only the simplest sort of disagreement, in which two people define exactly the same pattern:
+```cas
+use stdlib.cai
+hull is a property
+def hit (x) = x's hull -= 5
+def hit (x) = say "[The x] shudders."
+```
+```fails
+"hit (x)" is already defined at example.cas:3; write "replace def" to take its place
+```
+It can't tell you that two different patterns do the same job, or that a word means one thing to you and another to somebody else.
+
+So agree on the language before you write much of the game. Keep the shared patterns together in one file, and use that file as a dictionary. Before adding a pattern, look for one that already does the job. When you do add one, choose words that a newcomer would guess correctly. It also helps to follow the standard library's habits, since everybody on the team will have seen those.
+
+*** Speed
+CAVM is slow. The following game counts to ten million, one step at a time:
+```
+use kernel.cai
+n is 0
+def in root: #play-start {
+  while n < 10000000, n += 1
+  say n
+}
+```
+On the computer that this was written on, it takes about two and a half seconds. A language that is compiled for the processor, such as C or Rust, would need something like a hundredth of a second for the same work, if its compiler didn't find a way to skip the counting altogether. When the game is compiled for the debugger, which keeps every pattern and replaces none of them, it takes nearly thirteen seconds.
+
+Some of this could be improved, but much of it comes with the model. A value could be of any type, so CAVM has to check before it adds. A variable could have a rule about it, so something has to notice when it changes. Reading is slow as well. When any line could mean anything, finding the meaning is a search, and the more patterns there are, the more there is to search through.
+
+Now consider what a game does with its time. The player types a line, and waits for an answer. In a game of ordinary size, CAVM takes less than a thousandth of a second to read "take lamp", carry it out, and run the rules that apply. Then it does nothing at all for several seconds, while the player thinks. If it were a hundred times faster, nobody would know.
+
+*** A machine that is hard to copy
+If you are new to programming, you may wonder why everything isn't done like this. It is a reasonable question, and the answer is not that nobody thought of it. Languages that could be extended by their users were a popular subject of research around 1970. In the nineties, Microsoft had a project called Intentional Programming, in which a program could bring its own notation with it. Neither became the usual way to write software. The costs in this chapter are a good part of the reason, and there is one more, which is that such a system is hard to build.
+
+A simple version of CAVM would be a short program. It would also be so slow that you would notice it even in a text adventure. What makes it bearable is a long list of tricks, most of which come from fifty years of other people's work on functional languages and parsing. Here are some of them:
+* The parser remembers what it found at each place in a line, so that it never has to work out the same thing twice.
+* It sorts patterns by the way they begin, and doesn't try any that couldn't possibly fit.
+* The library is compiled once, when CA itself is built. If a game then changes something that part of the library depends on, only that part is read again.
+* Small patterns are replaced by what they mean, but only after CAVM has checked that the replacement would do everything in the same order.
+* When two rules apply, CAVM decides which is more particular by working out whether one condition implies the other.
+* A rule such as `when pressure becomes 0` is looked at again only when something that it depends on has changed.
+* The compiler works out which code can be tested, which can be made true and which can only be done, so that a mistake is reported before anybody plays.
+
+Each of them can go wrong in a way that is hard to see. A mistake in one doesn't usually stop a game from running. It gives a game that does something slightly different from what its source says. One of the programs in CA's repository does nothing but search for mistakes of this kind. It invents thousands of strange games, compiles each of them in two different ways, and compares the results.
+
+I don't claim to understand all of it. The compiler was written in a long conversation between a person and a language model, with each correcting the other many times a day, and I doubt that either of us could have done it alone. If you want to add to the language, you will never need to touch the compiler, and that is the whole idea. If you want to write an operating system, please don't begin by copying this.
+
+** Why It Suits Interactive Fiction
+Here are the costs again, beside the work that CA is meant for:
+* It is slow, but the slowest part of the system is the player.
+* It lets you invent a private language, but most interactive fiction is written by one person, or by a few who talk to each other often.
+* It is hard to build, but it only has to be built once, and it already has been.
+
+The benefits apply to interactive fiction more than to almost anything else. The programs are made of language to begin with. They are full of special cases, which is what rules and patterns are good at. They are about people, places and things, which already have names. And the player has to be understood too, so a machine that is good at reading does two jobs.
+
+For a program that has to be fast, or that many strangers will have to maintain, choose something else. For a game about a leaking pump, the only thing to fear is that you will enjoy inventing the language so much that you never finish the game.
