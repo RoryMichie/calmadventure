@@ -307,11 +307,12 @@ pub fn group_level(elems: &[Elem]) -> Level {
 }
 
 /// When a pattern for code groups, if it doesn't say: tightly, so that
-/// `twice 5 - 1` is 9. One like `(x) is heavy` goes where any `is` does.
+/// `twice 5 - 1` is 9. One like `(x) is heavy` or `the kettle is hot` goes
+/// where any `is` does.
 pub fn code_level(elems: &[Elem]) -> Level {
     let is = |e: &Elem| matches!(e, Elem::Literal(text) if [chars("is"), chars("are")].contains(text));
     match (is_open(elems.first()), is_open(elems.last())) {
-        (true, _) if elems.iter().any(is) => COMPARISON,
+        _ if elems.iter().any(is) => COMPARISON,
         (true, _) => INFIX,
         (false, true) => CALL_LEVEL,
         (false, false) => PRIMARY,

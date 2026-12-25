@@ -22,9 +22,9 @@
 //   assignment      += and the like
 //   statement       say, if and the like
 //
-// If a pattern for code doesn't say, it is primary with no hole at either
-// end, call with one only at the end, and infix with one at the beginning, or
-// comparison if it also has "is" or "are" in it. A pattern in any other group
+// If a pattern for code doesn't say, it is comparison if it has "is" or "are"
+// in it. If not, it is primary with no hole at either end, call with one only
+// at the end, and infix with one at the beginning. A pattern in any other group
 // is statement with a hole at either end, and primary if not. A story can add
 // a level: level power is before multiplicative
 //

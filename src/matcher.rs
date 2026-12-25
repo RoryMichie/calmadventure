@@ -78,6 +78,9 @@ pub struct Reading {
 /// Groups where `is` can be written `are`, as in "the guards are asleep".
 const SAYS_IS: [&str; 2] = ["phrase", "declaration"];
 
+/// Those that can have `not` after them.
+const VERBS: [&str; 6] = ["is", "are", "was", "were", "has", "have"];
+
 /// What a verb of a pattern can be written as for something plural.
 /// This is asked wherever a word doesn't match, so it makes nothing.
 pub fn plural_of(verb: &[Sym]) -> Option<&'static str> {
@@ -586,7 +589,13 @@ impl Matcher {
         out: &mut Vec<Reading>,
         start: usize,
     ) {
-        if i > 1 {
+        // The verb comes after the first hole, as in `(x) is lit`, unless the
+        // pattern begins with a word. Then it is the first of these, as in
+        // `the kettle is hot`
+        let elems = &def.1.elems;
+        let is_verb = |e: &Elem| matches!(e, Elem::Literal(text) if VERBS.iter().any(|verb| verb.len() == text.len() && verb.bytes().zip(text).all(|(a, b)| a as Sym == *b)));
+        let is_later = i > 1 && matches!(elems[0], Elem::Literal(_)) && elems.get(i).is_some_and(is_verb) && !elems[..i].iter().any(is_verb);
+        if i > 1 && !is_later {
             return self.elements(vm, def, group, i, pos, locals, args, score, out, start);
         }
         // Matching a hole matches other patterns, so this is put back
@@ -1167,7 +1176,7 @@ impl Matcher {
                 ')' | ']' if depth > 0 => depth -= 1,
                 ')' | ']' | '{' | '}' | ',' if depth == 0 => return None,
                 'i' | 'w' | 'h' | 'a' | 'I' | 'W' | 'H' | 'A' if depth == 0 => {
-                    let Some(verb) = ["is", "are", "was", "were", "has", "have"].iter().map(|v| chars(v)).find(|v| word(p, v)) else { continue };
+                    let Some(verb) = VERBS.iter().map(|v| chars(v)).find(|v| word(p, v)) else { continue };
                     let mut at = p + verb.len();
                     while self.at(at).is_some_and(is_blank) {
                         at += 1;

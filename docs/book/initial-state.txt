@@ -256,7 +256,7 @@ Every pattern has a precedence, called its level, which settles questions of thi
 * `assignment`: `+=` and `-=`
 * `statement`: whole statements, such as `say` and `if`
 
-A pattern with a tight level claims the words next to it before a pattern with a looser one does. If a definition does not give a level, CAVM chooses one from the position of the holes. Since the pattern `say (value)` begins with a word, it was put at `call`, and since `(x) * (y)` begins with a hole, it was put at `infix`, which is looser. So `say` claimed the 2 first.
+A pattern with a tight level claims the words next to it before a pattern with a looser one does. If a definition does not give a level, CAVM chooses one. A pattern with the word `is` or `are` in it goes at `comparison`, as it is probably a fact, and for any other pattern the choice depends on the position of the holes. Since the pattern `say (value)` begins with a word, it was put at `call`, and since `(x) * (y)` begins with a hole, it was put at `infix`, which is looser. So `say` claimed the 2 first.
 
 The remedy is to give `say` the loosest level of all, by writing "at" and the name of the level after `def`:
 ```cas

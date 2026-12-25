@@ -205,6 +205,20 @@ fn every_way_to_write_a_pattern_can_do_the_same() {
 }
 
 #[test]
+fn a_fact_that_begins_with_a_word_can_be_denied() {
+    let kettle = "heat is 20\ndef the kettle is hot = @fact(heat > 90, heat is 100, heat is 20)\n";
+    assert_eq!(
+        says(&format!("{kettle}if the kettle is not hot, say 1\nthe kettle is hot\nif the kettle is not hot, say 2\nsay heat\nthe kettle is not hot\nsay heat\nif not the kettle is hot and heat is 20, say 3")),
+        "1\n100\n20\n3\n"
+    );
+    // With a hole further on, and one where the first verb is its own
+    let source = "gold is 5\ndef the price of (x) is fair = x < gold\ndef the odds are good = gold is 5\n";
+    assert_eq!(says(&format!("{source}if the price of 9 is not fair, say 1\nif the price of 2 is not fair, say 2\nif the odds are not good, say 3\ngold is 1\nif the odds are not good, say 4")), "1\n4\n");
+    // Only its own verb counts, and not one in what fills a hole
+    assert_eq!(says("n is 5\ndef odd choice (x) = x\nif odd choice (n is 5) is not true, say 1\nif odd choice (n is not 5) is not true, say 2"), "2\n");
+}
+
+#[test]
 fn def_works_in_a_block() {
     // A command, and undoing that there is one. Its body can use what `let`
     // made, as any closure can
