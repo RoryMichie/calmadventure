@@ -2,7 +2,7 @@
 I'm mainly writing for people who have some experience with Interactive Fiction. If you are new to the medium, or looking for a more thorough account of its history, I typically recommend this article:
 https://www.inform-fiction.org/manual/html/s46.html
 
-This guide tries not to presume that you are necessarily living in 2026, or what environment you are using CalmAdventure in. You should have some kind of compliant implementation of CalmAdventure (likely a compiler and interpreter within one program). The authoritative version is the application ca.exe.
+This guide presumes that you are using CalmAdventure through Intfic, the interactive fiction program in Lightspeed, which has an editor, an interpreter, and a debugger for it. Underneath, Intfic runs the application ca.exe, which is the authoritative version of CalmAdventure, and is just as happy on a command line.
 We don't really need another IF language. I like Inform7, I like Tads3, and I even like Inform6, despite its strange behaviour at times. So CA is more an indulgence than a real innovation, and I certainly won't attempt to claim otherwise.
 The main design impetus was to create a system more deeply interconnected than iF systems that have come before. The parser for commands, for example, is the very same one that helps compile your programs.
 As a partially related result, it is quite deranged, and allows you to create your own new language constructs. Then there is the CAVM, that you can call into using a variety of opcodes, and serves much the same purpose as the ZVM: the heart of a program.
@@ -11,4 +11,74 @@ Source files have the extension .cas; include files, say modules or small game p
 The object model is single inheritance. Ints, bools, lists, text templates, and a few other types are supported. A later chapter will discuss the VM in brief, however note that you can find a complete specification in this repository as well.
 In terms of standard libraries, there are two: the full package (stdlib.cai), including a world model, and the mini standard library (ministdlib.cai): a subset containing only "language features" so to speak. The mini standard library is best for the creation of weirder games that might not require rooms, but are still recognizably interactive fiction (I.E., with a command->output loop). Both add commands like quit, save, undo, and restart--these simply wrap their respective CAVM opcodes.
 I must give particular thanks to the developers of Inform6 and 7, in whose footsteps I have often followed while creating CA. CA is, in many ways, a synthesis of the ideals that made I6 and I7 nicest to work with for me.
+
+** Get Started Super Fast
+If you have programmed before, the quickest way to learn what CA is like is to read a whole game in it. This one is blackjack. It isn't a typical piece of interactive fiction, but it is short, it is complete, and it uses a bit of everything.
+
+To play it, open Lightspeed's command palette and choose "IDE: CalmAdventure". Accept the first template, replace what is in the source box with the following, and press F5.
+```cas games/blackjack.cas
+```
+
+Here is one hand of it. The lines that begin with > were typed by the player:
+```play 3
+>bet ten
+You have the six of hearts and the six of clubs: 12.
+The dealer shows the four of clubs.
+>hit
+You draw the king of clubs.
+You have the king of clubs, the six of hearts, and the six of clubs: 22.
+Bust! You have 90 chips.
+>undo
+Undone.
+>stand
+The dealer has the king of clubs, the four of clubs, and the jack of hearts: 24.
+You win! You have 110 chips.
+```
+That was cheating, of course. Nothing in the game mentions undo, or how to understand "ten" as a number, because both come with the library. Undo puts back everything, including the order of the random numbers, which is why the same king was waiting for the dealer.
+
+You can probably follow most of the source already. These are the parts that are worth a closer look.
+
+*** Objects and where they are
+```from games/blackjack.cas
+card is a subclass of entity
+suit, rank and worth are properties of cards
+The deck is an entity
+The hand is an entity
+The house is an entity
+```
+None of this is built in. "Is a subclass of", "are properties of" and "is an" are patterns that the library defines, and you could define more. Lines like these, outside any block, run when the game is compiled.
+
+There is also no list of the cards in the deck. Every object can be inside another, so a card is in the deck or in somebody's hand in just the way that a lamp is in a room. To deal a card is to move it:
+```from games/blackjack.cas
+def deal to (holder) = move a random card in the deck to holder
+```
+
+*** Functions that read as sentences
+A `def` like that one is the nearest thing CA has to a function. Its name can be several words, with the arguments, in round brackets, anywhere among them. This is the beginning of another, which has one in the middle and one at the end:
+```from games/blackjack.cas
+def finish (words) winning (amount) {
+```
+It is used like this:
+```from games/blackjack.cas
+    if score of hand > 21, finish "Bust!" winning -stake
+```
+There is no `return`. The value of a block is the value of its last line, which is why the routine for adding up a hand ends with `sum` on its own:
+```from games/blackjack.cas
+def score of (holder) {
+  let sum be total worth of holder's contents
+  if holder's contents contains a card whose worth is 1 and sum < 12, sum += 10
+  sum
+}
+```
+
+*** One word for two jobs
+In that game, `stake is n` and `if stake is 0` both use `is`. The first is a statement, so it makes the stake equal to n. The second is part of a condition, so it tests whether the stake is 0. This is true of facts throughout the language: on a line of its own, a fact is made true, and anywhere else, it is tested.
+
+*** Commands
+```from games/blackjack.cas
+when typing "bet [n: number]" {
+```
+This is what lets the player bet. The square brackets are a hole for the player to fill, and `number` is what can go in it. Inside the block, n is whatever number was typed.
+
+It looks rather like a `def` with its brackets changed, and that isn't a coincidence: the player's commands and your source code are read by the same parser. The next chapter is about how that comes to be, starting from a machine that doesn't know what a number is. If you would rather go on making games for now, you can skip it and come back.
 

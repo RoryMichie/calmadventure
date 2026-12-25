@@ -10,7 +10,8 @@
 //!   * text       an item of a list, or `1. text` if it is numbered
 //!   `code`       code within a line
 //!   ```          before and after an example. What follows the first says
-//!                what it is, so that `tests/guide.rs` can check it
+//!                what it is, so that `tests/guide.rs` can check it. In one
+//!                that is only ```cas games/blackjack.cas, that file is put
 //!
 //! Any other line is a paragraph.
 
@@ -33,8 +34,12 @@ enum Line<'a> {
     Item(&'a str),
     Numbered(&'a str),
     Paragraph(&'a str),
-    Code(Vec<&'a str>),
+    Code(String),
     Blank,
+}
+
+fn read(folder: &Path, name: &str) -> Result<String, String> {
+    std::fs::read_to_string(folder.join(name)).map(|text| text.replace("\r\n", "\n")).map_err(|e| format!("{name}: {e}"))
 }
 
 /// The lines of a chapter, with its headings numbered.
@@ -43,11 +48,14 @@ fn lines<'a>(text: &'a str, chapter: usize, file: &str) -> Result<Vec<Line<'a>>,
     let mut section = 0;
     let mut rest = text.lines();
     while let Some(line) = rest.next() {
-        found.push(if line.starts_with("```") {
+        found.push(if let Some(kind) = line.strip_prefix("```") {
             let mut code = Vec::new();
             loop {
                 match rest.next() {
-                    Some("```") => break Line::Code(code),
+                    Some("```") => break Line::Code(match kind.strip_prefix("cas ").filter(|name| name.contains('.')) {
+                        Some(name) => read(Path::new(env!("CARGO_MANIFEST_DIR")), name)?.trim_end().into(),
+                        None => code.join("\n"),
+                    }),
                     Some(line) => code.push(line),
                     None => return Err(format!("{file}: an example has no end")),
                 }
@@ -86,7 +94,7 @@ fn plain(lines: &[Line]) -> String {
             Line::Item(text) => writeln!(out, "* {text}"),
             Line::Numbered(text) => writeln!(out, "{number}. {text}"),
             Line::Paragraph(text) => writeln!(out, "{text}"),
-            Line::Code(code) => writeln!(out, "```\n{}\n```", code.join("\n")),
+            Line::Code(code) => writeln!(out, "```\n{code}\n```"),
             Line::Blank => writeln!(out),
         };
     }
@@ -148,7 +156,7 @@ fn html(lines: &[Line], contents: &mut String) -> String {
             }
             Line::Item(text) | Line::Numbered(text) => writeln!(out, "<li>{}</li>", inline(text)),
             Line::Paragraph(text) => writeln!(out, "<p>{}</p>", inline(text)),
-            Line::Code(code) => writeln!(out, "<pre><code>{}</code></pre>", escape(&code.join("\n"))),
+            Line::Code(code) => writeln!(out, "<pre><code>{}</code></pre>", escape(code)),
             Line::Blank => Ok(()),
         };
     }
@@ -164,7 +172,7 @@ fn html(lines: &[Line], contents: &mut String) -> String {
 
 /// The whole book, as text and as a web page.
 fn build(folder: &Path) -> Result<(String, String), String> {
-    let read = |name: &str| std::fs::read_to_string(folder.join(name)).map(|text| text.replace("\r\n", "\n")).map_err(|e| format!("{name}: {e}"));
+    let read = |name: &str| read(folder, name);
     let names = read("contents.txt")?;
     let mut names = names.lines().map(str::trim).filter(|name| !name.is_empty());
     let front = read(names.next().ok_or("contents.txt has nothing in it")?)?;

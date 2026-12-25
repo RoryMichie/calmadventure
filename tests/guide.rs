@@ -7,6 +7,9 @@
 //!   play   what is typed and said when it is played
 //!   code   the bytecode of what it defines, once packed, as `ca list` has it
 //!   bytes  the same as numbers: a place, some hex, and what it is
+//!
+//! `cas games/house.cas` is the story in that file, and a `from` block with a
+//! file's name is some of what is in it. `play 3` is played with that seed.
 
 use calmadventure::list;
 use calmadventure::pack::pack;
@@ -37,7 +40,13 @@ fn blocks(text: &str) -> Vec<(usize, String, String)> {
     blocks
 }
 
-fn play(vm: Vm, wanted: &str) -> String {
+/// A file of this repository, by its name from the top.
+fn file(name: &str) -> String {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(name);
+    std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{name}: {e}")).replace("\r\n", "\n")
+}
+
+fn play(vm: Vm, seed: u64, wanted: &str) -> String {
     // A line can be a command, or wanted by `@input` in the middle of one
     let lines: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(wanted.lines().rev().filter_map(|line| line.strip_prefix('>')).map(String::from).collect()));
     let shown = Rc::new(RefCell::new(String::new()));
@@ -49,7 +58,7 @@ fn play(vm: Vm, wanted: &str) -> String {
             Some(line)
         }
     };
-    let (mut game, _) = Game::start_reading(vm.world, 1, "unused.sav".into(), Some(Box::new(next.clone())));
+    let (mut game, _) = Game::start_reading(vm.world, seed,"unused.sav".into(), Some(Box::new(next.clone())));
     let mut said = String::new();
     while let Some(line) = next(&said) {
         said = game.turn(&line);
@@ -100,6 +109,7 @@ fn bytes(vm: Vm, wanted: &str) -> String {
 fn run(start: &str, source: &str, kind: &str, wanted: &str) -> Result<String, String> {
     let mut vm = Vm::default();
     let start = if source.starts_with("use ") { "" } else { start };
+    let (kind, seed) = kind.split_once(' ').map_or((kind, 1), |(kind, seed)| (kind, seed.parse().unwrap()));
     let result = vm.compile_text(&format!("{start}{source}"), FILE).map_err(|e| e.join("\n"));
     if let ("fails", Err(error)) = (kind, &result) {
         // Without where that was
@@ -108,7 +118,7 @@ fn run(start: &str, source: &str, kind: &str, wanted: &str) -> Result<String, St
     }
     result?;
     Ok(match kind {
-        "play" => play(vm, wanted),
+        "play" => play(vm, seed, wanted),
         "code" => code(vm),
         "bytes" => bytes(vm, wanted),
         "says" => vm.take_output(),
@@ -118,7 +128,18 @@ fn run(start: &str, source: &str, kind: &str, wanted: &str) -> Result<String, St
 }
 
 fn check(text: &str, start: &'static str, least: usize) {
-    let blocks = blocks(&text.replace("\r\n", "\n"));
+    let mut blocks = blocks(&text.replace("\r\n", "\n"));
+    blocks.retain(|(line, kind, body)| {
+        let Some(name) = kind.strip_prefix("from ") else { return true };
+        assert!(file(name).contains(body), "line {line}: this isn't in {name}");
+        false
+    });
+    for (_, kind, body) in &mut blocks {
+        if let Some(name) = kind.strip_prefix("cas ").filter(|name| name.contains('.')) {
+            *body = file(name);
+            *kind = "cas".into();
+        }
+    }
     let mut story = String::new();
     let mut examples = Vec::new();
     let mut blocks = blocks.into_iter().peekable();

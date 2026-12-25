@@ -1,5 +1,5 @@
 // Blackjack against a dealer who draws to 17. A table game more than a
-// story, to show lists, let, and things made in play.
+// story, to show lists, let, and objects made in play.
 
 use stdlib.cai
 
@@ -9,7 +9,7 @@ The casino is a room
 play begins here
 description "One table, one dealer, and no clocks. You can bet, hit and stand."
 
-// Cards are things, and are always in one of these
+// Cards are objects, and are always in one of the last three of these
 
 card is a subclass of entity
 suit, rank and worth are properties of cards
