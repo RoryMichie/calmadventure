@@ -188,12 +188,12 @@ It has engines, and a great many rivets.
 It has engines, and a great many rivets.
 Most of it is cargo hold.
 ```
-Adding to what the general version does is much more common than replacing it. In many languages, the version for freighters would have to call the general one by hand, using a word such as `super`. When a version should replace the more general ones, the word `instead` goes after its condition:
+Adding to what the general version does is much more common than replacing it. In many languages, the version for freighters would have to call the general one by hand, using a word such as `super`. When a version should replace the more general ones, the word `instead` goes at its end, as it does in the rules for actions:
 ```cas more
 wrecked is an adjective
 The Petrel is a ship
 the Petrel is wrecked
-def inspect (x) when x is wrecked instead = say "There isn't much left to inspect."
+def inspect (x) when x is wrecked = say "There isn't much left to inspect." instead
 say "--"
 inspect the Petrel
 ```
@@ -205,7 +205,6 @@ Most of it is cargo hold.
 --
 There isn't much left to inspect.
 ```
-This is not quite the same as in the rules for actions, where `instead` goes at the very end, after the body.
 
 ** Where Things Are
 Here is the beginning of the game. It has two sectors of space, a planet in each, and a place to land on each planet. The Wren has landed in one of them, and has two rooms:

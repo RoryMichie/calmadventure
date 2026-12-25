@@ -172,7 +172,7 @@ a yip
 
 In an expression, only the closest version runs, and its value is returned. Spot is a dog too, but every puppy is a dog, so the one about puppies is closer. If neither of two is closer, it is the newer one.
 
-In a statement, every version that fits runs, from the most general to the closest. `instead` leaves out the more general ones.
+In a statement, every version that fits runs, from the most general to the closest. `instead` leaves out the more general ones. It goes at the end, as it does in a rule, or straight after the condition.
 
 ```cas
 dog is a subclass of item
@@ -180,7 +180,7 @@ Rex is a dog
 Fang is a dog
 def greet (x) = say "You wave at [the x]."
 def greet (x) when x is a dog = say "[the x] wags."
-def greet (x) when x is Fang instead = say "You'd rather not."
+def greet (x) when x is Fang = say "You'd rather not." instead
 
 greet Rex
 greet Fang

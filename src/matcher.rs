@@ -17,7 +17,7 @@
 use crate::heads::{letters, phrase, Head, QuickMap, QuickSet, END};
 use crate::host::HostCall;
 use crate::pattern::*;
-use crate::source::{takes_values, How, Written};
+use crate::source::{says_instead, takes_values, How, Written, INSTEAD};
 use crate::vm::{Signal, Vm, RELATING};
 use crate::world::*;
 use std::cell::RefCell;
@@ -372,6 +372,26 @@ impl Matcher {
             let covered = if could_start(vm, "delimited", c) { self.longest(vm, pos, "delimited") } else { None };
             pos = covered.filter(|end| *end > pos).unwrap_or(pos + 1);
         }
+    }
+
+    /// Where the statement at `pos` has `instead` as its last word, if it
+    /// does and there is something before it.
+    pub fn ends_instead(&mut self, vm: &mut Vm, start: usize) -> Option<usize> {
+        let mut pos = start;
+        loop {
+            let before = pos;
+            pos = self.skip_blank(vm, pos);
+            let c = self.at(pos).filter(|c| *c != '\n' as Sym)?;
+            if pos > start && (pos > before || !self.joined(pos)) && self.is_instead(pos) && self.ends_line(vm, pos + INSTEAD.len()) {
+                return Some(pos);
+            }
+            let covered = if could_start(vm, "delimited", c) { self.longest(vm, pos, "delimited") } else { None };
+            pos = covered.filter(|end| *end > pos).unwrap_or(pos + 1);
+        }
+    }
+
+    fn is_instead(&self, pos: usize) -> bool {
+        self.spells(pos, INSTEAD) && !self.at(pos + INSTEAD.len()).is_some_and(is_word)
     }
 
     pub fn ends_line(&mut self, vm: &mut Vm, pos: usize) -> bool {
@@ -1450,7 +1470,19 @@ impl Matcher {
         // An ordinary # would be read as beginning a metacharacter
         let pattern = show(&vm.world, &squared(&pattern)?.into_iter().flat_map(|sym| if sym == '#' as Sym { chars("\\#") } else { vec![sym] }).collect::<Vec<_>>());
         let text = |text: &str| literal(Value::Text(text.into()));
+        // A version can say `instead` after its body as well as after its
+        // test, and is kept as if it had been after the test. If the body
+        // could take it too, as a rule could, it is the version's
+        let mut ways: Vec<(usize, Rc<Node>, Score, String)> = Vec::new();
         for (end, body, score) in bodies {
+            let after = self.skip_blank(vm, end);
+            if words.starts_with("when ") && !says_instead(&words) && self.is_instead(after) {
+                let score = score.plus(Score::literal(INSTEAD.len() + 1));
+                ways.push((after + INSTEAD.len(), body.clone(), score, format!("{} {INSTEAD}", words.trim_end())));
+            }
+            ways.push((end, body, score, words.clone()));
+        }
+        for (end, body, score, words) in ways {
             let mut args = vec![text(&written.group), text(&pattern), body];
             let must_replace = written.how == How::Replace;
             if must_replace || written.level.is_some() || !words.is_empty() {

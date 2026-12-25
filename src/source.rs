@@ -38,7 +38,13 @@ pub const LIBRARY:&[(&str, &str)] = &[
 const FILE_LIMIT: usize = 20;
 
 /// What a `when` can end with, to leave out the more general versions.
-const INSTEAD: &str = " instead";
+pub const INSTEAD: &str = "instead";
+
+/// Whether the text of a test ends by saying that its version is `instead`
+/// of others.
+pub fn says_instead(test: &str) -> bool {
+    test.trim_end().strip_suffix(INSTEAD).is_some_and(|rest| rest.ends_with(char::is_whitespace))
+}
 
 /// What to do about a pattern that there is one of already.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -473,17 +479,29 @@ impl Vm {
     fn define_written(&mut self, matcher: &mut Matcher, written: Written, file: &str, line: usize) -> Result<usize, String> {
         let input = matcher.input.clone();
         let body = |from: usize, to: usize, group: &str| Body::Source { text: Rc::new(input[from..to].to_vec()), line, group: group.into() };
+        // A version can say `instead` after its body as well as after its
+        // test, and is kept as if it had been after the test
+        let mut test = written.test.map(|(all, only)| (show(&self.world, &input[all.0..all.1]), only));
+        let mut is_instead = None;
+        if let (Some((words, _)), Some((start, _))) = (&mut test, &written.body) {
+            if words.starts_with("when ") && !says_instead(words) {
+                is_instead = matcher.ends_instead(self, *start);
+                if is_instead.is_some() {
+                    *words = format!("{} {INSTEAD}", words.trim_end());
+                }
+            }
+        }
         let (end, meaning) = match written.body {
             None => (written.end, Body::Source { text: Rc::new(chars("@nothing()")), line, group: "phrase".into() }),
             Some((start, is_block)) => {
                 let end = matcher.statement_end(self, start, None);
-                (end, body(start, end, if is_block { "tail" } else { "phrase" }))
+                (end, body(start, is_instead.unwrap_or(end), if is_block { "tail" } else { "phrase" }))
             }
         };
         let level = written.level.as_deref().map(|name| parse_level(name, &self.world.levels)).transpose()?;
         let elems = parse_pattern(&input[written.head.0..written.head.1], false, &self.world.levels)?;
         // A test in braces could be anything's, so it is a phrase
-        let test = written.test.map(|(all, only)| (show(&self.world, &input[all.0..all.1]), body(only.0, only.1, "phrase")));
+        let test = test.map(|(words, only)| (words, body(only.0, only.1, "phrase")));
         let head = show(&self.world, &input[written.head.0..written.head.1]);
         self.define(New { group: written.group, level, elems, head, test, body: meaning, how: written.how, file: file.into(), line })?;
         Ok(end)
@@ -576,8 +594,9 @@ impl Vm {
                 to -= 1;
             }
             // What comes after `when` can end in `instead`
-            let is_instead = word == " when " && input[at..to].ends_with(&chars(INSTEAD));
-            ((from + 1, to), (from + word.len(), if is_instead { to - INSTEAD.len() } else { to }))
+            let last = chars(&format!(" {INSTEAD}"));
+            let is_instead = word == " when " && input[at..to].ends_with(&last);
+            ((from + 1, to), (from + word.len(), if is_instead { to - last.len() } else { to }))
         });
         let head = (at, test.map_or(head_end, |((from, _), _)| from - 1));
         Ok(Written { group, level, head, test, body, end: head_end, how })
@@ -605,7 +624,7 @@ impl Vm {
             guard: None,
             routine,
             when: None,
-            instead: is_version && test.as_ref().is_some_and(|(words, _)| words.trim_end().ends_with(INSTEAD)),
+            instead: is_version && test.as_ref().is_some_and(|(words, _)| says_instead(words)),
             body,
             file,
             line,

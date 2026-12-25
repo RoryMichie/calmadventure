@@ -711,6 +711,36 @@ fn versions_are_chosen_by_value() {
 const BEASTS: &str = "dog is a subclass of item\npuppy is a subclass of dog\nRex is a dog\nSpot is a puppy\nThe cat is an item\n";
 
 #[test]
+fn a_version_can_say_instead_at_either_end() {
+    let start = "use stdlib.cai\nThe den is a room\nplay begins here\nThe cup is an item in the den\nThe pin is an item in the den\ndef inspect (x) = say \"general\"\n";
+    let ways = [
+        "when x is the cup instead = say \"mine\"",
+        "when x is the cup = say \"mine\" instead",
+        "when x is the cup = say \"mine\"  instead // as it says",
+        "when x is the cup instead {\n  say \"mine\"\n}",
+        "when x is the cup {\n  say \"mine\"\n} instead",
+        "when x is the cup {\n  say \"mine\" // not instead\n} instead // of that",
+    ];
+    for way in ways {
+        assert_eq!(says(&format!("{start}def inspect (x) {way}\ninspect the pin\ninspect the cup")), "general\nmine\n", "{way}");
+        // The same in a block, where the version is there from the next line
+        assert_eq!(says(&format!("{start}if true {{\n  def inspect (x) {way}\n}}\ninspect the pin\ninspect the cup")), "general\nmine\n", "in a block: {way}");
+        // Wherever it says so, it is the same version
+        for other in [ways[1], ways[3]] {
+            assert!(error(&format!("{start}def inspect (x) {way}\ndef inspect (x) {other}")).contains("already defined"), "{way}");
+            assert_eq!(says(&format!("{start}def inspect (x) {way}\nreplace def inspect (x) {}\ninspect the cup", other.replace("mine", "new"))), "new\n", "{way}");
+        }
+    }
+    // Only the last word counts, and only outside a quote
+    for way in ["when x is the cup = say \"mine instead\"", "when x is the cup {\n  say \"mine instead\"\n}"] {
+        assert_eq!(says(&format!("{start}def inspect (x) {way}\ninspect the cup")), "general\nmine instead\n", "{way}");
+    }
+    // Once is enough, and one that isn't a version has nothing to be instead of
+    assert!(error(&format!("{start}def inspect (x) when x is the cup instead = say \"mine\" instead")).contains("can't read this from \"instead\""));
+    assert!(error(&format!("{start}def look at (x) = say \"mine\" instead\nlook at the cup")).contains("can't read this from \"instead\""));
+}
+
+#[test]
 fn a_routine_can_have_versions() {
     let defs = "def noise of (x) = \"a grunt\"\ndef noise of (beast) when beast is a puppy = \"a yip\"\ndef noise of (x) when x is a dog = \"a bark\"\n";
     let ask = "say noise of cat\nsay noise of Rex\nsay noise of Spot";
