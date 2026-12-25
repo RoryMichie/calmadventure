@@ -212,3 +212,186 @@ I can't read this at the end. Expected }.
 In both cases, the last line of the full error message shows where the statement began, which is `say "It has no end.` in the first example and `if 5 > 3 {` in the second. That is the place to start looking.
 
 One other mistake is peculiar to new comments and new delimiters. A pattern in `whitespace` or `delimited` has an effect only on the lines below it, although other patterns can be used anywhere in the file. CAVM uses those two groups to divide the file into statements, and by the time it reaches the definition, it has already divided the lines above.
+
+** Kernel
+After Boot, CAVM can find the end of a quote but not print one. The file kernel.cai supplies the meanings. It defines numbers, quotes, arithmetic, conditions, loops, variables and lists, in about 170 lines, most of which are a `def` that leads directly to an opcode. CAVM has more than a hundred opcodes, and the specification describes each of them. The purpose of the kernel is to give the most useful ones a pleasant way to be written.
+
+A game does not have to use the kernel, and the best way to understand it is to do without. The following game defines just enough of a language to print two lines:
+```cas
+def (digits: digits) = @parse-number(digits)
+def "(text: raw except ")" = text
+def say (value) = @print-line(value)
+say "Hello."
+say 5
+```
+```says
+Hello.
+5
+```
+The first definition gives numerals a meaning. Its pattern is nothing but a hole, of the built-in kind `digits`, and the opcode `@parse-number` turns the digits into a number. The second definition says that a quote means the text between the marks, and the third allows `say` to be written in place of `@print-line`. The first and third are almost exactly as they are in the kernel.
+
+*** Precedence
+Suppose that we now add multiplication, and leave out quotes, which are not needed for the moment:
+```cas
+def (digits: digits) = @parse-number(digits)
+def say (value) = @print-line(value)
+def (x) * (y) = @multiply(x, y)
+say 2 * 3
+```
+```fails
+@multiply needs a number and was given nothing
+```
+The last line can be understood in two ways. It could mean "say the product of 2 and 3", or it could mean "take the result of saying 2, and multiply it by 3". CAVM chose the second, printed a 2, and found that printing has no result to multiply.
+
+Every pattern has a precedence, called its level, which settles questions of this kind. The levels have names, and are listed here from the tightest to the loosest:
+* `primary`: names, numbers, quotes, and anything in brackets
+* `postfix`: properties, such as `lamp's description`
+* `call`: routines whose names begin with a word, such as `count of L`
+* `infix`: routines whose names begin with a hole, such as `L sorted`
+* `multiplicative`: multiplication and division
+* `additive`: addition and subtraction
+* `clause`: phrases that narrow down what comes before them, such as `where` and `with`
+* `comparison`: facts, such as `x is 5` and `x > 5`
+* `not`, `and` and `or`: one level each, in that order
+* `assignment`: `+=` and `-=`
+* `statement`: whole statements, such as `say` and `if`
+
+A pattern with a tight level claims the words next to it before a pattern with a looser one does. If a definition does not give a level, CAVM chooses one from the position of the holes. Since the pattern `say (value)` begins with a word, it was put at `call`, and since `(x) * (y)` begins with a hole, it was put at `infix`, which is looser. So `say` claimed the 2 first.
+
+The remedy is to give `say` the loosest level of all, by writing "at" and the name of the level after `def`:
+```cas
+def (digits: digits) = @parse-number(digits)
+def at statement: say (value) = @print-line(value)
+def (x) + (y) = @add(x, y)
+def (x) * (y) = @multiply(x, y)
+say 2 * 3
+say 2 + 3 * 4
+```
+```says
+6
+20
+```
+The multiplication is now correct, but the last line should have printed 14. The two operators are both at `infix`, and operators at the same level are worked out from left to right, so CAVM added 2 and 3 before multiplying by 4. In the kernel, `(x) * (y)` is at `multiplicative` and `(x) + (y)` is at `additive`.
+
+A game can add a level between two others. The next example adds one for powers, which should be worked out before multiplication:
+```cas
+use kernel.cai
+level power is before multiplicative
+def at power: (x) to the power (n) {
+  let result be 1
+  repeat n times, result is result * x
+  result
+}
+say 5 * 2 to the power 3
+```
+```says
+40
+```
+
+*** Values and closures
+A hole with no kind takes a value. The code that fills the hole is run first, and only the result is passed on. A hole of the kind `closure` takes the code itself, and runs it each time the hole is used. The difference can be seen by filling both sorts of hole with the same code. In the following game, `draw from queue` removes the first item from a list and returns it:
+```cas
+use kernel.cai
+queue is [1, 2, 3, 4]
+def (x) paired = [x, x]
+def (x: closure) taken twice = [x, x]
+say (draw from queue) paired
+say (draw from queue) taken twice
+```
+```says
+1 and 1
+2 and 3
+```
+In the first `say`, one item is drawn, and x is the number 1. In the second, x is the code `draw from queue`. The definition uses x in two places, so the code runs twice, and draws two different items.
+
+Closures are what make it possible to define control structures. The kernel's definition of `if` is a single line:
+```
+def at statement: if (test: question) (body: tail using test) = @if(test, body)
+```
+The body must be a closure, because it should run only when the test is true. A `tail` is a closure that can be written in either of the two ways that follow an `if`: as a comma and one statement, or as a block in braces. A `question` is a condition. The word `using` allows the body to refer to anything that the test has given a name to, which will matter when we come to describe objects.
+
+A game can define a control structure of its own from the same parts. CA has no loop that tests its condition at the end, but one can be added in four lines:
+```cas
+use kernel.cai
+def at statement: repeat (body: tail) until (test: closure question) {
+  body
+  unless test, repeat {body} until test
+}
+n is 1
+repeat {
+  say n
+  n += n
+} until n > 10
+```
+```says
+1
+2
+4
+8
+```
+The test is a `closure question`, and not simply a `question`, because it has to be worked out again each time round the loop.
+
+*** Quotes with code in them
+The kernel's definition of a quote is more elaborate than the one at the beginning of this section, because it has to allow for code in square brackets. The opcode `@template` makes a quote out of a list of parts, each of which is either plain text or a closure. The closures are not run when the quote is made. They run whenever the quote is printed, so a quote can be kept in a variable and still be up to date:
+```cas
+use kernel.cai
+gold is 5
+report is "You have [gold] coins[if gold > 5, ", which is plenty"]."
+say report
+gold is 6
+say report
+```
+```says
+You have 5 coins.
+You have 6 coins, which is plenty.
+```
+
+*** Facts
+We saw in the game of blackjack that `is` makes something true when it is written as a statement, and tests whether it is true when it is written as a condition. The kernel arranges this with an opcode called `@fact`:
+```
+def at comparison: (where: closure) is (value) = @fact(@equal(where, value), @poke(@address-of(where), value))
+```
+A `@fact` is given two pieces of code. The first is run in order to test the fact, and here compares two values. The second is run in order to make the fact true, and here stores the value. The opcode `@address-of` finds the place in memory that some code refers to, and `@poke` changes what is stored there.
+
+A `@fact` can also be given a third piece of code, which makes the fact false. A game can use all three to define facts of its own:
+```cas
+use kernel.cai
+def (liquid: closure) is boiling = @fact(liquid > 99, liquid is 100, liquid is 20)
+water is 50
+water is boiling
+say water
+if water is boiling, say "It bubbles."
+water is not boiling
+say water
+```
+```says
+100
+It bubbles.
+20
+```
+The hole has to be a closure, because the definition changes whatever fills it. If the hole took a value, the definition would be given the number 50, and could not know that the number came from the variable `water`.
+
+Most facts do not need `@fact` at all. A definition made out of other facts is a fact already, and can be made true if all of its parts can. Comparisons such as `>` can only be tested, since there would be no way to choose a value, and so a fact that relies on one can only be tested too:
+```cas
+use kernel.cai
+def (liquid) is tepid = liquid > 20 and liquid < 40
+water is 30
+if water is tepid, say "It is lukewarm."
+water is tepid
+```
+```fails
+this can be tested, but not made true
+```
+The `if` is correct, and the error is in the last line.
+
+*** Changing the kernel
+Nothing in the kernel is protected. A definition that begins with `replace def` takes the place of an existing one, and everything that relied on the old definition uses the new one instead. A game set entirely in a thunderstorm might begin:
+```cas
+use kernel.cai
+replace def say (text) = @print-line(uppercase text)
+say "Good morning."
+```
+```says
+GOOD MORNING.
+```
+The new definition does not need to give a level, since it takes on the level of the one that it replaces.
