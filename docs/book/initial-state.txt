@@ -395,3 +395,201 @@ say "Good morning."
 GOOD MORNING.
 ```
 The new definition does not need to give a level, since it takes on the level of the one that it replaces.
+
+** The Standard Library and Alternatives
+Every game in the last section ran from its first line to its last and then stopped. The kernel has no way to wait for the player. A library adds one, along with whatever else its games are likely to have in common.
+
+The standard library is much the largest part of what comes with CA, at a little under two thousand lines with its comments. Most of that is about objects, which are the subject of the next chapter. This section is about the part that turns a program into a game: how a line gets from the player to the code that carries it out. It ends with the choice of library, since the standard one is not the only possibility.
+
+*** Signals
+The program that a game is played in, such as Intfic, is called an interpreter. It shows what the game prints, and collects what the player types. When something happens that the game should know about, the interpreter sends CAVM a signal, which is a short piece of text containing a metacharacter. There are three:
+* `#play-start` is sent once, when play begins.
+* `#command-start`, a line, and then `#command-end` are sent each time the player types a line. If the player types "ring", the signal is `#command-start ring #command-end`.
+* `#status` is sent when the interpreter wants to know what to show in the status line, which is the line that is always in view.
+
+CAVM treats a signal just as it treats a line of source code: it looks for a pattern that fits, and runs the meaning. The only difference is the group. Source code is read with the patterns in `phrase`, and a signal is read with the patterns in a group called `root`. A game that uses only the kernel can therefore respond to the player by adding to `root`:
+```cas
+use kernel.cai
+def in root: #play-start = say "You are in a belfry, holding a rope."
+def in root: #command-start ring #command-end = say "Dong!"
+def in root: #misunderstood (report: symbol) = say "All you can do here is ring."
+```
+```play
+>ring
+Dong!
+>dance
+All you can do here is ring.
+>#play-start
+All you can do here is ring.
+```
+The first definition prints the opening text, which is not included in the examples in this book. The second fits a signal in which the line is the word "ring".
+
+The third is for a signal that comes from CAVM itself. When no pattern in `root` fits what the player typed, CAVM sends `#misunderstood`, followed by a report of what went wrong. The report is a single symbol, like a metacharacter, and a hole of the kind `symbol` accepts one.
+
+In the last command, the player tried to start the game again by typing a signal. It did not work, because the # that a player types is an ordinary character. Only source code can contain a metacharacter, so a player cannot imitate the interpreter.
+
+*** A group for commands
+It would be tedious to write `#command-start` and `#command-end` around every command. The next game writes them once, with a hole between them:
+```cas
+use kernel.cai
+def in root: #command-start (line: closure order) #command-end = line
+def in root: #misunderstood (report: symbol) = say "The bell ringer looks at you blankly."
+def in order: ring = say "Dong!"
+def in order: ring (n: digits) times {
+  repeat @parse-number(n) times, say "Dong!"
+}
+```
+```play
+>ring
+Dong!
+>ring 3 times
+Dong!
+Dong!
+Dong!
+>say 5
+The bell ringer looks at you blankly.
+```
+The hole is of the kind `order`, a group that the game has made up. Whatever the player types has to fit one of the patterns in that group. A new command needs only one more definition, and it can have holes of its own.
+
+The last command shows that the player cannot use the language that the game is written in. The words `say 5` have a meaning in `phrase`, but nothing in `order` leads there, and so CAVM never considers it. A game that did want its players to write code, perhaps in order to test it, could allow that by adding a hole that takes a `phrase`.
+
+The standard library is arranged in the same way. Its group is called `command`, and the pattern in `root` is this:
+```from stdlib/commands.cai
+def in root: #command-start (line: closure command) #command-end = obey @closure(line)
+```
+A game adds to the group with `when typing`, which the library also defines:
+```from stdlib/commands.cai
+def at statement: when typing "(pattern: raw except ")" (body: tail using pattern) = @define("command", pattern, body)
+```
+We met `@define` at the beginning of the chapter, as the opcode behind `def`. The line `when typing "ring", say "Dong!"` is a `def` in the group `command`, with the pattern in quotes and written the way that a player would type it.
+
+*** Turns
+The library does not run a command straight away. The routine called `obey`, in the definition above, takes a turn, which involves several things that every game needs:
+1. If the game is over, it says so, and goes no further.
+2. The opcode `@begin-turn` tells CAVM that this is a point the player can come back to by typing "undo".
+3. The line is kept, in case the player types "again", and the number of turns goes up by one.
+4. The command runs.
+5. Any rules that the game has for the end of a turn are run.
+
+A few commands should not take a turn. The library puts "undo", "restart", "quit", "save", "restore" and "again" in another group, called `always`, which has a pattern of its own in `root`. A game can add to that group too:
+```cas
+use stdlib.cai
+The belfry is a room
+play begins here
+def in always: how many turns = say turns
+when typing "ring", say "Dong!"
+```
+```play
+>ring
+Dong!
+>how many turns
+1
+>how many turns
+1
+>undo
+Undone.
+>how many turns
+0
+```
+Asking twice did not change the answer. It had no effect on "undo" either, which took back the ringing.
+
+*** Lines that can't be read
+The library's pattern for `#misunderstood` prints whatever is returned by the routine `complaint about (report)`. This is one of several routines that are there for games to replace:
+* `introduction` is run when play begins, after the title is printed.
+* `status line` returns the text of the status line.
+* `complaint about (report)` returns the reply to a line that makes no sense.
+
+Replacing one works as it did for the kernel:
+```cas
+use stdlib.cai
+The belfry is a room
+play begins here
+replace def complaint about (report) = "The bats don't understand."
+```
+```play
+>look very hard
+The bats don't understand.
+>sing
+That's not a verb I recognise.
+```
+The second reply still comes from the library, which has several versions of this routine, for different kinds of mistake. The new definition replaced only the most general version, which is used when no other one applies. Each of the others has a condition at the end of its first line, beginning with "when". A game that wants to replace one of those includes the condition:
+```cas more
+replace def complaint about (report) when reason of report is "verb" = "The bats have never heard of doing that."
+```
+```play
+>sing
+The bats have never heard of doing that.
+```
+A mistake can also be more particular than either of these. If the player types "take the moon", the library recognises "take" but can find no moon, and it has another version for that.
+
+*** What else is in it
+The file stdlib.cai contains nothing but `use` lines. The library itself is divided among ten others:
+* `kernel.cai` is described in the last section.
+* `objects.cai` has objects, their properties and classes, and the relations between them.
+* `names.cai` has the first few classes, among them `entity`, `item` and `person`, and declares the player. It also has what is needed to write about an object in a sentence.
+* `descriptions.cai` allows an object to be described instead of named, as in "a lit lamp" or "every card in the deck".
+* `commands.cai` has the patterns for signals, `when typing`, turns, and the commands that don't take one.
+* `actions.cai` has actions, and the rules that say what happens before, during and after one.
+* `parser.cai` lets a command mention objects. It finds the object that the player means, and asks "Which do you mean?" if there are several.
+* `numbers.cai` lets a command mention numbers, in digits or in words.
+* `world.cai` has rooms, doors, containers and the map, and works out what the player can see.
+* `verbs.cai` has the usual actions, such as taking, dropping, opening and going, and the commands for them.
+
+The last two are what make a game a world to walk around in. With all ten, a game that has only declared a room and an object can already be played:
+```cas
+use stdlib.cai
+The belfry is a room
+play begins here
+description "Dusty, and very high up."
+The rope is an item in the belfry
+```
+```play
+>look
+Belfry
+Dusty, and very high up.
+You can see a rope here.
+>take rope
+Taken.
+>inventory
+You are carrying a rope.
+```
+All of these files are ordinary source code. To read them, choose "Open Standard Library" from Lightspeed's command palette while the source of a game is open. It opens a folder with a copy of each file, so nothing done to them there can harm a game. They are full of comments, and are the best place to look for an example of something unusual.
+
+*** Choosing a library
+A game chooses its library in its first line, and there are four choices.
+
+The first is `use stdlib.cai`, which suits any game with places in it. If in doubt, use this one. Nothing in it that a game leaves alone will be noticed by the player, although the usual commands will still be there: a player of our blackjack game can type "inventory", and be told that they are carrying nothing.
+
+The second is `use ministdlib.cai`, the mini standard library, which has the first eight files in the list above and leaves out `world.cai` and `verbs.cai`. There are still objects, commands, turns and rules, but no rooms, and no commands other than the ones in `always`. It suits games of cards, numbers or conversation. Since there are no walls for anything to be behind, the player can see every object:
+```cas
+use ministdlib.cai
+gem is a subclass of item
+polished is an adjective
+The ruby is a gem
+The opal is a gem
+when typing "polish [x: visible]" {
+  x is polished
+  say "[The x] shines."
+  if every gem is polished, say "You have finished."
+}
+```
+```play
+>polish ruby
+The ruby shines.
+>polish opal
+The opal shines.
+You have finished.
+>take ruby
+I don't understand that.
+```
+The third is `use kernel.cai`, as in the belfry at the beginning of this section. The game then has to supply its own patterns for the signals, and decide for itself what a turn is, or whether to have undoing at all. It is more useful for experiments, and for understanding the other two, than for most games.
+
+The fourth is a library of your own. A library is only a file that games use, so one can be made by moving whatever two games have in common into a file with the extension .cai, and saving it in the same folder as the games. It would normally begin by using one of the others:
+```
+use ministdlib.cai
+
+suit, rank and worth are properties
+card is a subclass of entity
+replace def complaint about (report) = "The dealer coughs politely."
+```
+If that were saved as cards.cai, then a game beginning with `use cards.cai` would have the mini standard library, and cards as well.
