@@ -340,7 +340,7 @@ def (x) is one of (class) = @begin-from(@is-instance(x, class), x, 2, [class] jo
 
 The lowest rank is used, and with two of the same rank, the first written:
 
-1. What is in one place, or linked to one object: `dogs in the kennel`, `dogs that are big and in the kennel`, `a ring that Bob uses`.
+1. What is in one place, or linked to one object: `all dogs in the kennel`, `dogs that are big and in the kennel`, `a ring that Bob uses`.
 2. What is of a class: `big dogs`.
 3. Every object, if no part gives a list.
 

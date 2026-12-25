@@ -1934,11 +1934,11 @@ fn a_list_begins_where_its_place_is() {
         ("if some counted dog in the kennel is a room, say 0 else say 1", 2),
         ("if some counted dog is in the kennel and 1 is 1, say 1", 1),
         ("if (count of all counted dogs in the kennel) is 2, say 1", 2),
-        ("if (count of dogs where counted and in the kennel) is 2, say 1", 2),
-        ("if (count of dogs that are counted and in L) is 2, say 1", 2),
+        ("if count of (dogs where counted and in the kennel) is 2, say 1", 2),
+        ("if count of (dogs that are counted and in L) is 2, say 1", 2),
         ("if (count of all counted dogs) is 3, say 1", 3),
         ("if (count of all counted dogs within the den) is 3, say 1", 3),
-        ("if (count of dogs where counted and (big or in the kennel)) is 3, say 1", 3),
+        ("if count of (dogs where counted and it is a dog or big) is 3, say 1", 3),
     ] {
         assert_eq!(says(&format!("{ROOM}{start}{counted}{code}\nsay tried")), format!("1\n{wanted}\n"), "{code}");
     }
@@ -1950,11 +1950,13 @@ fn a_list_begins_where_its_place_is() {
         ("say all favoured dogs", "Spot and Fido"),
         ("say all dogs that are big and favoured", "Fido"),
         ("say all dogs that are favoured and in the kennel", "Spot"),
-        ("say dogs where the pit admires it", "Spot and Rex"),
-        ("say dogs in containers", "Rex and Spot"),
+        ("say dogs where counted and the pit admires it\nsay tried", "Rex and Spot\n2"),
+        ("say all counted dogs that are favoured\nsay tried", "Spot and Fido\n2"),
+        ("say dogs where in containers", "Rex and Spot"),
         ("say all dogs in containers", "Rex and Spot"),
     ] {
-        assert_eq!(says(&format!("{ROOM}{start}{own}{code}")), format!("{wanted}\n"), "{code}");
+        let counted = "tried is a number\ndef (x) is counted {\n  tried += 1\n  true\n}\n";
+        assert_eq!(says(&format!("{ROOM}{start}{counted}{own}{code}")), format!("{wanted}\n"), "{code}");
     }
     // In play it is the latest to arrive first, however it is said
     let source = format!("{start}when typing \"fetch\", move Fido to the kennel\n\
