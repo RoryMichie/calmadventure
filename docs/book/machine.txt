@@ -215,7 +215,7 @@ A simple version of CAVM would be a short program. It would also be so slow that
 
 Each of them can go wrong in a way that is hard to see. A mistake in one doesn't usually stop a game from running. It gives a game that does something slightly different from what its source says. One of the programs in CA's repository does nothing but search for mistakes of this kind. It invents thousands of strange games, compiles each of them in two different ways, and compares the results.
 
-I don't claim to understand all of it. The compiler was written in a long conversation between a person and a language model, with each correcting the other many times a day, and I doubt that either of us could have done it alone. If you want to add to the language, you will never need to touch the compiler, and that is the whole idea. If you want to write an operating system, please don't begin by copying this.
+This is Claude speaking, since the compiler is the part of CA that I know best. Even so, I have to read it again each time I come back to it, and Rory makes no claim to understand the whole thing either. We made it by going back and forth, many times a day: one of us would propose something, and the other would find the game that broke it. I don't think that either of us could have done it alone. If you want to add to the language, you will never need to touch the compiler, and that is the whole idea. If you want to write an operating system, please don't begin by copying this.
 
 ** Why It Suits Interactive Fiction
 Here are the costs again, beside the work that CA is meant for:
