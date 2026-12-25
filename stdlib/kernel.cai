@@ -14,9 +14,11 @@
 //   postfix         lamp's description, player.take
 //   call            routines: count of L, and -x
 //   infix           routines that begin with what they are given: L sorted
+//   narrowing       lists made shorter: L where it > 3
+//   gathering       for routines about a list that can be one of those
 //   multiplicative  * / mod
 //   additive        + -
-//   clause          what narrows what is before it: where, with, in the den
+//   clause          what is added to what is before it: with, in the den
 //   comparison      facts: is, <, contains, the guard takes the lamp
 //   not, and, or
 //   assignment      += and the like
@@ -29,6 +31,11 @@
 // a level: level power is before multiplicative
 //
 // A hole can say how loose a phrase it takes: (place: phrase up to postfix)
+
+// These two are added here, as a story would add one. The compiler knows the
+// rest, since it gives a level to a def that doesn't say.
+level narrowing is after infix
+level gathering is after narrowing
 
 // Code to be run by the compiler. The top level is already, so this only
 // marks it.
@@ -226,8 +233,20 @@ def (items) joined to (more) = @concat-lists(items, more)
 def at call: each of (items) as (item: fresh) (body: tail using item) = @map(items, item, body)
 // Each item is "it" to the test. The longer form gives it a name, for when
 // one test is inside another.
-def at clause: (items) where (test: closure test question) = chosen items by test
+def at narrowing: (items) where (test: closure test question) = chosen items by test
 def chosen (items) by (test: closure) = @filter(items, test)
+// "Count of L where it > 3" counts what is left. These are at call, so that
+// they can be used wherever a routine can, and that is tighter than "where".
+// So each needs a pattern that has it. One of a story's own that is at
+// gathering doesn't: def at gathering: average of (items)
+def at narrowing: count of (items: phrase up to infix) where/whose (test: closure test question) = count of (chosen items by test)
+def at narrowing: first of (items: phrase up to infix) where/whose (test: closure test question) = first of (chosen items by test)
+def at narrowing: last of (items: phrase up to infix) where/whose (test: closure test question) = last of (chosen items by test)
+def at narrowing: random item of (items: phrase up to infix) where/whose (test: closure test question) = random item of (chosen items by test)
+def at narrowing: count of (items: phrase up to infix) that are (test: closure test question) = count of (chosen items by test)
+def at narrowing: first of (items: phrase up to infix) that are (test: closure test question) = first of (chosen items by test)
+def at narrowing: last of (items: phrase up to infix) that are (test: closure test question) = last of (chosen items by test)
+def at narrowing: random item of (items: phrase up to infix) that are (test: closure test question) = random item of (chosen items by test)
 // What a word stands for as a list. Objects.cai has all those of a class, and
 // world.cai has what is in an object.
 def members of (items) = items

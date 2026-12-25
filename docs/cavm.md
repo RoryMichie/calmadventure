@@ -1,6 +1,6 @@
 # The CalmAdventure Virtual Machine
 
-Specification, format 20.
+Specification, format 21.
 
 1. Overview
 2. Statistics
@@ -261,6 +261,7 @@ struct World {
   variables: [value]
   cells: {u64: value}
   properties: [text]              // property names
+  adjectives: {property}          // those that are only true or false
   relations: [Relation]           // see 5.2
   links: {(object, property, object): value}  // values carried by links, see 5.2
   owners: {property: [object]}    // classes a property is restricted to
@@ -589,7 +590,7 @@ Cloning copies only references. Objects and tables are copied when first written
 
 Story files (`.cax`) and saves are the same:
 
-1. The bytes `CalmAdventure 20`, then a newline. The number is the format. Readers must reject any other.
+1. The bytes `CalmAdventure 21`, then a newline. The number is the format. Readers must reject any other.
 2. A Brotli stream.
 
 The decompressed data is a [postcard](https://postcard.jamesmunns.com/wire-format) tuple:
@@ -2155,10 +2156,12 @@ say coins
 ### declare-property
 
 ```
-93  declare-property  name:text -> (property)  [writes]
+93  declare-property  name:text adjective:bool? -> (property)  [writes]
 ```
 
 Creates a property, or finds the existing one, and returns it. Faults if the name belongs to something else.
+
+If `adjective` is true, the property is only for true and false. That makes no difference to what it can hold, but a production of the level `comparison` in `phrase` doesn't match if it compares the property, whether on its own or an object's, with a numeral, a quoted text or an object's name, or has `<`, `>`, `<=` or `>=` in it. The same is so of comparing the result of a production of that level whose only word is `is`, `contains`, `<`, `>`, `<=` or `>=`. So in `count of items where lit > 0` the condition ends at `lit`, and in `count of items where hull > 3 > 0` it ends at `3`.
 
 ```cas
 @declare-property("colour")

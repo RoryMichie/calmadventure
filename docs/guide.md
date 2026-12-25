@@ -376,9 +376,21 @@ ten
 
 A class there means everything of that class. `that are` and `whose` do the same as `where`; use whichever reads best. `it` is the item, for when there is nothing else to call it, as with numbers.
 
-After `count of`, `first of`, `last of`, `random item of`, and the likes of `total worth of`, a class can be described without `all`: `count of flipped cards`, `total worth of cards in the den`. What comes after is done to the result, so `count of flipped cards + 1` is one more than there are.
+After `count of`, `first of`, `last of`, `random item of`, and the likes of `total worth of`, a class can be described without `all`: `count of flipped cards`, `total worth of cards in the den`. What comes after is done to the result, so `count of flipped cards + 1` is one more than there are. The first four can also have any list there with a condition: `count of L where it > 3`.
 
-A condition goes on as far as it can, so put brackets round the whole if something comes after one: `count of (cards where flipped) > 2`.
+A condition goes on as far as it makes sense. An adjective can't be more or less than anything, and nor can a comparison, so `count of cards where flipped > 2` and `count of cards where worth > 3 > 2` both compare the count with 2. Arithmetic does make sense there: `count of cards where worth > 3 + 1` is about cards worth more than 4. For one more than the count, write `(count of cards where worth > 3) + 1`.
+
+To have a routine of your own take a list with a condition, define it at the level `gathering`. It then doesn't need brackets round the list, but does need them round itself in `L without (average of M)`:
+
+```cas
+def at gathering: average of (items) = total of items / count of items
+say average of [1, 5, 9] where it > 3
+say average of [1, 5, 9] + 1
+```
+```says
+7
+6
+```
 
 ### Going through a list
 

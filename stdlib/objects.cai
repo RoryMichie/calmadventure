@@ -6,7 +6,7 @@
 
 def in declaration: (name: fresh) is (article: a-or-an) (class: rest) = @declare-object(name)
 def in declaration: (name: fresh) is a new (value: rest) = @declare-if-set(name)
-def in declaration: (name: fresh) is an adjective = @declare-property(name)
+def in declaration: (name: fresh) is an adjective = @declare-property(name, true)
 def in declaration: (name: fresh) is a property = @declare-property(name)
 def in declaration: (owner: fresh)'s (name: fresh) is (value: rest) = @declare-property(name)
 def in declaration: (name: fresh) is the inverse of (other: rest) = @declare-property(name)
@@ -29,10 +29,13 @@ def at comparison: (object) is also called (word) = @alias(object, word)
 
 // Several at once: suit, rank and worth are properties
 def in declaration: (names: new-properties) are properties
-def in declaration: (names: new-properties) are adjectives
+def in declaration: (names: new-adjectives) are adjectives
 def in new-properties: (name: fresh) = @declare-property(name)
 def in new-properties: (name: fresh), (rest: new-properties) = @declare-property(name)
 def in new-properties: (name: fresh) and (rest: new-properties) = @declare-property(name)
+def in new-adjectives: (name: fresh) = @declare-property(name, true)
+def in new-adjectives: (name: fresh), (rest: new-adjectives) = @declare-property(name, true)
+def in new-adjectives: (name: fresh) and (rest: new-adjectives) = @declare-property(name, true)
 def at statement: (names: properties) are properties = nothing
 def at statement: (names: properties) are adjectives = nothing
 def in properties: (name: property) = @list(name)
@@ -42,10 +45,10 @@ def in properties: (name: property) and (rest: properties) = @concat-lists(@list
 // One that belongs to a class can only be given to objects of that class. For
 // any other object its value is nothing, as it is for any property that hasn't
 // been set. It can be declared again, to give it to another class.
-def in declaration: (name: fresh) is an adjective of (class: rest) = @declare-property(name)
+def in declaration: (name: fresh) is an adjective of (class: rest) = @declare-property(name, true)
 def in declaration: (name: fresh) is a property of (class: rest) = @declare-property(name)
 def in declaration: (names: new-properties) are properties of (class: rest)
-def in declaration: (names: new-properties) are adjectives of (class: rest)
+def in declaration: (names: new-adjectives) are adjectives of (class: rest)
 def at statement: (name: property) is an adjective of (class) = @declare-owner(name, class)
 def at statement: (name: property) is a property of (class) = @declare-owner(name, class)
 def at statement: (names: properties) are properties of (class) {
@@ -226,8 +229,8 @@ def all instances of (class) = @instances(class) where it is not abstract
 replace def members of (items) = if items is an object and items is a class {all instances of items} else {items}
 def in test at primary: (quality: property) = @peek(@property-address(it, quality))
 def in test at comparison: (fact: closure whose phrase) = @run(fact)
-def at clause: (items) that are (test: closure test question) = chosen items by test
-def at clause: (items) whose (test: closure test question) = chosen items by test
+def at narrowing: (items) that are (test: closure test question) = chosen items by test
+def at narrowing: (items) whose (test: closure test question) = chosen items by test
 // A list keeps its own order.
 replace def chosen (items) by (test: closure) {
   if items is an object and items is a class {

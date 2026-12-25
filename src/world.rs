@@ -423,6 +423,9 @@ pub struct World {
     /// unless there is still something that could ask for it.
     pub cells: Rc<BTreeMap<u64, Value>>,
     pub properties: Rc<Vec<String>>,
+    /// The properties that were declared as adjectives, so are only ever
+    /// true or false.
+    pub adjectives: Rc<BTreeSet<u32>>,
     /// Pairs of properties that are kept in step, as location and contents
     /// are.
     pub relations: Rc<Vec<Relation>>,

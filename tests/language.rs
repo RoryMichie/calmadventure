@@ -713,7 +713,9 @@ const BEASTS: &str = "dog is a subclass of item\npuppy is a subclass of dog\nRex
 #[test]
 fn a_class_after_of_is_all_of_it() {
     let start = "use stdlib.cai\nThe den is a room\nplay begins here\nship is a subclass of item\nlit is an adjective\nhull is a property\n\
-        The Wren is a ship in the den\nThe Gull is a ship in the Wren\nthe Gull is lit\nthe Wren's hull is 4\nthe Gull's hull is 9\nL is [5, 6, 7]\n";
+        The Wren is a ship in the den\nThe Gull is a ship in the Wren\nthe Gull is lit\nthe Wren's hull is 4\nthe Gull's hull is 9\nL is [5, 6, 7]\n\
+        def (x) is weak = x's hull < 5\ndef number of ships having (what: property) = 1\ndef at gathering: average of (items) = total of items / count of items\n\
+        def at gathering: average (what: property) of (items) = average of (each of members of items as one, @peek(@property-address(one, what)))\n";
     for (code, wanted) in [
         ("count of ships", "2"),
         ("count of lit ships", "1"),
@@ -732,6 +734,22 @@ fn a_class_after_of_is_all_of_it() {
         ("total hull of lit ships", "9"),
         ("highest hull of ships in the den", "4"),
         ("lowest hull of ships", "4"),
+        // Any list can be narrowed there, and a routine's own words come first
+        ("count of L where it > 5", "2"),
+        ("first of L where it > 5", "6"),
+        ("last of (L sorted)", "7"),
+        ("count of contents of the den where lit", "0"),
+        ("count of ships's contents where lit", "0"),
+        ("count of the Wren's contents that are lit", "1"),
+        ("first of the Wren's contents whose hull > 3", "Gull"),
+        ("contents of the Wren where lit", "Gull"),
+        ("L without first of L", "6 and 7"),
+        ("L where it > 5 and it < 7", "6"),
+        ("count of characters of first of [\"abc\", \"d\"]", "3"),
+        ("average of L", "6"),
+        ("average of L + 1", "7"),
+        ("average of L where it > 5", "6"),
+        ("average hull of ships whose hull > 4", "9"),
         // What can be done to it is still done to the whole
         ("count of ships + 1", "3"),
         ("count of lit ships * 5", "5"),
@@ -746,6 +764,36 @@ fn a_class_after_of_is_all_of_it() {
         assert_eq!(says(&format!("{start}say {code}")).trim_end(), wanted, "{code}");
     }
     assert_eq!(says(&format!("{start}if count of lit ships > 0 and count of ships is 2, say \"yes\"")), "yes\n");
+    // A condition ends at an adjective, as that isn't more or less than anything
+    for test in [
+        "count of ships where lit > 0",
+        "count of ships where lit is 1",
+        "count of ships that are lit < 2",
+        "count of ships where hull > 3 and lit is 1",
+        "count of all ships where lit > 0",
+        "count of ships where weak > 0",
+        "count of contents of the Wren where lit >= 1",
+        "first of ships where lit is the Gull",
+        "count of ships where lit > 0 and count of ships is 2",
+        "average hull of ships where lit > 8",
+        // Nor is a comparison
+        "count of ships where hull > 3 > 1",
+        "count of ships where hull is 4 is 1",
+        "count of ships where its lit > 0",
+        "count of ships where it's lit > 0",
+        "count of ships where it.lit > 0",
+        "count of L where it > 5 < 3",
+        "count of L where it > 5 + 1 is 1",
+        "(count of ships where hull > 0) > 1",
+        "(5 > 3) is true",
+        // A routine that is given an adjective can come to a number
+        "number of ships having lit is 1",
+        "number of ships having lit > 0",
+    ] {
+        assert_eq!(says(&format!("{start}if {test} {{say \"yes\"}} else {{say \"no\"}}")), "yes\n", "{test}");
+    }
+    assert_eq!(says(&format!("{start}say ships where lit is true")), "Gull\n");
+    assert!(error(&format!("{start}if the Wren's lit > 3, say 1")).contains("can't read this from \", say 1"));
     // Something else called that is what it means
     assert_eq!(says(&format!("{start}ships is [1, 2, 3, 4]\nsay count of ships")), "4\n");
     assert_eq!(says(&format!("{start}if true {{\n  let ships be [1, 2, 3]\n  say count of ships\n}}")), "3\n");

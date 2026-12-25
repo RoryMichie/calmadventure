@@ -496,7 +496,8 @@ impl Vm {
             }
             DeclareProperty => {
                 let name = plain_name(&args.text(self)?);
-                match self.world.names.get(&name) {
+                let is_adjective = args.values.next().is_some_and(|value| self.truth(&value));
+                let made = match self.world.names.get(&name) {
                     Some(Entity::Property(id)) => Ok(Value::Property(*id)),
                     Some(_) => fault(format!("\"{name}\" is already something else, so it can't be a property too")),
                     None => {
@@ -511,7 +512,11 @@ impl Vm {
                         Rc::make_mut(&mut self.world.names).insert(name, Entity::Property(id));
                         Ok(Value::Property(id))
                     }
+                };
+                if let (true, Ok(Value::Property(id))) = (is_adjective, &made) {
+                    Rc::make_mut(&mut self.world.adjectives).insert(*id);
                 }
+                made
             }
             DeclareObject => {
                 let written = args.text(self)?;

@@ -250,7 +250,7 @@ Every pattern has a precedence, called its level, which settles questions of thi
 * `infix`: routines whose names begin with a hole, such as `L sorted`
 * `multiplicative`: multiplication and division
 * `additive`: addition and subtraction
-* `clause`: phrases that narrow down what comes before them, such as `where` and `with`
+* `clause`: phrases that add to what comes before them, such as `with`
 * `comparison`: facts, such as `x is 5` and `x > 5`
 * `not`, `and` and `or`: one level each, in that order
 * `assignment`: `+=` and `-=`
@@ -273,7 +273,7 @@ say 2 + 3 * 4
 ```
 The multiplication is now correct, but the last line should have printed 14. The two operators are both at `infix`, and operators at the same level are worked out from left to right, so CAVM added 2 and 3 before multiplying by 4. In the kernel, `(x) * (y)` is at `multiplicative` and `(x) + (y)` is at `additive`.
 
-A game can add a level between two others. The next example adds one for powers, which should be worked out before multiplication:
+A game can add a level between two others. The kernel does this itself: it adds `narrowing` after `infix`, for lists cut down by a condition, such as `L where it > 3`, and `gathering` after that, for routines about a list that may have been cut down in that way. The next example adds one for powers, which should be worked out before multiplication:
 ```cas
 use kernel.cai
 level power is before multiplicative
