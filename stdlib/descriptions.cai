@@ -75,6 +75,20 @@ def in each-of: (what: closure described) (joined: that-is) (test: closure test 
 def in each-of: (what: closure described) whose (test: closure test question) = whatever fits (what and test)
 
 def at call: all (what: each-of question) = what
+
+// After one of these there is no need for "all": count of ships in the den. A
+// class there could only mean everything of that class. Without these, the
+// description would end at the class, as "count of" takes only what binds as
+// tightly as it does, so that 1 can be added to a count.
+def at call: count of (what: each-of question) = count of what
+def at call: first of (what: each-of question) = first of what
+def at call: last of (what: each-of question) = last of what
+def at call: random item of (what: each-of question) = random item of what
+def at call: every (which: property) of (what: each-of question) = each of what as one, @peek(@property-address(one, which))
+def at call: total (which: property) of (what: each-of question) = total of (each of what as one, @peek(@property-address(one, which)))
+def at call: highest (which: property) of (what: each-of question) = highest of (each of what as one, @peek(@property-address(one, which)))
+def at call: lowest (which: property) of (what: each-of question) = lowest of (each of what as one, @peek(@property-address(one, which)))
+
 def at statement: for each/every (what: each-of) (body: tail) = @map(what, body)
 def at statement: for each/every (what: each-of) ((name: fresh)) (body: tail using name) = @map(what, name, body)
 

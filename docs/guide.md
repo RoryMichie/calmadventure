@@ -376,7 +376,9 @@ ten
 
 A class there means everything of that class. `that are` and `whose` do the same as `where`; use whichever reads best. `it` is the item, for when there is nothing else to call it, as with numbers.
 
-The condition goes on as far as it can, so put brackets round the whole if something comes after: `count of (cards where flipped) > 2`.
+After `count of`, `first of`, `last of`, `random item of`, and the likes of `total worth of`, a class can be described without `all`: `count of flipped cards`, `total worth of cards in the den`. What comes after is done to the result, so `count of flipped cards + 1` is one more than there are.
+
+A condition goes on as far as it can, so put brackets round the whole if something comes after one: `count of (cards where flipped) > 2`.
 
 ### Going through a list
 

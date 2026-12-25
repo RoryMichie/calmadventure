@@ -711,6 +711,47 @@ fn versions_are_chosen_by_value() {
 const BEASTS: &str = "dog is a subclass of item\npuppy is a subclass of dog\nRex is a dog\nSpot is a puppy\nThe cat is an item\n";
 
 #[test]
+fn a_class_after_of_is_all_of_it() {
+    let start = "use stdlib.cai\nThe den is a room\nplay begins here\nship is a subclass of item\nlit is an adjective\nhull is a property\n\
+        The Wren is a ship in the den\nThe Gull is a ship in the Wren\nthe Gull is lit\nthe Wren's hull is 4\nthe Gull's hull is 9\nL is [5, 6, 7]\n";
+    for (code, wanted) in [
+        ("count of ships", "2"),
+        ("count of lit ships", "1"),
+        ("count of ships in the den", "1"),
+        ("count of ships within the den", "2"),
+        ("count of the ships within the den", "2"),
+        ("count of ships where lit", "1"),
+        ("count of ships that are lit", "1"),
+        ("count of ships whose hull is 9", "1"),
+        ("count of ships whose hull > 3 and hull < 9", "1"),
+        ("first of ships where lit", "Gull"),
+        ("last of ships", "Gull"),
+        ("random item of lit ships", "Gull"),
+        ("every hull of ships", "4 and 9"),
+        ("total hull of ships", "13"),
+        ("total hull of lit ships", "9"),
+        ("highest hull of ships in the den", "4"),
+        ("lowest hull of ships", "4"),
+        // What can be done to it is still done to the whole
+        ("count of ships + 1", "3"),
+        ("count of lit ships * 5", "5"),
+        ("total hull of ships - 3", "10"),
+        // As it was with "all", and for a list
+        ("count of all ships within the den + 1", "3"),
+        ("total hull of all lit ships", "9"),
+        ("count of L", "3"),
+        ("count of L + 1", "4"),
+        ("last of L", "7"),
+    ] {
+        assert_eq!(says(&format!("{start}say {code}")).trim_end(), wanted, "{code}");
+    }
+    assert_eq!(says(&format!("{start}if count of lit ships > 0 and count of ships is 2, say \"yes\"")), "yes\n");
+    // Something else called that is what it means
+    assert_eq!(says(&format!("{start}ships is [1, 2, 3, 4]\nsay count of ships")), "4\n");
+    assert_eq!(says(&format!("{start}if true {{\n  let ships be [1, 2, 3]\n  say count of ships\n}}")), "3\n");
+}
+
+#[test]
 fn a_version_can_say_instead_at_either_end() {
     let start = "use stdlib.cai\nThe den is a room\nplay begins here\nThe cup is an item in the den\nThe pin is an item in the den\ndef inspect (x) = say \"general\"\n";
     let ways = [
