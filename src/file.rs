@@ -139,6 +139,11 @@ pub fn flat(world: &World) -> Result<Vec<u8>, String> {
     postcard::to_stdvec(&(names, done.written, world.map_err(|e| e.to_string())?)).map_err(|e| e.to_string())
 }
 
+/// Whether two worlds would be saved as the same thing.
+pub fn is_same(one: &World, other: &World) -> bool {
+    flat(one).is_ok_and(|one| flat(other).is_ok_and(|other| one == other))
+}
+
 fn write(world: &World, quality: u32) -> Result<Vec<u8>, String> {
     let mut out = MAGIC.to_vec();
     let mut writer = brotli::CompressorWriter::new(&mut out, 4096, quality, 22);

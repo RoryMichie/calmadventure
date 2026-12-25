@@ -1524,6 +1524,8 @@ What is typed can use everything in the story, but can't declare anything new, s
 
 Nothing else lets the player run code, so leave these out of the game you give people. To keep them apart, put them in a file such as `debug.cai` beside the game, and take out the line `use debug.cai` when it is finished. It makes the story file bigger too, since the compiler can't leave out any of the library.
 
+For your own testing you may not need them. The Executor, in Intfic's debug tools, runs a line of code in any game that was compiled with the tools open.
+
 ## Which to use
 
 * It works something out, or does something simple: a `def`.

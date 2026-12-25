@@ -279,6 +279,69 @@ fn a_line_can_be_tried() {
     });
 }
 
+impl Debugging {
+    /// Run a line in a group, and give what it returned, or why it couldn't
+    /// be run, and what was said.
+    fn execute(&mut self, group: &str, line: &str) -> (String, String) {
+        let (reply, said) = self.0.debug(&json!({ "execute": line, "group": group }));
+        let text = reply.get("text").or(reply.get("error")).unwrap().as_str().unwrap();
+        assert_eq!(reply["said"] == true, said.as_ref().is_some_and(|said| !said.is_empty()));
+        (text.into(), said.unwrap_or_default())
+    }
+}
+
+#[test]
+fn a_line_can_be_run_in_any_group() {
+    debugging(|game| {
+        let nothing = String::new;
+        let groups = game.ask(json!({ "groups": true }));
+        let names: Vec<&str> = groups["groups"].as_array().unwrap().iter().map(|name| name.as_str().unwrap()).collect();
+        assert_eq!(names[0], "phrase");
+        assert!(["always", "command", "root"].iter().all(|name| names.contains(name)), "{names:?}");
+        assert_eq!(groups["whole"], true);
+
+        // Ordinary code, as a statement
+        assert_eq!(game.execute("phrase", "2 + 3 * 4"), ("number, 14".into(), nothing()));
+        assert_eq!(game.execute("phrase", "all items in the den").0, "list, player, lamp, box, Bob");
+        assert_eq!(game.execute("phrase", "say \"Hi. [gold]\""), (nothing(), "Hi. 2\n".into()));
+        assert_eq!(game.0.turn("undo"), "There is nothing to undo.\n");
+        assert_eq!(game.execute("phrase", "gold is 5").1, "");
+        assert_eq!(game.line(&["variable pile", "gold"]), "gold, number, 5");
+        assert_eq!(game.execute("phrase", "gold is 0").1, "You're broke.\n");
+        assert_eq!(game.0.turn("undo"), "Undone.\n");
+        assert_eq!(game.line(&["variable pile", "gold"]), "gold, number, 5");
+        let block = "for each item in the den (x) {x is in the attic}";
+        assert_eq!(game.execute("phrase", block).1, "");
+        assert_eq!(game.line(&below(&LAMP, "location")), "location, object, attic");
+        assert_eq!(game.0.turn("undo"), "Undone.\n");
+
+        // What goes wrong never was
+        assert!(game.execute("phrase", "if gold is 5 {\n gold is 9\n say 1 / 0\n}").0.starts_with("You can't divide by zero"));
+        assert!(game.execute("phrase", "gold is 13").0.starts_with("You can't divide by zero"));
+        assert_eq!(game.line(&["variable pile", "gold"]), "gold, number, 5");
+        assert_eq!(game.execute("phrase", "wibble"), ("I can't read this from \"wibble\".".into(), nothing()));
+        assert_eq!(game.execute("wibble", "look"), ("There is no group called wibble.".into(), nothing()));
+
+        // A command by itself is no turn, and with its signal it is
+        assert_eq!(game.execute("command", "take the lantern").1, "Taken.\n");
+        assert_eq!(game.line(&["variable pile", "turns"]), "turns, number, 0");
+        assert_eq!(game.execute("always", "undo").1, "Undone.\n");
+        assert_eq!(game.line(&below(&LAMP, "location")), "location, object, den");
+        assert_eq!(game.execute("root", "#command-start take the lamp #command-end").1, "Taken.\n");
+        assert_eq!(game.line(&["variable pile", "turns"]), "turns, number, 1");
+        assert_eq!(game.0.turn("drop lamp"), "Dropped.\n");
+        assert!(game.execute("command", "gold is 5").0.starts_with("I can't read this from \"gold is 5\". Expected "));
+        assert_eq!(game.execute("number", "twenty-one").0, "number, 21");
+    });
+    // A story to play has no ordinary code left to read a line with
+    with_stack(|| {
+        let mut game = Debugging::new(STORY, |world| pack(world, false));
+        assert!(!game.ask(json!({ "groups": true }))["groups"].as_array().unwrap().contains(&json!("phrase")));
+        assert_eq!(game.execute("phrase", "gold is 5").0, "This story was compiled without debug tools, so it can't read any code.");
+        assert_eq!(game.execute("command", "take lamp").1, "Taken.\n");
+    });
+}
+
 #[test]
 fn what_nearly_won_says_why_it_lost() {
     with_stack(|| {

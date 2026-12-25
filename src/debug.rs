@@ -22,6 +22,12 @@
 //!   but the last.
 //! * `read`, a line. Gives `nodes`, for how it would be read and what came
 //!   close, without doing any of it.
+//! * `groups`, true. Gives the `groups` that a line can be run in, `phrase`
+//!   first if it is one of them, and `whole`, as `open` does.
+//! * `execute`, a line, to run as a statement, with the `group` to read it
+//!   in, or `phrase` without one. Gives the `text` of what it returned,
+//!   empty if that was nothing, and whether anything was `said`. If it
+//!   changed anything, it is a turn to undo.
 //!
 //! If it can't be done, all it gives is `error`.
 //!
@@ -31,6 +37,7 @@
 
 use crate::code::*;
 use crate::describe::{cut, Describer};
+use crate::file::is_same;
 use crate::matcher::{best, find_choice, plain_name, settled, Matcher, Reading};
 use crate::pattern::char_of;
 use crate::play::Game;
@@ -108,6 +115,8 @@ const MOST_LOOKED_AT: usize = 50_000;
 const NEAREST: usize = 10;
 
 const AUTOMATIC: &str = "automatic";
+/// The group of ordinary code.
+const PHRASE: &str = "phrase";
 
 /// Whether every pattern of a story is still in it.
 fn is_whole(world: &World) -> bool {
@@ -163,6 +172,15 @@ impl Game {
             let (vm, debugger) = (&mut self.vm, &mut self.debugger);
             let keys = aside(vm, |vm| debugger.read(vm, &line));
             return (json!({ "nodes": self.nodes(keys) }), None);
+        }
+        if asked["groups"] == true {
+            return (json!({ "groups": self.groups(), "whole": is_whole(&self.vm.world) }), None);
+        }
+        if let Some(line) = asked["execute"].as_str() {
+            return match self.execute(line, asked["group"].as_str().unwrap_or(PHRASE)) {
+                Ok((returned, said)) => (json!({ "text": returned, "said": !said.is_empty() }), Some(said)),
+                Err(why) => failed(why),
+            };
         }
         if let Some(text) = asked["find"].as_str() {
             let keys = |name: &str| -> Option<Vec<Key>> {
@@ -690,19 +708,76 @@ impl Game {
     /// Something typed as it would be in source: what it comes to, or a
     /// closure of it.
     fn source(&mut self, text: &str, run: bool) -> Result<Value, String> {
+        let stream = self.vm.read_source(text.trim());
+        let node = self.reading(stream, PHRASE, false)?;
+        if run { self.vm.eval(&node, Mode::Evaluate).map_err(told) } else { Ok(Value::Code(Rc::new(Code::of(&node)))) }
+    }
+
+    /// The one reading of a stream in a group. If it is to run at once, it
+    /// is read as a command is, and guards can look at the world.
+    fn reading(&mut self, mut stream: Vec<Sym>, group: &str, runs_now: bool) -> Result<Rc<Node>, String> {
         let vm = &mut self.vm;
-        let mut stream = vm.read_source(text.trim());
         stream.push('\n' as Sym);
         let mut matcher = Matcher::new(Rc::new(stream), Vec::new());
+        matcher.runs_now = runs_now;
         matcher.only(vm, 0);
-        let node = vm.whole(&mut matcher, 0, &"phrase".into(), 0, "", 1).map_err(|why| {
+        vm.whole(&mut matcher, 0, &group.into(), 0, "", 1).map_err(|why| {
             // It has no file to say the line of
             let why = why.trim_start_matches(|c: char| c == ':' || c.is_ascii_digit());
             let why = why.lines().next().unwrap_or(why);
             // Nearly anything can come next in a phrase
-            sentence(why.split(" Expected ").next().unwrap_or(why))
-        })?;
-        if run { vm.eval(&node, Mode::Evaluate).map_err(told) } else { Ok(Value::Code(Rc::new(Code::of(&node)))) }
+            sentence(if group == PHRASE { why.split(" Expected ").next().unwrap_or(why) } else { why })
+        })
+    }
+
+    // Running a line
+
+    /// The groups that a line can be run in, with ordinary code first.
+    fn groups(&self) -> Vec<&str> {
+        let mut groups: Vec<&str> = self.vm.world.groups.iter().filter(|(_, defs)| !defs.is_empty()).map(|(name, _)| &**name).collect();
+        groups.sort_unstable_by_key(|name| (*name != PHRASE, *name));
+        groups
+    }
+
+    /// Run a line as a statement, read with the patterns of a group. Gives
+    /// what it returned, if anything, and what was said.
+    fn execute(&mut self, line: &str, group: &str) -> Result<(String, String), String> {
+        if self.asking.is_some() {
+            return Err("The game is waiting for a file. Choose one first.".into());
+        }
+        if !self.groups().contains(&group) {
+            return Err(if group == PHRASE { "This story was compiled without debug tools, so it can't read any code.".into() } else { format!("There is no group called {group}.") });
+        }
+        let before = self.vm.world.clone();
+        let stream = self.vm.read_source(line.trim());
+        let result = self.reading(stream.clone(), group, true).and_then(|node| {
+            // What asks for the line it is in gets this one
+            let outer = std::mem::replace(&mut self.vm.stream, Rc::new(stream));
+            let result = self.vm.eval(&node, Mode::Assert);
+            self.vm.stream = outer;
+            match result {
+                Err(signal @ Signal::Fault(_)) => Err(told(signal)),
+                result => Ok(result),
+            }
+        });
+        let result = match result {
+            Ok(result) => result,
+            Err(why) => {
+                self.vm.replace_world(before);
+                self.vm.take_output();
+                return Err(why);
+            }
+        };
+        let returned = match &result {
+            Ok(Value::Nothing) | Err(_) => String::new(),
+            Ok(value) => typed(&Describer::new(&self.vm.world), value),
+        };
+        // Undo should have something to take back, and an undo that was run
+        // here is not to take back itself
+        if !matches!(result, Err(Signal::Host(_))) && !is_same(&before, &self.vm.world) {
+            self.keep(before);
+        }
+        Ok((returned, self.finish(result)))
     }
 }
 

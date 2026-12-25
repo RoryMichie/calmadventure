@@ -633,7 +633,9 @@ impl Vm {
             }
             return Err(format!("{file}:{}: I can't read this {stuck}. Expected {}.\n  {}", line_at(matcher, at), wanted.join(", or "), rest(matcher, start)));
         };
-        if let Some(Node::Choice { start, end, options }) = find_choice(&reading.node) {
+        // In play the newest pattern goes first, as `execute` has it
+        let node = if matcher.runs_now { settled(&self.world, &reading.node) } else { reading.node.clone() };
+        if let Some(Node::Choice { start, end, options }) = find_choice(&node) {
             let readings: Vec<String> = options.iter().map(|o| self.describe(o)).collect();
             return Err(format!(
                 "{file}:{}: \"{}\" could mean more than one thing: {}.",
@@ -642,7 +644,7 @@ impl Vm {
                 readings.join("; or ")
             ));
         }
-        self.remember(&reading.node).map_err(|message| format!("{file}:{}: {message}", line_at(matcher, start)))
+        self.remember(&node).map_err(|message| format!("{file}:{}: {message}", line_at(matcher, start)))
     }
 
     fn describe(&self, node: &Node) -> String {
