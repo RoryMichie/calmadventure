@@ -305,6 +305,41 @@ The guards nod off.
 
 With a class, this is about the class and not each object in it. `coins are shiny` makes every coin shiny that hasn't a value of its own, but `if coins are shiny` doesn't look at the coins.
 
+### Facts about several objects
+
+`some`, `every`, `all` and `no` make one fact about any number of objects. So does joining up to four names with `and`, if the verb is `are`:
+
+```cas
+gem is a subclass of item
+lit is an adjective
+The ruby is a gem in the den
+The opal is a gem in the den
+the ruby is lit
+
+if some gem is lit, say "Some are."
+if every gem in the den is lit, say "All are."
+if no gem is lit, say "None are."
+if there is a lit gem, say "There's one."
+if the ruby and the opal are lit, say "Both are."
+
+every gem is lit
+if all gems are lit, say "Now they all are."
+the ruby and the opal are not lit
+if no gem is lit, say "Now none are."
+```
+```says
+Some are.
+There's one.
+Now they all are.
+Now none are.
+```
+
+As a statement, `every`, `each`, `all` and joined names make the fact true of each object, or false with `not`. `no` and `there is` can only be tested. If there aren't any such objects, a fact about every one of them is true.
+
+`every gem is not lit` is about each gem too, so it means that none are. For the other meaning, write `not every gem is lit`.
+
+People are items, and so is the player. `every item in the den is lit` lights them as well, if they are there.
+
 ### Choosing from a list
 
 `where` keeps the items of a list that a condition is true of. The condition is about each item, so there is no need to say what is flipped, or whose worth it is:

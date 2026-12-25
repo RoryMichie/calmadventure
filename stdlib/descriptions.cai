@@ -129,10 +129,44 @@ def at comparison: (what: closure indefinite) (fact: closure its phrase using wh
   @with-it(meant, fact)
   @set-it(meant)
 })
+
+// A fact about each of several: every item in the den is lit. What can come
+// after "every" is what can come after "some". As a statement it is made true
+// of each of them. If there are none, "every" is true. The ones with "all"
+// have a verb, as "all items" is a list if there is none.
+
+def in described at primary: (what: closure sort-of) = @run(what)
+def in described at primary: (what: closure qualified) = @run(what)
+def in described at postfix: (what: closure described up to postfix) (more: closure trait up to postfix) = @and(what, more)
+def in described at clause: (what: closure described) (more: closure trait after postfix) = @and(what, more)
+def in described at clause: (what: closure described after postfix) (more: closure trait up to postfix) = @and(what, more)
+def at comparison: every/each (what: closure described) (fact: closure its phrase) = fact is so of (all instances of entity where what)
+def at comparison: all (what: closure described) are (fact: closure past phrase) = fact is so of (all instances of entity where what)
+def at comparison: all (what: closure described) are not (fact: closure past phrase) = (not fact) is so of (all instances of entity where what)
+def at comparison: no (what: closure described) (fact: closure its phrase) = @equal(@find(all instances of entity, {what and fact}), nothing)
+def at comparison: (fact: closure) is so of (items) = @fact(@equal(@find(items, {not fact}), nothing), @map(items, fact))
+
+// Or of those that are named: the torch and the lamp are lit. It has to be
+// "are", since "flag and the lamp is lit" is two conditions. There can't be a
+// comma, as that could be where an "if" ends.
+
+def in several: (x: phrase up to postfix) and (y: phrase up to postfix) = [x, y]
+def in several: (w: phrase up to postfix) and (x: phrase up to postfix) and (y: phrase up to postfix) = [w, x, y]
+def in several: (v: phrase up to postfix) and (w: phrase up to postfix) and (x: phrase up to postfix) and (y: phrase up to postfix) = [v, w, x, y]
+// Without this, the first of five would be read as a condition of its own,
+// with no error. With it, there are two ways to read them, which is one.
+def in several: (x: phrase up to postfix) and (more: several) = [x] joined to more
+def at comparison: (who: several) are (fact: closure past phrase) = fact is so of only objects of who
+def at comparison: (who: several) are not (fact: closure past phrase) = (not fact) is so of only objects of who
+
+def at comparison: there is (what: closure indefinite) = there is one of (all instances of entity) where @closure(what)
+def at comparison: there is no (what: closure described) = @equal(@find(all instances of entity, what), nothing)
 def at comparison: (x) exists = @is-instance(x, entity)
 def at comparison: (x) is (what: closure indefinite) = @fact(@with-it(x, what))
 def at comparison: (items) contains (what: closure indefinite) = there is one of items where @closure(what)
 // With a verb for a relation: if Bob uses something red
 def at comparison: (x) (how: relating) (what: closure indefinite) = there is one of (linked to x by how) where @closure(what)
 def at comparison: (x) (how: unrelating) (what: closure indefinite) = not (there is one of (linked to x by how) where @closure(what))
-def there is one of (items) where (test) = @not(@equal(@find(items, test), nothing))
+// Not with @not, or the mistake in a statement would be that it can't be made
+// false, when what was written was that it's true.
+def there is one of (items) where (test) = @equal(@equal(@find(items, test), nothing), false)

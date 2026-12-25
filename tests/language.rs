@@ -219,6 +219,45 @@ fn a_fact_that_begins_with_a_word_can_be_denied() {
 }
 
 #[test]
+fn a_fact_can_be_about_each_of_several() {
+    let gems = "The den is a room\nThe attic is a room\nlit is an adjective\nweight is a property\ngem is a subclass of entity\nThe ruby is a gem in the den\nThe opal is a gem in the den\nThe pearl is a gem in the attic\nruby is lit\nruby's weight is 5\nflag is a bool\n";
+    let so = |tests: &[&str]| {
+        let lines: String = tests.iter().map(|test| format!("if {test} {{say 1}} else {{say 0}}\n")).collect();
+        says(&format!("{gems}{lines}")).replace('\n', "")
+    };
+    assert_eq!(so(&["every gem is lit", "each gem is not lit", "all gems are lit", "all gems are not lit", "no gem is lit", "no gems are lit"]), "000000");
+    assert_eq!(so(&["every gem in the attic is lit", "every gem in the attic is not lit", "every lit gem is in the den", "every gem that is lit is in the attic"]), "0110");
+    assert_eq!(so(&["every gem whose weight is 5 is lit", "all gems in the den are in the den", "all lit gems are in the attic", "not every gem is lit"]), "1101");
+    // If there are none, it is true of every one of them
+    assert_eq!(so(&["every gem whose weight is 9 is lit", "no gem whose weight is 9 is lit"]), "11");
+    assert_eq!(so(&["there is a lit gem", "there is not a lit gem", "there is a lit gem in the attic", "there is no lit gem in the attic", "there are no lit gems"]), "10010");
+    // Named ones, which have to be with "are"
+    assert_eq!(so(&["the ruby and the opal are lit", "opal and ruby are lit", "ruby and opal are not lit", "ruby and opal and pearl are in the den", "ruby and opal are in the den"]), "00001");
+    assert_eq!(so(&["flag is false and ruby and opal are in the den", "flag and ruby is lit", "ruby is lit and opal is lit"]), "100");
+    assert_eq!(so(&["ruby and opal and pearl are in the attic", "ruby and ruby and opal and opal are in the den", "ruby and ruby and ruby and opal are lit"]), "010");
+    assert!(error(&format!("{gems}if ruby and ruby and ruby and ruby and opal are lit, say 1")).contains("could mean more than one thing"));
+    // A list is still one
+    assert_eq!(so(&["(all gems that are lit) is empty", "(count of all gems) is 3"]), "01");
+
+    let after = |statement: &str, tests: &str| says(&format!("{gems}{statement}\nsay \"[all gems that are {tests}]\"")).trim_end().to_string();
+    assert_eq!(after("every gem in the den is lit", "lit"), "Ruby and opal");
+    assert_eq!(after("all gems are lit", "lit"), "Ruby, opal, and pearl");
+    assert_eq!(after("all gems are not lit", "lit"), "Nothing");
+    assert_eq!(after("every gem is not lit", "lit"), "Nothing");
+    assert_eq!(after("the opal and the pearl are lit", "lit"), "Ruby, opal, and pearl");
+    assert_eq!(after("ruby and opal are not lit", "lit"), "Nothing");
+    assert_eq!(after("ruby and opal are in the attic", "in the attic"), "Ruby, opal, and pearl");
+    assert!(error(&format!("{gems}no gem is lit")).contains("can be tested, but not made true"));
+    assert!(error(&format!("{gems}there is a lit gem")).contains("can be tested, but not made true"));
+    assert!(error(&format!("{gems}there is no lit gem")).contains("can be tested, but not made true"));
+
+    // In rules, and for a thing that comes true
+    let source = "lit is an adjective\ngem is a subclass of item\nThe ruby is a gem in the den\nThe opal is a gem in the den\n\
+        when every gem becomes lit, say \"All.\"\nafter taking a gem and no gem is lit, say \"Dark.\"\nwhen typing \"rub [x: visible]\", x is lit\n";
+    assert_eq!(play(source, 1, &["take ruby", "rub ruby", "rub opal"]), ["Taken.\nDark.", "", "All."]);
+}
+
+#[test]
 fn def_works_in_a_block() {
     // A command, and undoing that there is one. Its body can use what `let`
     // made, as any closure can
