@@ -2,3 +2,4 @@ front.txt
 about.txt
 initial-state.txt
 objects.txt
+text.txt

@@ -1,0 +1,349 @@
+** Text Substitution
+Most of what a game does is print text, and a good deal of that text can't be written in advance. It depends on which ship is calling, how much fuel is left, or whether the player has looked at the same thing before. In CA, a quote can have code in it, between square brackets, and what the code returns is printed in its place. This is called substitution.
+
+Square brackets have been used in every chapter so far. This one covers them properly: when the code is run, how to print names, how to vary a sentence that is printed many times, and how to make new kinds of brackets. The Wren is here again, but the game in this chapter is a new and smaller one. It begins in the section called "Templates".
+
+** Code in Quotes
+Any expression can go in the brackets:
+```cas
+use stdlib.cai
+hull and fuel are properties
+The Wren is an entity
+the Wren's hull is 250
+the Wren's fuel is 20
+say "Hull [the Wren's hull]. Fuel for [the Wren's fuel / 5] jumps."
+```
+```says
+Hull 250. Fuel for 4 jumps.
+```
+A condition is useful there too, because it can choose between two pieces of text:
+```cas
+use stdlib.cai
+hull and fuel are properties
+The Wren is an entity
+the Wren's hull is 250
+the Wren's fuel is 20
+gauge is "Fuel [the Wren's fuel][if the Wren's fuel < 10, ", which is low"]. The hull is [if the Wren's hull > 200 {"sound"} else {"not what it was"}]."
+say gauge
+the Wren's fuel -= 15
+the Wren's hull -= 100
+say gauge
+```
+```says
+Fuel 20. The hull is sound.
+Fuel 5, which is low. The hull is not what it was.
+```
+The first condition has no `else`. When it is false it returns `nothing`, and `nothing` is printed as no text at all. The comma and the space are inside the inner quote, so they are left out along with the words.
+
+If the value in the brackets begins a sentence, its first letter is made a capital. A routine can return "a small freighter" without knowing where in a sentence it will be used:
+```cas
+use stdlib.cai
+def visitor = "a small freighter"
+say "[visitor] is hailing us. It is [visitor]."
+```
+```says
+A small freighter is hailing us. It is a small freighter.
+```
+
+** Templates
+The code in a quote does not run when the quote is made. It runs each time the quote is printed. A quote with code in it is called a template, and it is still a template when it is kept in a variable, put in a list, or given to a routine. The variable `gauge`, in the last section, was set only once, and printed the fuel as it was each time.
+
+This is usually what a game wants, but not always. Here is the beginning of this chapter's game. The Wren has a log, and each entry should have the day on which it was written:
+```cas
+use stdlib.cai
+story title is "The Wren"
+The bridge is a room
+play begins here
+
+day is 1
+entries is []
+def record (entry) = add "Day [day]. [entry]" to entries
+
+when typing "sleep" {
+  day += 1
+  record "Slept badly."
+  say "You sleep, more or less."
+}
+when typing "read log" {
+  if entries is empty, say "The log is blank."
+  each of entries as entry, say entry
+}
+```
+```play
+>read log
+The log is blank.
+>sleep
+You sleep, more or less.
+>sleep
+You sleep, more or less.
+>read log
+Day 3. Slept badly.
+Day 3. Slept badly.
+```
+The first entry has the wrong day. The list holds two templates, and each has `[day]` in it. When they are printed, both of them find that it is now day 3.
+
+The routine `text of` runs the code in a template at once, and returns plain text that will not change again:
+```cas more
+replace def record (entry) = add text of "Day [day]. [entry]" to entries
+```
+```play
+>sleep
+You sleep, more or less.
+>sleep
+You sleep, more or less.
+>read log
+Day 2. Slept badly.
+Day 3. Slept badly.
+```
+Use a template for text about the present, such as a gauge or a description. Use `text of` for a record of the past.
+
+*** Templates with a blank
+A template can also have a blank in it, to be filled in later. The word `it` marks the blank, and the opcode `@with-it` runs some code with `it` set to a value:
+```cas more
+def (template) for (x) = @with-it(x, {text of template})
+warning is "'Attention, [it]. You are too close. Repeat, [it], you are too close.'"
+when typing "warn [name: rest]", say warning for name
+```
+```play
+>warn gannet
+'Attention, gannet. You are too close. Repeat, gannet, you are too close.'
+>warn unknown vessel
+'Attention, unknown vessel. You are too close. Repeat, unknown vessel, you are too close.'
+```
+The `text of` is needed again here. The word `it` has the value only while the code in `@with-it` is running, so the template has to be turned into text before that is over.
+
+** Names
+Chapter 2 introduced `[the x]` and `[a x]`, which print the name of an object with an article in front of it. The library chooses the article from the line that declared the object. This adds a crew to the game, and some cargo:
+```cas more
+Juno is a person in the bridge
+Juno's pronouns are she
+Pell is a person in the bridge
+The twins are a person in the bridge
+the twins's pronouns are plural
+Some coffee is an item in the bridge
+The orrery is an item in the bridge
+The captain is a person in the bridge
+the captain's article is "the"
+the captain's pronouns are he
+
+when typing "point at [x: visible]" {
+  say "That is [a x]. You are pointing at [the x], and at [the x's] shadow."
+}
+```
+```play
+>point at orrery
+That is an orrery. You are pointing at the orrery, and at the orrery's shadow.
+>point at coffee
+That is some coffee. You are pointing at the coffee, and at the coffee's shadow.
+>point at juno
+That is Juno. You are pointing at Juno, and at Juno's shadow.
+>point at captain
+That is the captain. You are pointing at the captain, and at the captain's shadow.
+>point at twins
+That is some twins. You are pointing at the twins, and at the twins' shadow.
+```
+Each of these is a different case:
+* The orrery was introduced with "The", so it has an article, and `[a x]` picks "a" or "an" by the sound of the name.
+* The coffee was introduced with "Some", so it is "some coffee".
+* Juno was introduced with neither, and never has an article.
+* There is only one captain aboard, and "a captain" would sound as if there were others. Setting the `article` to "the" makes `[a x]` print "the" as well.
+* The twins are one object that stands for two people. Setting the pronouns to `plural` changes more than the pronouns: the article is "some", and the verbs will be plural too.
+
+*** Lists of names
+A list of objects can be printed in two ways. In brackets by itself, it is printed as names without articles. With the word `listed` after it, each name has the article that `[a x]` would give it:
+```cas more
+when typing "inventory of bridge" {
+  let gear be all items in the bridge where it is not a person
+  say "Plain: [gear]."
+  say "Listed: [gear listed]."
+}
+```
+```play
+>inventory of bridge
+Plain: coffee and orrery.
+Listed: some coffee and an orrery.
+```
+
+** Verbs and Pronouns
+Chapter 2 showed that a verb in the brackets agrees with the name before it, and that pronouns are written as forms of "they". With both, one sentence can do for the whole crew:
+```cas more
+def radio check by (who) = say "[The who picks] up the handset[, clears] [their] throat[, and reports] that all is well with [them]."
+when typing "radio check", for each person in the bridge (x), radio check by x
+```
+```play
+>radio check
+You pick up the handset, clear your throat, and report that all is well with you.
+Juno picks up the handset, clears her throat, and reports that all is well with her.
+Pell picks up the handset, clears their throat, and reports that all is well with them.
+The twins pick up the handset, clear their throat, and report that all is well with them.
+The captain picks up the handset, clears his throat, and reports that all is well with him.
+```
+The player is a person in the bridge too, and so takes part.
+
+A verb after a comma, or after a word such as "and" or "but", belongs to whoever had the last verb. The word can also be on its own, as in `[and clears]`. Verbs can be written in whichever form reads better after a name, so `[The who picks]` and `[The who pick]` are the same. After `they`, use the form that goes with "they", as in `[they pick]`.
+
+Pronouns are about whoever was last named in brackets, so take care when a sentence names two people. In `[The who] looks at [the captain] and drops [their] pen`, the pen is the captain's. To say whose it is, put the name in the brackets with the pronoun: `[who.their]`.
+
+*** Pronouns before the name
+A sentence may need a pronoun before it has named anybody. The brackets `[about x]` print nothing, but the pronouns after them are about x:
+```cas more
+when typing "relieve [who: visible]" {
+  say "[about who]Before [they can] object, you have taken [the who's] place at the helm."
+}
+```
+```play
+>relieve juno
+Before she can object, you have taken Juno's place at the helm.
+>relieve twins
+Before they can object, you have taken the twins' place at the helm.
+```
+
+*** Who is speaking
+Agreement makes one sentence fit everybody. When the crew should sound different from each other, the sentences themselves have to be different. A routine that returns text can have versions, as in the last chapter:
+```cas more
+def report from (who) = "'All well,' [the who says]."
+def report from (who) when who is Juno = "'We're not dead,' [the who says], '[one of]which surprises me[or]yet[stopping].'"
+def report from (who) when who is the captain = "[The who grunts]."
+when typing "ask [who: visible]", say report from who
+```
+```play
+>ask pell
+'All well,' Pell says.
+>ask twins
+'All well,' the twins say.
+>ask juno
+'We're not dead,' Juno says, 'which surprises me.'
+>ask juno
+'We're not dead,' Juno says, 'yet.'
+```
+The template that a version returns can use the parameter, which still has its value when the text is printed.
+
+** Text That Varies
+Juno's report has more than one ending. The brackets `[one of]`, `[or]` and `[stopping]` divide the text into choices, and one of them is printed each time. The last brackets say how it is chosen:
+* `[stopping]` prints each in turn, and then the last from then on.
+* `[cycling]` prints each in turn, and then begins again.
+* `[at random]` prints any, but never the same one twice in a row.
+* `[purely at random]` prints any.
+* `[in random order]` prints all of them, in some order, before any is repeated.
+* `[then at random]` prints each in turn, and after that is like `[at random]`.
+* `[sticky random]` picks one at random, and prints that one from then on.
+
+Another pair of brackets is for text that should be printed only once. Everything from `[first time]` to `[only]` is left out after the first time:
+```cas more
+the orrery's description is "[first time]You wouldn't expect to find one of these on a freighter. [only]Its little planets are [one of]turning[or]still turning[or]stuck[stopping]."
+when typing "listen", say "The engines [one of]hum[or]mutter[or]knock twice[at random]."
+```
+```play 3
+>x orrery
+You wouldn't expect to find one of these on a freighter. Its little planets are turning.
+>x orrery
+Its little planets are still turning.
+>x orrery
+Its little planets are stuck.
+>listen
+The engines hum.
+>listen
+The engines knock twice.
+```
+There can be other brackets inside a choice, including another `[one of]`. Each set of choices in the source keeps count for itself. If the same words are needed in two places, and should share one count, put them in a routine and call it from both.
+
+*** An order of your own
+The orders in the list are defined in the kernel, and a game can add to them. This takes two steps. The first is a pattern in the group called `order`, for the brackets themselves. The second is a version of the kernel's routine that makes the choice. This order depends on how bad things are:
+```cas more
+alert is 1
+def in order: [by alert] = "by alert"
+def next choice (order) after (state) of (n) when order is "by alert" = [smaller of alert and n]
+
+when typing "look out", say "The stars are [one of]peaceful[or]rather close together[or]all facing this way[by alert]."
+when typing "worry" {
+  alert += 1
+  say "You worry."
+}
+```
+```play
+>look out
+The stars are peaceful.
+>worry
+You worry.
+>look out
+The stars are rather close together.
+>worry
+You worry.
+>worry
+You worry.
+>look out
+The stars are all facing this way.
+```
+The routine is given the name of the order, what these choices remember from last time, and how many of them there are. It returns a list, which is what they will remember until next time. The first item is the number of the choice to print. This order has no use for the rest, but `[in random order]` keeps the choices that it has yet to print there.
+
+Any `[one of]` in the game can now end in `[by alert]`, and the whole ship will become more nervous together.
+
+** Changing Text
+Text can be taken apart and put together again. The routine `characters of` returns a list with one item for each character, and `joined by` makes a list into text, with something between each item and the next. Between the two, it is a list like any other. The Wren's radio is not a good one:
+```cas more
+def (message) through static = each of characters of message as c {if c is not " " and a random number from 1 to 4 is 1 {"-"} else {c}} joined by ""
+when typing "tune in", say "'This is the Gannet, asking for help,' [one of]says a voice[or]it repeats[stopping]." through static
+```
+```play
+>tune in
+'This is the Ganne-, ask--g -o- he-p,' says a voice-
+>tune in
+'Thi- is t-e Ga-n-t, a-king --r --lp,' it re-e-ts.
+```
+The code in the braces is run for each character, which it calls `c`, and what it returns goes into a new list. About one character in four becomes a hyphen, and spaces are left alone.
+
+The kernel also has `uppercase` and `lowercase`, as in `uppercase message`. Like `characters of`, they run the code in a template first, so what they return is plain text.
+
+** Brackets of Your Own
+Most new brackets need no work. Any routine that returns text can be called in brackets, as `visitor` was at the beginning of the chapter, and so can one with holes, as in `[report from Juno]`. What a routine can't do is apply to the text between two sets of brackets. At present, the whole of a radio message goes through static, including the words that aren't being spoken. It would be better to write `[static]` where the noise begins and `[clear]` where it ends.
+
+Everything that can be in a quote is a pattern in the group `text-part`, and `[first time]` is one of them. A game can add its own in the same way:
+```cas more
+def in text-part-end: [clear]
+def in text-part: [static](parts: many text-part)[clear] = {@template(parts) through static}
+when typing "tune in better", say "[static]'This is the Gannet, asking for help,'[clear] says a voice."
+```
+```play
+>tune in better
+'This is the Ganne-, ask--g -o- he-p,' says a voice.
+```
+The two lines do different things:
+* The group `text-part-end` has the brackets that bring a run of text to an end. This game would work without the first line. But if it had a variable or an adjective called `clear`, CAVM would take `[clear]` for a request to print that, and would never find the end of the static. The line prevents this.
+* The second line is the pattern. The hole takes as many parts as there are before `[clear]`, whether they are plain text or brackets, and `@template` makes them into a quote again. The braces on the right make a closure, so the static is different each time the text is printed.
+
+** Changing Everything
+Almost everything that a game prints goes through the routine `say`, and `say` can be replaced. This is how to change the way that a whole game talks. Suppose that the air on the Wren is running out:
+```cas more
+air is 10
+def (text) with (old) as (new) = each of characters of text as c {if c is old {new} else {c}} joined by ""
+replace def say (text) = @print-line(if air > 0 {text} else {"[text with " " as "... "]"})
+when typing "open the vent" {
+  say "It wasn't a vent."
+  air is 0
+}
+```
+```play
+>ask pell
+'All well,' Pell says.
+>open the vent
+It wasn't a vent.
+>ask pell
+'All... well,'... Pell... says.
+>x orrery
+You... wouldn't... expect... to... find... one... of... these... on... a... freighter.... Its... little... planets... are... turning.
+```
+Neither the report nor the description had to be changed, and nor did the library, which prints the description.
+
+The changed text is in brackets in a quote of its own, although there is nothing else in the quote. That is for the sake of the capital letters. CAVM makes the first letter of a sentence a capital at the moment that the text is printed, and it does that only for text that came from brackets. Text that has been taken apart is plain, and has to be put back in brackets to be treated in this way.
+
+One mistake is worth knowing about. A template can be made to contain itself, as in this line:
+```cas
+use stdlib.cai
+sign is "Keep out"
+sign is "[sign]!"
+say sign
+```
+```fails
+this went too deep; something is probably calling itself for ever
+```
+By the time that the quote is printed, `sign` is the quote itself, and CAVM would never come to the end of it. The remedy is the one from the beginning of the chapter, `sign is text of "[sign]!"`.
