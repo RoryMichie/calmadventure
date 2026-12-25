@@ -386,7 +386,8 @@ impl Vm {
                 }
                 Ok(Value::Nothing)
             }
-            (HostCall::Run, _) => self.part(chunk, first, env, mode),
+            // The rest of what a condition begins from is only for `begins`
+            (HostCall::Run | HostCall::BeginFrom, _) => self.part(chunk, first, env, mode),
             (HostCall::Assert, _) => self.part(chunk, first, env, Mode::Assert),
             (HostCall::CatchStop, _) => match self.part(chunk, first, env, Mode::Assert) {
                 Ok(_) => Ok(Value::Bool(true)),
@@ -394,6 +395,117 @@ impl Vm {
                 Err(signal) => Err(signal),
             },
             _ => self.place_of(chunk, first, env).map(Value::Place),
+        }
+    }
+
+    /// The list that whatever passes a test of `it` has to be in, if the
+    /// test says so with `@begin-from`: the lowest rank, and of those the
+    /// first written. It is found without testing anything, so while this
+    /// looks, `it` is something that no code could have made.
+    pub(crate) fn beginning(&mut self, test: &Code) -> Outcome {
+        const ANYTHING: Value = Value::Place(Place::Cell(u64::MAX));
+        let outer = self.world.it.replace(ANYTHING);
+        self.matching += 1;
+        let env = if test.knowing.is_empty() { test.env.clone() } else { self.knowing(&test.knowing, test.env.clone()) };
+        let found = self.begins(&test.chunk, test.at as usize, &env, &ANYTHING);
+        self.matching -= 1;
+        self.world.it = outer;
+        Ok(found?.map_or(Value::Nothing, |(_, list)| list))
+    }
+
+    /// Where the part of a test at a place begins, and its rank. What can't
+    /// be worked out without knowing what `it` is doesn't say.
+    fn begins(&mut self, chunk: &ChunkRef, at: usize, env: &Env, it: &Value) -> Result<Option<(i64, Value)>, Signal> {
+        self.deeper()?;
+        let depth = self.depth;
+        let found = self.begins_at(chunk, at, env, it);
+        self.depth = depth - 1;
+        match found {
+            Err(Signal::Fault(_)) => Ok(None),
+            found => found,
+        }
+    }
+
+    fn begins_at(&mut self, chunk: &ChunkRef, mut at: usize, env: &Env, it: &Value) -> Result<Option<(i64, Value)>, Signal> {
+        let at = &mut at;
+        match chunk.byte(at) {
+            KNOWING => {
+                let names = chunk.names(at);
+                let env = self.knowing(&names, env.clone());
+                self.begins(chunk, *at, &env, it)
+            }
+            DEFERRED => {
+                chunk.names(at);
+                self.begins(chunk, *at, env, it)
+            }
+            BLOCK if chunk.count(at) == 1 => self.begins(chunk, *at, env, it),
+            ONCE => self.begins(chunk, *at, env, it),
+            PACKET => {
+                chunk.count(at);
+                self.begins(chunk, *at, env, it)
+            }
+            AGAIN => match self.exec(chunk, at, env, Mode::Evaluate)? {
+                Value::Code(code) => self.begins(&code.chunk, code.at as usize, &code.env, it),
+                _ => Ok(None),
+            },
+            op @ (HOLE | HELD | PASSED) => {
+                *at += (op != HOLE) as usize;
+                match local(chunk.name(at), env)?.clone() {
+                    Value::Code(code) => {
+                        let env = if code.knowing.is_empty() { code.env.clone() } else { self.knowing(&code.knowing, code.env.clone()) };
+                        self.begins(&code.chunk, code.at as usize, &env, it)
+                    }
+                    _ => Ok(None),
+                }
+            }
+            CALL => {
+                let index = chunk.count(at);
+                let values = self.all(chunk, at, env)?;
+                let def = self.world.defs[index].clone();
+                match &def.body {
+                    Body::Source { .. } => {
+                        let code = self.code(index).or_else(fault)?;
+                        self.begins(&code, 0, &framed(def.params.clone(), values, None), it)
+                    }
+                    Body::Packet(Value::Code(code)) => self.begins(&code.chunk, code.at as usize, &framed(def.params.clone(), values, code.env.clone()), it),
+                    _ => Ok(None),
+                }
+            }
+            op if op >= HOST => {
+                let call = HostCall::ALL[(op - HOST) as usize];
+                if !matches!(call, HostCall::Run | HostCall::Fact | HostCall::Deed | HostCall::And | HostCall::BeginFrom) {
+                    return Ok(None);
+                }
+                let mut parts = Vec::new();
+                for _ in 0..chunk.count(at) {
+                    let length = chunk.count(at);
+                    parts.push(*at);
+                    *at += length;
+                }
+                match (call, &parts[..]) {
+                    (HostCall::And, [first, second, ..]) => {
+                        let first = self.begins(chunk, *first, env, it)?;
+                        let second = self.begins(chunk, *second, env, it)?;
+                        Ok(match (first, second) {
+                            (Some(first), Some(second)) => Some(if second.0 < first.0 { second } else { first }),
+                            (first, second) => first.or(second),
+                        })
+                    }
+                    (HostCall::BeginFrom, [_, subject, rank, list, ..]) => {
+                        if self.part(chunk, *subject, env, Mode::Evaluate)? != *it {
+                            return Ok(None);
+                        }
+                        let (rank, list) = (self.part(chunk, *rank, env, Mode::Evaluate)?, self.part(chunk, *list, env, Mode::Evaluate)?);
+                        Ok(match (rank, list) {
+                            (Value::Number(rank), list @ Value::List(_)) => Some((rank, list)),
+                            _ => None,
+                        })
+                    }
+                    (_, [first, ..]) => self.begins(chunk, *first, env, it),
+                    _ => Ok(None),
+                }
+            }
+            _ => Ok(None),
         }
     }
 

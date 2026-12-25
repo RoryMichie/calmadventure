@@ -216,7 +216,7 @@ impl Unfolder<'_> {
             ("nothing", []) => Held::Fixed(Value::Nothing),
             ("it", []) => Held::Term(self.it.clone()),
             // What it is to ask it comes first
-            ("run" | "just-happened" | "fact" | "deed", [what, ..]) => {
+            ("run" | "just-happened" | "fact" | "deed" | "begin-from", [what, ..]) => {
                 let held = self.unfold(what, scope);
                 self.run(held)
             }
@@ -303,6 +303,9 @@ impl Unfolder<'_> {
         let fixed = |t: &Rc<Term>| if let Known(Value::Text(text)) = &**t { Some(text.to_string()) } else { None };
         let known = match (name, &args[..]) {
             ("parse-number", [text]) => fixed(text).and_then(|t| t.trim().parse().ok()).map(Value::Number),
+            // Which of two tests a value needs can depend on its type
+            ("type", [of]) => if let Known(value) = &**of { Some(Value::Text(value.type_name().into())) } else { None },
+            ("equal", [a, b]) => fixed(a).zip(fixed(b)).map(|(a, b)| Value::Bool(a == b)),
             ("template", [parts]) => match &**parts {
                 Host(list, parts) if list == "list" => parts.iter().map(fixed).collect::<Option<String>>().map(|t| Value::Text(t.into())),
                 _ => None,

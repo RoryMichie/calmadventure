@@ -76,6 +76,8 @@ host_calls! {
     LinkAddress "link-address", LinkValues "link-values", Path "path",
     // Names in source
     DeclareAlias "declare-alias",
+    // Where to look for what passes a test
+    BeginFrom "begin-from", Beginning "beginning",
 }
 
 use HostCall::*;
@@ -88,7 +90,7 @@ impl HostCall {
     /// Whether it says when its arguments run, and how. These are how
     /// telling something reaches what it is made of.
     pub fn is_form(self) -> bool {
-        matches!(self, If | While | And | Or | Fact | Deed | Not | Run | Assert | CatchStop | AddressOf)
+        matches!(self, If | While | And | Or | Fact | Deed | Not | Run | Assert | CatchStop | AddressOf | BeginFrom)
     }
 
     /// Whether it would change a snapshot, so can't happen while matching.
@@ -128,8 +130,8 @@ impl HostCall {
         match mode {
             Mode::Evaluate => true,
             // These only answer, so there is nothing to tell them
-            Mode::Assert => !matches!(self, Less | Equal | Contains | IsInstance | Or | SearchHistory | WasTrueSince | JustHappened | Find),
-            Mode::Retract => matches!(self, WithIt | Peek | Map),
+            Mode::Assert => !matches!(self, Less | Equal | Contains | IsInstance | Or | SearchHistory | WasTrueSince | JustHappened | Find | Beginning),
+            Mode::Retract => matches!(self, WithIt | Peek | Map | BeginFrom),
         }
     }
 }
@@ -141,7 +143,7 @@ pub fn takes_code(call: HostCall, index: usize, count: usize) -> bool {
         Map | Filter => index + 1 == count,
         Poke | WithIt | Find => index == 1,
         Define => index == 2 || index == 5,
-        Type | FindTriggers | FindPastTriggers | JustHappened | SplitCommand => index == 0,
+        Type | FindTriggers | FindPastTriggers | JustHappened | SplitCommand | Beginning => index == 0,
         Watch | WatchEach => true,
         SearchHistory | Path => index == 3,
         _ => false,
@@ -274,7 +276,7 @@ impl Vm {
 
             Stop => Err(Signal::Stop),
             Panic => fault(args.text(self)?),
-            If | While | And | Or | Fact | Deed | Not | Run | Assert | CatchStop | AddressOf => fault(format!("@{} has to be run as a form", call.name())),
+            If | While | And | Or | Fact | Deed | Not | Run | Assert | CatchStop | AddressOf | BeginFrom => fault(format!("@{} has to be run as a form", call.name())),
 
             Map | Filter => {
                 let items = args.list()?;
@@ -786,6 +788,10 @@ impl Vm {
                     }
                 }
                 Ok(Value::Nothing)
+            }
+            Beginning => {
+                let test = args.code()?;
+                self.beginning(&test)
             }
             // Each way a condition could be true, as a list of what a
             // variable would be and what @trigger-tag says, or nothing for

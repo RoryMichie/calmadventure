@@ -50,7 +50,7 @@ The main loop:
 | | |
 | --- | --- |
 | Core opcodes | 23 (0 to 22) |
-| Host calls | 120 (32 to 151) |
+| Host calls | 122 (32 to 153) |
 | Unassigned | 23 to 31, 152 to 255 |
 | Mean instruction length | 2.2 bytes, immediates included |
 | Deepest expression in the sample stories | 15 |
@@ -3230,4 +3230,46 @@ say the light
 ```
 ```says
 lamp
+```
+
+### 12.16 Where to look
+
+### begin-from
+
+```
+152  begin-from  test subject rank:number list:list -> (any)  [lazy] [retract]
+```
+
+Runs `test` in the current mode and returns its value. The other operands are never executed by this. They are for `beginning`, and say that whenever `test` is true, `subject` is in `list`.
+
+### beginning
+
+```
+153  beginning  test:closure -> (any)  [eval only]
+```
+
+Finds a list that contains every object for which `test` could be true, without testing any. Returns nothing if `test` doesn't give one.
+
+`it` is set to a value that is equal to nothing else, and the code of `test` is searched:
+
+* `begin-from`: if `subject` evaluates to that value, this gives `list` and `rank`. Otherwise it gives nothing.
+* `and`: the operand with the lower rank, or the first if they are equal.
+* `run`, `fact`, `deed`: the first operand.
+* A call is searched in the body of its production, with its operands evaluated as usual. A routine with several versions gives nothing.
+* A hole that holds a closure is searched in the closure, and a block of one expression in the expression.
+* Anything else gives nothing, and so does anything that faults. As during parsing (8.4), the state can't be modified.
+
+```cas
+def (x) is even = @begin-from(x mod 2 is 0, x, 2, [2, 4, 6, 8])
+def (x) is small = @begin-from(x < 4, x, 1, [1, 2, 3])
+say @beginning({it is even})
+say @beginning({it is even and it is small})
+say @type(@beginning({it is even or it is small}))
+say @type(@beginning({5 is small}))
+```
+```says
+2, 4, 6, and 8
+1, 2, and 3
+nothing
+nothing
 ```

@@ -331,7 +331,22 @@ if L contains x    if L contains a card whose worth is 1
 
 What follows `for each` is a class, with adjectives before it and conditions after, or else a new name. Only what the source has said is a class counts as one. `every` is the same as `each`. `in` takes a list, or an object, which stands for its contents.
 
-A condition that puts something in one place begins from what is there, and not from everything of the class: `dogs that are in the kennel`, `dogs where big and in the kennel`. This goes by how it is written, never by which would be quicker, so that the order is always the same: that of the place. With two places it is the first. It can't be done for `in the kennel or big`, `not in the kennel` or `whose owner is Bob`, which go through every dog, in the order they were made. For the last, say `in Bob's belongings`. A list that is narrowed always keeps its own order.
+`some`, `every`, `each`, `all`, `no`, `random`, `for each` and `where` all look for objects in the same way. One part of the condition gives a list to begin from, and each object in it is tested with the whole condition. A part can give one with `@begin-from`, which has the test, the object that is tested, a rank and the list:
+
+```
+def (x) is among (place) = @begin-from(@contains(those in place, x), x, 1, those in place)
+def (x) is one of (class) = @begin-from(@is-instance(x, class), x, 2, [class] joined to @instances(class))
+```
+
+The lowest rank is used, and with two of the same rank, the first written:
+
+1. What is in one place, or linked to one object: `dogs in the kennel`, `dogs that are big and in the kennel`, `a ring that Bob uses`.
+2. What is of a class: `big dogs`.
+3. Every object, if no part gives a list.
+
+The rank is not the level of the pattern. A level is how tightly a pattern groups, and `a dog` and `big` are both `primary`, though only one of them gives a list. Nor does the list used depend on which is shorter, since the objects are found in the order of the list, and that order shouldn't change because something was dropped in the kennel. An order that matters can be asked for with `sorted by`.
+
+Only `and` is looked into. `in the kennel or big`, `not in the kennel` and `whose owner is Bob` go through every dog, in the order they were made. For the last, write `in Bob's belongings`. A list that is narrowed always keeps its own order.
 
 `draw from` takes the first off the list and returns it. `remove` and `without` take away one of what they are given and not all. Those with `worth` in them are for lists of objects, by any property. A list is written on one line.
 

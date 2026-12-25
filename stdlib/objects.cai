@@ -132,7 +132,8 @@ def check (name) is a relation {
 
 def at comparison: (x) (how: relating) (y) = link of x to y by how
 def at comparison: (x) (how: unrelating) (y) = not (link of x to y by how)
-def link of (x) to (y) by (how) = @fact(@contains(linked to x by how, y), {
+def link of (x) to (y) by (how) = @begin-from(linking x to y by how, y, 1, linked to x by how)
+def linking (x) to (y) by (how) = @fact(@contains(linked to x by how, y), {
   if how holds many {
     unless @contains(linked to x by how, y), @append(@property-address(x, how), y)
   } else {
@@ -225,18 +226,47 @@ def all instances of (class) = @instances(class) where it is not abstract
 replace def members of (items) = if items is an object and items is a class {all instances of items} else {items}
 def in test at primary: (quality: property) = @peek(@property-address(it, quality))
 def in test at comparison: (fact: closure whose phrase) = @run(fact)
-def at clause: (items) that are (how: selection question) = chosen items by how
-def at clause: (items) whose (how: selection question) = chosen items by how
-// Of a class, those from where the selection begins, in that order. A list
-// keeps its own order.
-replace def chosen (items) by (how) {
-  if @nth(how, 1) is nothing {
-    @filter(members of items, {@run(@nth(how, 2))})
-  } else if items is an object and items is a class {
-    @filter(@nth(how, 1), {@is-instance(it, items) and it is not abstract})
+def at clause: (items) that are (test: closure test question) = chosen items by test
+def at clause: (items) whose (test: closure test question) = chosen items by test
+// A list keeps its own order.
+replace def chosen (items) by (test: closure) {
+  if items is an object and items is a class {
+    whatever fits (it is one of items and test)
   } else {
-    @filter(items, {@contains(@nth(how, 1), it)})
+    @filter(items, test)
   }
+}
+
+// Where to look for what fits a test. Going through every object there is
+// would do, but a test can say where to begin, with @begin-from. It is given
+// the test, which object the test is of, a rank, and a list that has every
+// object that could pass. @beginning looks for these in a test of "it", in
+// both sides of "and" but not in "or" or "not", and returns the list with the
+// lowest rank, or of those the first that was written. The rest are only
+// tested, so which it is makes no difference to what is found, but it is the
+// order that they are found in.
+//
+//   1  what is in one place, or linked to one object
+//   2  what is of a class
+
+def where to look for (test: closure) {
+  let begun be @beginning(test)
+  if begun is nothing {
+    everything there is
+  } else {
+    only objects of begun where it is not abstract
+  }
+}
+// Names.cai replaces this, since it has the class that everything is of. All
+// that this file looks for is of a class, so it never comes to this.
+def everything there is = []
+def whatever fits (test: closure) = @filter(where to look for test, test)
+def (x) is one of (class) = @begin-from(@is-instance(x, class), x, 2, [class] joined to @instances(class))
+def only objects of (items) {
+  unless items is empty or first of items is an object {
+    @panic("[first of items] isn't an object, so it can't be of a class. To go through a list of anything else, use a name that isn't a class: for each x in L")
+  }
+  items
 }
 
 // Making objects in play. A routine called initialize is run for each object

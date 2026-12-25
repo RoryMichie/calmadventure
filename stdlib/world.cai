@@ -9,7 +9,7 @@ location relates many entities to one entity, with inverse contents, without loo
 
 def location of (object) = object's location
 def contents of (holder) = holder's contents
-def at comparison: (x)'s location is (holder) = @fact(@equal(@peek(@property-address(x, location)), holder), move x to holder)
+def at comparison: (x)'s location is (holder) = @begin-from(@fact(@equal(@peek(@property-address(x, location)), holder), move x to holder), x, 1, holder's contents)
 def at comparison: (x) is in (holder) = x's location is holder
 def at comparison: (x) is on (holder) = x's location is holder
 def at comparison: (x) has (y) = y's location is x
@@ -25,15 +25,27 @@ def remove (object) from play = move object to nothing
 
 // Descriptions with a place in them: someone in the den, a coin on the table
 
-def in trait at clause: in (place: phrase up to postfix) = its location suits place
-def in trait at clause: on (place: phrase up to postfix) = its location suits place
+def in trait at clause: on (place: phrase up to postfix) = it is among place
+def in trait at clause: within (place: phrase up to postfix) = it is somewhere in place
+def in test at primary: on (place: phrase up to call) = it is among place
+def in test at primary: within (place: phrase up to call) = it is somewhere in place
 // An object stands for what is in it: all dogs in the kennel
 replace def those in (place) = if place is nothing or (place is an object and place is not a class) {place's contents} else {members of place}
-def in in-place: on (place: phrase up to call) = it is among place
-def in placed at primary: on (place: phrase up to call) = those in place
-def in placed at comparison: it is on (place: phrase up to call) = those in place
-def in each-of: (what: closure sort-of) on (place: phrase up to call) = @filter(only objects of those in place, what)
-def in each-of: (what: closure sort-of) within (place: phrase up to call) = @filter(everything within place, what)
+// After "in", a class stands for what is in any of it: someone in a room
+def what is in (place) = if place is an object and place is a class {@flatten(each of all instances of place as one, one's contents)} else {those in place}
+replace def (x) is among (place) = @begin-from(@if(@equal(@type(place), "list"), @contains(place, x), x's location suits place), x, 1, what is in place)
+def (x) is somewhere in (place) = @begin-from(x is under place, x, 1, everything within place)
+// The same as being in everything within the place, from the other end
+def (x) is under (place) {
+  let holder be x's location
+  if holder is nothing {
+    false
+  } else if holder is place {
+    true
+  } else {
+    holder is see-through and holder is not a person and holder is under place
+  }
+}
 def at comparison: (x) has (what: closure indefinite) = there is one of x's contents where @closure(what)
 def at comparison: (x) is in (what: closure indefinite) = @fact(@with-it(x's location, what))
 def at comparison: (x) is on (what: closure indefinite) = @fact(@with-it(x's location, what))

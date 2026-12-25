@@ -236,6 +236,8 @@ fn a_fact_can_be_about_each_of_several() {
     assert_eq!(so(&["flag is false and ruby and opal are in the den", "flag and ruby is lit", "ruby is lit and opal is lit"]), "100");
     assert_eq!(so(&["ruby and opal and pearl are in the attic", "ruby and ruby and opal and opal are in the den", "ruby and ruby and ruby and opal are lit"]), "010");
     assert!(error(&format!("{gems}if ruby and ruby and ruby and ruby and opal are lit, say 1")).contains("could mean more than one thing"));
+    // Of a class, without an article
+    assert_eq!(so(&["all gems are entities", "all gems are items", "all gems are not items", "ruby and opal are gems", "ruby and the den are gems", "ruby and opal are not rooms"]), "101101");
     // A list is still one
     assert_eq!(so(&["(all gems that are lit) is empty", "(count of all gems) is 3"]), "01");
 
@@ -1921,6 +1923,39 @@ fn a_list_begins_where_its_place_is() {
         assert_eq!(says(&format!("{ROOM}{start}{code}")), format!("{wanted}\n"), "{code}");
     }
     assert!(error("for each item in [1, 2], say it").contains("1 isn't an object, so it can't be of a class"));
+    // Each form tests only the two dogs in the kennel, and not all three, nor
+    // the ball: "counted" is always true, and counts how often it is asked
+    let counted = "tried is a number\ndef (x) is counted {\n  tried += 1\n  true\n}\nSpot is not big\n";
+    for (code, wanted) in [
+        ("if every counted dog in the kennel is an item, say 1", 2),
+        ("if all counted dogs in the kennel are items, say 1", 2),
+        ("if no counted dog in the kennel is a room, say 1", 2),
+        ("if there is no counted dog in the kennel that is a room, say 1", 2),
+        ("if some counted dog in the kennel is a room, say 0 else say 1", 2),
+        ("if some counted dog is in the kennel and 1 is 1, say 1", 1),
+        ("if (count of all counted dogs in the kennel) is 2, say 1", 2),
+        ("if (count of dogs where counted and in the kennel) is 2, say 1", 2),
+        ("if (count of dogs that are counted and in L) is 2, say 1", 2),
+        ("if (count of all counted dogs) is 3, say 1", 3),
+        ("if (count of all counted dogs within the den) is 3, say 1", 3),
+        ("if (count of dogs where counted and (big or in the kennel)) is 3, say 1", 3),
+    ] {
+        assert_eq!(says(&format!("{ROOM}{start}{counted}{code}\nsay tried")), format!("1\n{wanted}\n"), "{code}");
+    }
+    // A story's own condition can say where to begin, and so can a relation
+    let own = "The pit is an entity\npit's favourites is [Spot, Fido]\n\
+        def (x) is favoured = @begin-from(@contains(pit's favourites, x), x, 1, pit's favourites)\n\
+        admired relates many entities to many dogs\nto admire means admired\npit's admired is [Spot, Rex]\n";
+    for (code, wanted) in [
+        ("say all favoured dogs", "Spot and Fido"),
+        ("say all dogs that are big and favoured", "Fido"),
+        ("say all dogs that are favoured and in the kennel", "Spot"),
+        ("say dogs where the pit admires it", "Spot and Rex"),
+        ("say dogs in containers", "Rex and Spot"),
+        ("say all dogs in containers", "Rex and Spot"),
+    ] {
+        assert_eq!(says(&format!("{ROOM}{start}{own}{code}")), format!("{wanted}\n"), "{code}");
+    }
     // In play it is the latest to arrive first, however it is said
     let source = format!("{start}when typing \"fetch\", move Fido to the kennel\n\
         when typing \"list\", say \"[all dogs in the kennel]; [dogs that are in the kennel]; [dogs where big and in the kennel]\"");

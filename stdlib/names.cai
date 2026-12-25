@@ -5,6 +5,7 @@ entity is a class
 item is a subclass of entity
 gen-actor is a subclass of item
 person is a subclass of gen-actor
+replace def everything there is = all instances of entity
 
 the player is a person
 

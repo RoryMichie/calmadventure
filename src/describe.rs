@@ -142,7 +142,7 @@ impl<'a> Describer<'a> {
             Node::Choice { options, .. } => all(options, ", or "),
             Node::Host { name: HostCall::Template, args } => format!("\"{}\"", args.iter().map(|arg| self.text_of(arg, env, depth + 1)).collect::<String>()),
             // What is asked is the plainest way of saying what is so
-            Node::Host { name: HostCall::Fact | HostCall::Deed | HostCall::Peek | HostCall::AddressOf | HostCall::Run, args } if !args.is_empty() => within(&args[0]),
+            Node::Host { name: HostCall::Fact | HostCall::Deed | HostCall::BeginFrom | HostCall::Peek | HostCall::AddressOf | HostCall::Run, args } if !args.is_empty() => within(&args[0]),
             Node::Host { name, args } => format!("@{}({})", name.name(), all(args, ", ")),
             Node::Call { def, args } => self.call(*def, &|hole| {
                 let (_, Arg::Run(node) | Arg::Unrun(node)) = args.iter().find(|(name, _)| name == hole)?;

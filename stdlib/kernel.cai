@@ -226,16 +226,12 @@ def (items) joined to (more) = @concat-lists(items, more)
 def at call: each of (items) as (item: fresh) (body: tail using item) = @map(items, item, body)
 // Each item is "it" to the test. The longer form gives it a name, for when
 // one test is inside another.
-def at clause: (items) where (how: selection question) = chosen items by how
+def at clause: (items) where (test: closure test question) = chosen items by test
+def chosen (items) by (test: closure) = @filter(items, test)
 // What a word stands for as a list. Objects.cai has all those of a class, and
 // world.cai has what is in an object.
 def members of (items) = items
 def those in (items) = members of items
-
-// A selection is a list of where to begin, if it says, and the test. Only
-// descriptions.cai has any that do say: those in the kennel.
-def in selection: (test: closure test) = @list(nothing, @closure(test))
-def chosen (items) by (how) = @filter(members of items, {@run(@nth(how, 2))})
 
 // What a list is narrowed by: any expressions, joined up. This is a group of
 // its own so that objects.cai can add what is short for a test of "it":

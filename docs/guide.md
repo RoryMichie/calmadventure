@@ -416,7 +416,9 @@ If what follows `for each` isn't a class, it is a new name, and you get everythi
 
 `in the kennel` is what is straight inside it. `within the kennel` is also what can be seen inside those objects.
 
-When you say that something is in one place, only what is in that place is looked at, so `dogs that are in the kennel` is quick even if there are a thousand dogs elsewhere. They come in the order they are in there, which in play is the latest to arrive first.
+When you say that something is in one place, only what is in that place is looked at, so `dogs that are in the kennel` is quick even if there are a thousand dogs elsewhere. They come in the order they are in there, which in play is the latest to arrive first. The same goes for `some dog in the kennel`, `every dog in the kennel`, `no dog in the kennel` and `a random dog in the kennel`. For another order, use `sorted by`.
+
+After `in`, a class stands for every object of that class, so `all dogs in containers` are those straight inside any container.
 
 ### Making objects in play
 
@@ -1336,7 +1338,7 @@ The library is made of routines too, and your game can have its own in place of 
 def status line = "Score: 0"
 ```
 ```fails
-"status line" is already defined at world.cai:193; write "replace def" to take its place
+"status line" is already defined at world.cai:205; write "replace def" to take its place
 ```
 
 `replace def` says that you mean to. The old routine is gone, and everything that called it calls yours, the library included. It is like overriding a method, except that there is no calling the old one. The heading has to be the same as the old one's, and if there is no such routine, that is an error too.

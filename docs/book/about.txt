@@ -18,18 +18,18 @@ Blackjack is a card game for a player and a dealer, each of whom tries to collec
 ```
 
 To play the game, open Lightspeed's command palette and choose "IDE: CalmAdventure". Press Enter to accept the first template, replace the text in the source box with the game, and press F5. One hand might go as follows. The lines that begin with > are typed by the player:
-```play 3
+```play 114
 >bet ten
-You have the six of hearts and the six of clubs: 12.
-The dealer shows the four of clubs.
+You have the eight of spades and the six of hearts: 14.
+The dealer shows the queen of clubs.
 >hit
-You draw the king of clubs.
-You have the king of clubs, the six of hearts, and the six of clubs: 22.
+You draw the king of diamonds.
+You have the king of diamonds, the eight of spades, and the six of hearts: 24.
 Bust! You have 90 chips.
 >undo
 Undone.
 >stand
-The dealer has the king of clubs, the four of clubs, and the jack of hearts: 24.
+The dealer has the king of diamonds, the queen of clubs, and the five of hearts: 25.
 You win! You have 110 chips.
 ```
 The player drew a king, lost, and cheated by typing "undo". Undoing a turn also undoes any random choices made in it, so the next card to be drawn was the king again. The player stood instead, and the dealer drew it and lost. The source has no code for undoing a turn, or for understanding "ten" as a number. Both are provided by the standard library, which the game asks for with the line `use stdlib.cai`.

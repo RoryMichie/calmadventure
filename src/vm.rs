@@ -555,7 +555,7 @@ impl Vm {
                         at = *def;
                         break;
                     }
-                    Node::Host { name, .. } => return matches!(name, HostCall::Fact | HostCall::And | HostCall::Not),
+                    Node::Host { name, .. } => return matches!(name, HostCall::Fact | HostCall::And | HostCall::Not | HostCall::BeginFrom),
                     _ => return false,
                 };
             }
@@ -576,7 +576,7 @@ impl Vm {
             Node::Block(nodes) | Node::List(nodes) => nodes.iter().all(|n| self.settled(n, in_body, depth)),
             Node::Line(_, inner) => self.settled(inner, in_body, depth),
             // Only asking is in question here
-            Node::Host { name: HostCall::Fact | HostCall::Deed, args } => args.first().is_some_and(|n| self.settled(n, in_body, depth)),
+            Node::Host { name: HostCall::Fact | HostCall::Deed | HostCall::BeginFrom, args } => args.first().is_some_and(|n| self.settled(n, in_body, depth)),
             Node::Host { name, args } => name.is_settled() && args.iter().all(|n| self.settled(n, in_body, depth)),
             Node::Call { def, args } => {
                 depth < 20

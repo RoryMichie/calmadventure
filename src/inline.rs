@@ -327,7 +327,7 @@ impl Inliner {
             Node::Again(n) | Node::Once(n) | Node::Later(n) | Node::Line(_, n) => self.is_quiet(vm, n, depth),
             Node::List(nodes) | Node::Block(nodes) => nodes.iter().all(|n| self.is_quiet(vm, n, depth)),
             // Only asking is in question here
-            Node::Host { name: HostCall::Fact | HostCall::Deed, args } => args.first().is_some_and(|n| self.is_quiet(vm, n, depth)),
+            Node::Host { name: HostCall::Fact | HostCall::Deed | HostCall::BeginFrom, args } => args.first().is_some_and(|n| self.is_quiet(vm, n, depth)),
             Node::Host { name, args } => is_quiet_call(*name) && args.iter().all(|n| self.is_quiet(vm, n, depth)),
             Node::Call { def, args } => {
                 depth < 10
@@ -647,6 +647,11 @@ impl Filling<'_> {
             (Fact | Deed, [ask, rest @ ..]) => {
                 let mut ways = vec![(ask, true)];
                 ways.extend(rest.iter().map(|n| (n, false)));
+                self.either(name, &ways, false)?
+            }
+            (BeginFrom, [what, rest @ ..]) => {
+                let mut ways = vec![(what, asked)];
+                ways.extend(rest.iter().map(|n| (n, true)));
                 self.either(name, &ways, false)?
             }
             (Not | Run | Assert | CatchStop | AddressOf, [what]) => vec![self.part(name, what, asked && matches!(name, Not | Run))?],

@@ -250,6 +250,7 @@ impl Checker {
         // The ones that run what they are given
         match (call.name(), args, usage) {
             ("run", [what], _) => return self.part(vm, what, usage, inside),
+            ("begin-from", [what, ..], Use::Run(_)) => return self.part(vm, what, usage, inside),
             ("address-of", [what], _) => return self.check(vm, what, Use::Place, inside),
             ("peek", [of], Use::Place) => return self.check(vm, of, EVALUATE, inside),
             (_, _, Use::Place) => return refused(usage),
