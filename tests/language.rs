@@ -260,6 +260,37 @@ fn a_fact_can_be_about_each_of_several() {
 }
 
 #[test]
+fn it_is_what_the_last_command_was_about() {
+    let source = "polished is an adjective\nThe bell is an item in the den\nThe rag is an item in the den\nThe tin is a container in the den\n\
+        Ada is a person in the den\nAda's pronouns are she\nThe north door is an item in the den\n\
+        when typing \"polish [x: visible]\", say \"([@name(x)])\"\nwhen typing \"dust [x: each visible]\", say \"dust\"\n\
+        when typing \"rub [x: visible] on [y: visible]\", say \"([@name(x)] on [@name(y)])\"\n\
+        def in shiny: bright (x: visible) = x\nwhen typing \"buff [x: shiny]\", say \"([@name(x)])\"\n\
+        when typing \"point [way: directions]\", say \"There.\"\nwhen typing \"hum\", say \"Hm.\"\n";
+    let last = |lines: &[&str]| play(source, 1, lines).pop().unwrap();
+    // Whether it does an action or not
+    assert_eq!(last(&["polish bell", "polish it"]), "(bell)");
+    assert_eq!(last(&["take rag", "polish bell", "polish it"]), "(bell)");
+    assert_eq!(last(&["polish bell", "take rag", "polish it"]), "(rag)");
+    assert_eq!(last(&["polish bell", "take it", "drop it"]), "Dropped.");
+    // The first of two, and "it" in a command is still what it was
+    assert_eq!(last(&["rub rag on bell", "polish it"]), "(rag)");
+    assert_eq!(last(&["polish bell", "rub rag on it"]), "(rag on bell)");
+    assert_eq!(last(&["take rag", "polish tin", "put rag in it", "polish it"]), "(rag)");
+    // The last of several, and one in a pattern of the story's own
+    assert_eq!(last(&["dust bell and rag", "polish it"]), "(rag)");
+    assert_eq!(last(&["buff bright bell", "polish it"]), "(bell)");
+    // Not the player, a direction, or a command with nothing in it
+    for between in ["polish me", "examine me", "point north", "hum", "polish moon"] {
+        assert_eq!(last(&["polish bell", between, "polish it"]), "(bell)", "{between}");
+    }
+    assert_eq!(last(&["polish ada", "polish her"]), "(Ada)");
+    // Undo takes that back too
+    assert_eq!(last(&["polish bell", "polish rag", "undo", "polish it"]), "(bell)");
+    assert_eq!(last(&["polish it"]), "You can't see any such thing.");
+}
+
+#[test]
 fn an_object_is_not_a_condition() {
     let start = "The den is a room\nlit is an adjective\nThe ruby is an item in the den\nThe opal is an item in the den\nkeeper is a variable\n";
     for test in ["ruby", "the ruby or the opal is lit", "ruby and opal is lit", "not ruby", "opal is lit or ruby", "keeper"] {

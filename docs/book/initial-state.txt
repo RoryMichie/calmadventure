@@ -667,6 +667,8 @@ The brass bell gleams.
 Which do you mean, the brass bell or the iron bell?
 >iron
 The iron bell gleams.
+>polish it
+The iron bell gleams.
 >polish the moon
 You can't see any such thing.
 >polish
@@ -679,7 +681,7 @@ In a command, a hole is written in square brackets instead of round ones. Its na
 * `ground` is everything around the player that they aren't carrying.
 * `directions` is north, south and so on.
 
-The game says nothing about how a player might refer to an object, and the library deals with all of it. It ignored "the", and asked a question when two bells would have fitted. It understood the one-word answer, and gave a suitable reply when there was no such object, or when none was mentioned.
+The game says nothing about how a player might refer to an object, and the library deals with all of it. It ignored "the", and asked a question when two bells would have fitted. It understood the one-word answer, remembered what "it" was, and gave a suitable reply when there was no such object, or when none was mentioned.
 
 If the word `each` is put before the name of the scope, the player can also mention several objects at once:
 ```cas more
@@ -711,12 +713,10 @@ when someone has rung, report "[The noun] booms." or "[The actor] rings [the nou
 The rag won't ring.
 >ring brass bell
 The brass bell booms.
->ring it
-The brass bell booms.
 ```
 The first line declares the action, and says that people can do it. From the word "ringing", the library works out "ring", "rings" and "ringing" for itself. It would guess that the past was "ringed", so the second line corrects it.
 
-The command contains no more than `the player rings x`. That is a statement which performs the action. The library keeps a record of the actions that the player has done, which is how it knew what "it" meant. After a command that doesn't lead to an action, such as our `polish`, "it" would still have been the object of the last action.
+The command contains no more than `the player rings x`. That is a statement which performs the action, and the command's part in ringing ends there.
 
 The last two lines are rules. Every action goes through several stages, and a rule can be attached to any of them:
 1. Trying. `when someone tries to ring` runs before anything has happened, and is the place to find out whether the action is possible. The statement `refuse` prints its text and stops the action.
@@ -807,7 +807,7 @@ Ada nods back and adjusts her scarf.
 ```
 In a description, `[they]` is whoever is being described. Everywhere else, it is whoever was last named in square brackets. A name that is written as plain text is not noticed, so a line such as `say "Ada smiles. [They wave]."` could turn out to be about somebody else.
 
-The last command shows the other half of the system. The player can type "her", "him" and "them", and each means the last person to be named who goes by it. The word "it" is different, as we have seen, and means the object of the player's last action.
+The last command shows the other half of the system. The player can type "her", "him" and "them", and each means the last person to be named who goes by it. The word "it" is a little different, and means the object that the player's last command was about. If the command mentioned two, as "lock the door with the key" does, "it" is the first.
 
 *** More than one file
 As a game grows, it can be divided among several files. The main one has the extension .cas, and the others have the extension .cai and are kept in the same folder. The main file names each of the others in a `use` line:

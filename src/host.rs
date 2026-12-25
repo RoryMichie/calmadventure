@@ -78,6 +78,8 @@ host_calls! {
     DeclareAlias "declare-alias",
     // Where to look for what passes a test
     BeginFrom "begin-from", Beginning "beginning",
+    // What the player named
+    CommandObjects "command-objects",
 }
 
 use HostCall::*;
@@ -143,7 +145,7 @@ pub fn takes_code(call: HostCall, index: usize, count: usize) -> bool {
         Map | Filter => index + 1 == count,
         Poke | WithIt | Find => index == 1,
         Define => index == 2 || index == 5,
-        Type | FindTriggers | FindPastTriggers | JustHappened | SplitCommand | Beginning => index == 0,
+        Type | FindTriggers | FindPastTriggers | JustHappened | SplitCommand | CommandObjects | Beginning => index == 0,
         Watch | WatchEach => true,
         SearchHistory | Path => index == 3,
         _ => false,
@@ -170,6 +172,23 @@ fn list(items: Vec<Value>) -> Outcome {
 }
 
 impl Vm {
+    /// The objects the player named in a command, in order. One could be
+    /// in a pattern of the story's own, which is in the command's hole.
+    fn command_objects(&self, line: &Code) -> Vec<Value> {
+        fn look(node: &Node, found: &mut Vec<Value>) {
+            match node {
+                Node::Object(id) => found.push(Value::Object(*id)),
+                Node::Line(_, inner) | Node::Once(inner) => look(inner, found),
+                Node::List(nodes) => nodes.iter().for_each(|n| look(n, found)),
+                Node::Call { args, .. } => args.iter().for_each(|(_, Arg::Run(n) | Arg::Unrun(n))| look(n, found)),
+                _ => {}
+            }
+        }
+        let mut found = Vec::new();
+        look(&line.read(Some(&self.world)), &mut found);
+        found
+    }
+
     /// Take apart a command that was given several things: a list of each
     /// thing with a closure that does the command to it alone. It is nothing
     /// if the command was given one.
@@ -754,6 +773,10 @@ impl Vm {
                 self.execute(stream)
             }
 
+            CommandObjects => {
+                let line = args.code()?;
+                list(self.command_objects(&line))
+            }
             SplitCommand => {
                 let line = args.code()?;
                 self.split_command(&line)

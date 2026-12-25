@@ -10,7 +10,10 @@ replace def obey (line) {
   pending is nothing
   let several be @split-command(line)
   if several is nothing {
-    take a turn to @closure(line)
+    take a turn to {
+      notice objects of @closure(line)
+      line
+    }
   } else if several is empty and not game over {
     say "There is nothing to do that with."
   } else {
@@ -26,11 +29,25 @@ def do each of (several) {
   each of several as one {
     unless game over {
       say "[@name(first of one)]: " without a new line
+      notice objects of last of one
       @catch-stop({@run(last of one)})
       @end-line()
     }
   }
 }
+
+// The first object in a command is what "it" will mean in the next, or "her"
+// and the like, whether or not the command does an action. An action that it
+// does can change that: see perform, in actions.cai.
+def notice objects of (command) {
+  let named be @command-objects(command) where it could be meant by it
+  if named is not empty, notice (first of named)
+}
+def notice (object) {
+  last noun is object
+  @mention(object)
+}
+def (x) could be meant by it = x is an item and x is not player
 
 // How the player says so, where a hole says each: [item: each held]
 

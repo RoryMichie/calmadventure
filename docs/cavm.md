@@ -50,7 +50,7 @@ The main loop:
 | | |
 | --- | --- |
 | Core opcodes | 23 (0 to 22) |
-| Host calls | 122 (32 to 153) |
+| Host calls | 123 (32 to 154) |
 | Unassigned | 23 to 31, 152 to 255 |
 | Mean instruction length | 2.2 bytes, immediates included |
 | Deepest expression in the sample stories | 15 |
@@ -3272,4 +3272,28 @@ say @type(@beginning({5 is small}))
 1, 2, and 3
 nothing
 nothing
+```
+
+### 12.17 What a command is about
+
+### command-objects
+
+```
+154  command-objects  command:closure -> (list)
+```
+
+Returns the objects that the player named in a parsed command, in the order of its parameters. An object named with a pronoun counts, and so does one in a parameter of a production that fills one of the command's own. The command isn't executed.
+
+```cas
+use stdlib.cai
+The den is a room
+play begins here
+The coin is an item in the den
+The lamp is an item in the den
+when typing "rub [x: visible] on [y: visible]", say "Rub."
+replace def obey (line) = say @command-objects(line)
+```
+```play
+>rub coin on the lamp
+coin and lamp
 ```

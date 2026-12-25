@@ -237,7 +237,7 @@ def perform (act) by (who) on (what) and (other) {
   if act is an action {
     unless @is-instance(who, act's performer), @panic("[who] can't do that action")
   }
-  if who is player and what is an item, last noun is what
+  if who is player and what could be meant by it, last noun is what
   if act is an action {
     if what is an item {@mention(what)} else {@mention(who)}
   }
