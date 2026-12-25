@@ -98,11 +98,10 @@ Day 3. Slept badly.
 Use a template for text about the present, such as a gauge or a description. Use `text of` for a record of the past.
 
 *** Templates with a blank
-A template can also have a blank in it, to be filled in later. The word `it` marks the blank, and the opcode `@with-it` runs some code with `it` set to a value:
+A template can also have a blank in it, to be filled in later. The word `it` marks the blank, and the kernel's routine `(template) filled with (x)` puts something there:
 ```cas more
-def (template) for (x) = @with-it(x, {text of template})
 warning is "'Attention, [it]. You are too close. Repeat, [it], you are too close.'"
-when typing "warn [name: rest]", say warning for name
+when typing "warn [name: rest]", say warning filled with name
 ```
 ```play
 >warn gannet
@@ -110,7 +109,7 @@ when typing "warn [name: rest]", say warning for name
 >warn unknown vessel
 'Attention, unknown vessel. You are too close. Repeat, unknown vessel, you are too close.'
 ```
-The `text of` is needed again here. The word `it` has the value only while the code in `@with-it` is running, so the template has to be turned into text before that is over.
+The blank can be used more than once, as it is here, and can be filled with anything that can be printed. Like `text of`, this routine runs the code in the template at once and returns plain text. The variable `warning` is not changed, and still has its blank, ready for the next ship.
 
 ** Names
 Chapter 2 introduced `[the x]` and `[a x]`, which print the name of an object with an article in front of it. The library chooses the article from the line that declared the object. This adds a crew to the game, and some cargo:

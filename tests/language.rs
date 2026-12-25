@@ -711,6 +711,16 @@ fn versions_are_chosen_by_value() {
 const BEASTS: &str = "dog is a subclass of item\npuppy is a subclass of dog\nRex is a dog\nSpot is a puppy\nThe cat is an item\n";
 
 #[test]
+fn a_blank_in_a_template_can_be_filled_in() {
+    let start = "use stdlib.cai\nThe den is a room\nplay begins here\ndog is a subclass of item\nage is a property\nRex is a dog in the den\n\
+        plaque is \"Here lies [it].\"\n";
+    assert_eq!(says(&format!("{start}Rex's age is 3\nsay plaque filled with \"Bob\"\nsay plaque filled with (2 + 3)\nsay \"[The it] is [it's age].\" filled with Rex\nsay plaque filled with \"Ann\"")),
+        "Here lies Bob.\nHere lies 5.\nRex is 3.\nHere lies Ann.\n");
+    // It is text from then on
+    assert_eq!(says(&format!("{start}gold is 5\nnote is \"[it]: [gold]\" filled with \"Gold\"\ngold is 6\nsay note")), "Gold: 5\n");
+}
+
+#[test]
 fn a_class_after_of_is_all_of_it() {
     let start = "use stdlib.cai\nThe den is a room\nplay begins here\nship is a subclass of item\nlit is an adjective\nhull is a property\n\
         The Wren is a ship in the den\nThe Gull is a ship in the Wren\nthe Gull is lit\nthe Wren's hull is 4\nthe Gull's hull is 9\nL is [5, 6, 7]\n\

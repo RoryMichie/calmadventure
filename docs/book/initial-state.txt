@@ -195,7 +195,7 @@ say "It has no end.
 say "This is another line."
 ```
 ```fails
-I can't read this from "This is another line."". Expected joined, or +, or -, or *, or /, or mod, or is, or <.
+I can't read this from "This is another line."". Expected filled, or joined, or +, or -, or *, or /, or mod, or is.
 ```
 The quote that begins on the second line continues to the next quotation mark, which is the one after the `say` on the third line. The words "This is another line" are then outside any quote, and CAVM reports that it can't read them. When an error message complains of words that were meant to be in a quote, a mark is probably missing somewhere above them.
 

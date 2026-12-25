@@ -924,21 +924,20 @@ You have 5 gold.
 
 So a routine that wraps text works on a template without knowing it is one. If it uses it twice, the code runs twice.
 
-A template can also have a blank to fill in. `@with-it` runs some code with `it` as whatever you give it:
+A template can also have a blank to fill in. Write `it` there, and `filled with` fills it in:
 
 ```cas
-def (template) with (x) = @with-it(x, {text of template})
 plaque is "Here lies [it]. [one of]Sadly[or]Finally[stopping]."
 
-say plaque with "Bob"
-say plaque with "Ann"
+say plaque filled with "Bob"
+say plaque filled with "Ann"
 ```
 ```says
 Here lies Bob. Sadly.
 Here lies Ann. Finally.
 ```
 
-Don't leave out the `text of` or its braces: `it` is only Bob until that code is done, so the template has to be rendered by then.
+The result is text that won't change, as from `text of`.
 
 Nearly everything is said with `say`, so replacing it changes how the whole game talks:
 

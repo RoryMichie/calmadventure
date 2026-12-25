@@ -63,6 +63,10 @@ def "(parts: many text-part)" = @template(parts)
 def at statement: say (text) = @print-line(text)
 def say (text) without a new line = @print(text)
 def text of (quote) = @render(quote)
+// Fills in a blank: "Here lies [it]." with "Bob". It is rendered here, since
+// "it" is only Bob until this is done. Only "with" would also be the door with
+// the key.
+def (template) filled with (x) = @with-it(x, {text of template})
 
 // To change what is in a text, take it apart, work on the list, and join it
 // up again. All of these render what they are given first.
