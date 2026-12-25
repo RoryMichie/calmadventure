@@ -332,7 +332,7 @@ impl Vm {
 
     fn part_true(&mut self, chunk: &ChunkRef, at: usize, env: &Env) -> Result<bool, Signal> {
         let value = self.part(chunk, at, env, Mode::Evaluate)?;
-        Ok(self.truth(&value))
+        self.tested(&value)
     }
 
     /// The host calls that say when their arguments run, and how. Each has
@@ -525,7 +525,7 @@ impl Vm {
             let def = self.world.defs[version].clone();
             if let Some(when) = def.when {
                 let fits = self.call(when, values.clone(), Mode::Evaluate)?;
-                if !self.truth(&fits) {
+                if !self.tested(&fits)? {
                     continue;
                 }
             }

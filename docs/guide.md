@@ -338,6 +338,8 @@ As a statement, `every`, `each`, `all` and joined names make the fact true of ea
 
 `every gem is not lit` is about each gem too, so it means that none are. For the other meaning, write `not every gem is lit`.
 
+An object by itself isn't true or false, so testing one is an error. `if the ruby or the opal is lit` is one, as its first half is only `the ruby`. Write `if the ruby is lit or the opal is lit`. To test whether a variable holds an object, write `if keeper exists`.
+
 People are items, and so is the player. `every item in the den is lit` lights them as well, if they are there.
 
 ### Choosing from a list

@@ -96,8 +96,8 @@ impl Vm {
         let result = self.look_at(test);
         self.world.it = outer_it;
         let reads = std::mem::replace(&mut self.reads, outer_reads).unwrap_or_default();
-        let truth = match result {
-            Ok(value) => self.truth(&value),
+        let truth = match result.and_then(|value| self.tested(&value)) {
+            Ok(truth) => truth,
             Err(signal) => {
                 self.watching = None;
                 return Err(signal);

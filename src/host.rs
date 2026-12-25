@@ -291,7 +291,7 @@ impl Vm {
                     };
                     if call == Map {
                         out.push(result);
-                    } else if self.truth(&result) {
+                    } else if self.tested(&result)? {
                         out.push(item.clone());
                     }
                 }
@@ -781,7 +781,7 @@ impl Vm {
                 let (items, test) = (args.list()?, args.next()?);
                 for item in items.iter() {
                     let result = self.run_about(item.clone(), test.clone(), Mode::Evaluate)?;
-                    if self.truth(&result) {
+                    if self.tested(&result)? {
                         return Ok(item.clone());
                     }
                 }
@@ -847,7 +847,7 @@ impl Vm {
                 let result = self.run_code(&test, None, Mode::Evaluate);
                 self.only_current = outer_only;
                 let struck = std::mem::replace(&mut self.struck, outer);
-                truth(self.truth(&result?) && struck)
+                truth(self.tested(&result?)? && struck)
             }
             WasTrueSince => {
                 let Value::Object(object) = args.next()? else { return fault("only objects are remembered, so nothing else can be tested for what it was") };

@@ -258,6 +258,19 @@ fn a_fact_can_be_about_each_of_several() {
 }
 
 #[test]
+fn an_object_is_not_a_condition() {
+    let start = "The den is a room\nlit is an adjective\nThe ruby is an item in the den\nThe opal is an item in the den\nkeeper is a variable\n";
+    for test in ["ruby", "the ruby or the opal is lit", "ruby and opal is lit", "not ruby", "opal is lit or ruby", "keeper"] {
+        let message = error(&format!("{start}keeper is ruby\nif {test}, say 1"));
+        assert!(message.contains("ruby is an object, which can't be true or false"), "{test}: {message}");
+    }
+    let message = error(&format!("{start}say [1, 2] where ruby"));
+    assert!(message.contains("can't be true or false"), "{message}");
+    // Nothing is still false, and "exists" is how to find out
+    assert_eq!(says(&format!("{start}if keeper {{say 1}} else {{say 2}}\nif keeper exists {{say 1}} else {{say 2}}\nkeeper is ruby\nif keeper exists {{say 1}} else {{say 2}}")), "2\n2\n1\n");
+}
+
+#[test]
 fn def_works_in_a_block() {
     // A command, and undoing that there is one. Its body can use what `let`
     // made, as any closure can

@@ -219,6 +219,8 @@ A **cell** holds the current value of a `let` variable. Cells are internal, and 
 
 False: nothing, `false`, `0`, the empty text, the empty list. Everything else is true, including a template that would render as empty.
 
+An object is neither. Testing one faults, wherever the result of a condition is needed: in `if`, `while`, `and`, `or`, `not`, `filter`, `find`, a guard, a rule or a watch. `or` returns its second value untested, so an object there faults only if something then tests it.
+
 ### 4.3 Equality
 
 * Text or template against text or template: compared after rendering.

@@ -418,7 +418,7 @@ impl Vm {
         self.matching += 1;
         let result = self.run_about(Value::Object(object), test, Mode::Evaluate);
         self.matching -= 1;
-        Ok(self.truth(&result?))
+        self.tested(&result?)
     }
 
     /// Run those of some rules whose conditions are true, and give whether
@@ -443,7 +443,7 @@ impl Vm {
             };
             self.named.clear();
             let result = self.run_code(test, None, Mode::Evaluate)?;
-            if self.truth(&result) {
+            if self.tested(&result)? {
                 live.push(Live { test: test.clone(), body: body.clone(), instead: self.truth(instead), named: self.take_named() });
             }
         }
@@ -492,7 +492,7 @@ impl Vm {
             for (slot, value) in slots.iter().zip(&now) {
                 self.world.variables[*slot] = value.clone();
             }
-            if self.truth(&result?) {
+            if self.tested(&result?)? {
                 self.struck |= deed.what == now;
                 self.only_current = only_current;
                 return Ok(true);
@@ -536,7 +536,7 @@ impl Vm {
         }).collect();
         let result = values.and_then(|values| self.call(guard, values, Mode::Evaluate));
         self.matching -= 1;
-        result.map(|value| self.truth(&value))
+        self.tested(&result?)
     }
 
     // Asking about code
@@ -665,6 +665,19 @@ impl Vm {
             Value::List(items) => !items.is_empty(),
             _ => true,
         }
+    }
+
+    /// Whether what a condition came to is true. An object isn't a condition,
+    /// and is nearly always half of one: "the ruby or the opal is lit" is
+    /// read as "the ruby, or the opal is lit".
+    pub fn tested(&self, value: &Value) -> Result<bool, Signal> {
+        if let Value::Object(id) = value {
+            let name = &self.world.objects[*id as usize].name;
+            return fault(format!(
+                "{name} is an object, which can't be true or false. Each side of an \"and\" or an \"or\" needs a condition of its own: {name} is lit or the lamp is lit. To test whether there is an object, use \"exists\": {name} exists"
+            ));
+        }
+        Ok(self.truth(value))
     }
 
     pub fn render(&mut self, value: &Value) -> Result<String, Signal> {
