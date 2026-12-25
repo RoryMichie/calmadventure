@@ -363,8 +363,10 @@ impl Def {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Object {
     pub name: String,
-    /// Declared without an article, as Bob is.
-    pub proper: bool,
+    /// Given a name since it was made. Until then it was declared with an
+    /// article or none, or has its class's name, so a class whose members
+    /// have no article doesn't take away its own.
+    pub renamed: bool,
     pub aliases: Vec<String>,
     pub parent: Option<u32>,
     pub props: BTreeMap<u32, Value>,
@@ -433,6 +435,14 @@ pub struct World {
     /// Classes by their plurals. Anything in `names` hides one, so that a
     /// story can still have a variable called cards.
     pub plurals: Rc<BTreeMap<String, u32>>,
+    /// What objects are also called, and the names of those that are.
+    /// Anything in `names` or `plurals` hides one, and one that is of
+    /// several objects is of no use in source.
+    pub aliases: Rc<BTreeMap<String, Vec<String>>>,
+    /// The properties `name` and `article`, once there are any. The first is
+    /// kept as the name of an object, and not with its properties.
+    pub name: Option<u32>,
+    pub article: Option<u32>,
     /// What `it` is: a thing, or an item of the list being gone through.
     pub it: Option<Value>,
     /// The things named in what has been said or done, the latest last.
@@ -534,19 +544,31 @@ impl World {
             return None;
         }
         let classes: Vec<String> = owners.iter().map(|class| crate::english::plural(&self.objects[*class as usize].name)).collect();
-        let thing = &self.objects[object as usize];
-        let the = if thing.proper { "" } else { "the " };
         Some(format!(
-            "\"{}\" belongs to {}, and {the}{} isn't one",
+            "\"{}\" belongs to {}, and {} isn't one",
             self.properties[property as usize],
             crate::english::list(&classes, "and"),
-            thing.name
+            self.the(object)
         ))
+    }
+
+    /// An object's name for a message: the lamp, or Bob.
+    pub fn the(&self, object: u32) -> String {
+        let name = &self.objects[object as usize].name;
+        let article = self.article.and_then(|article| self.property(object, article));
+        if article.is_some_and(|article| is_empty(&article)) { name.clone() } else { format!("the {name}") }
     }
 
     /// What a name in source stands for.
     pub fn named(&self, name: &str) -> Option<Entity> {
-        self.names.get(name).copied().or_else(|| self.plurals.get(name).map(|class| Entity::Object(*class)))
+        self.names.get(name).copied().or_else(|| self.plurals.get(name).map(|class| Entity::Object(*class))).or_else(|| {
+            let mut objects = self.aliases.get(name)?.iter().filter_map(|of| match self.names.get(of) {
+                Some(Entity::Object(id)) => Some(*id),
+                _ => self.plurals.get(of).copied(),
+            });
+            let first = objects.next()?;
+            objects.all(|other| other == first).then_some(Entity::Object(first))
+        })
     }
 
     /// What a property is called, or a thing used as one.
@@ -579,15 +601,30 @@ impl World {
             let own = self.objects.get(object as usize).and_then(|o| o.props.get(&property)).cloned();
             return own.or_else(|| relation.many[end].then(|| Value::List(Default::default())));
         }
+        if self.name == Some(property) {
+            return self.objects.get(object as usize).map(|o| Value::Text(o.name.as_str().into()));
+        }
         let mut at = Some(object);
         while let Some(id) = at {
-            let object = &self.objects[id as usize];
-            if let Some(value) = object.props.get(&property) {
-                return Some(value.clone());
+            let holder = &self.objects[id as usize];
+            if let Some(value) = holder.props.get(&property) {
+                // A class can say that names in it have no article, which
+                // isn't about "the guard" or a new person
+                let not_meant = self.article == Some(property) && id != object && !self.objects[object as usize].renamed && is_empty(value);
+                return if not_meant { None } else { Some(value.clone()) };
             }
-            at = object.parent;
+            at = holder.parent;
         }
         None
+    }
+}
+
+/// Whether a value is text with nothing in it, without running anything.
+fn is_empty(value: &Value) -> bool {
+    match value {
+        Value::Text(text) => text.is_empty(),
+        Value::Quote { parts, .. } => parts.iter().all(is_empty),
+        _ => false,
     }
 }
 

@@ -74,6 +74,8 @@ host_calls! {
     DeclareOwner "declare-owner", DeclarePlural "declare-plural",
     // Links
     LinkAddress "link-address", LinkValues "link-values", Path "path",
+    // Names in source
+    DeclareAlias "declare-alias",
 }
 
 use HostCall::*;
@@ -96,7 +98,7 @@ impl HostCall {
             DeclareVariable | DeclareIfSet | DeclareProperty | DeclareObject | DeclareVerb | DeclareRelation | Instantiate | SetClass | Poke | Append
                 | Prepend | PopFirst | Remove | SetIt | Rename | Alias | Random | Shuffle | Define | Use | Watch | WatchEach
                 | BeginWatching | RecordAction | PastOf | FixRandomSeed | Undo | Restart | Quit | Save | Restore | Input | DeclareOwner
-                | DeclarePlural
+                | DeclarePlural | DeclareAlias
         )
     }
 
@@ -480,6 +482,11 @@ impl Vm {
                         self.adding_name(&name);
                         Rc::make_mut(&mut self.world.properties).push(name.clone());
                         let id = self.world.properties.len() as u32 - 1;
+                        match &*name {
+                            "name" => self.world.name = Some(id),
+                            "article" => self.world.article = Some(id),
+                            _ => {}
+                        }
                         Rc::make_mut(&mut self.world.names).insert(name, Entity::Property(id));
                         Ok(Value::Property(id))
                     }
@@ -493,7 +500,7 @@ impl Vm {
                 let class = args.object()?;
                 let name = self.world.objects[class as usize].name.clone();
                 self.before_change()?;
-                let id = self.create(&name, false);
+                let id = self.create(&name);
                 self.world.object_mut(id).parent = Some(class);
                 self.created(id)?;
                 Ok(Value::Object(id))
@@ -609,6 +616,11 @@ impl Vm {
                 let class = args.object()?;
                 // What has a plural is a class, which some holes want
                 self.adding_name(&self.world.objects[class as usize].name);
+                // Sword was declared with no article, but it isn't the name
+                // of any one sword, so they aren't to inherit that
+                if let Some(article) = self.world.article.filter(|_| !self.world.plurals.values().any(|c| *c == class)) {
+                    self.world.object_mut(class).props.remove(&article);
+                }
                 match args.values.next() {
                     Some(plural) => {
                         let plural = plain_name(&self.render(&plural)?);
@@ -636,18 +648,28 @@ impl Vm {
             }
             Proper => {
                 let object = args.object()?;
-                truth(self.world.objects[object as usize].proper)
+                let Some(article) = self.world.article else { return truth(false) };
+                let article = self.get(Place::Property(object, article))?;
+                truth(article != Value::Nothing && self.render(&article)?.is_empty())
             }
             Rename => {
-                let object = args.object()?;
-                let name = args.text(self)?;
-                // Whether it is a proper name stays as it was, if not said
-                let proper = args.values.next().map(|proper| self.truth(&proper));
-                self.before_change()?;
-                let renamed = self.world.object_mut(object);
-                renamed.name = name;
-                renamed.proper = proper.unwrap_or(renamed.proper);
-                self.changed(Read::Name(object))?;
+                let (object, name) = (args.object()?, args.next()?);
+                self.rename(object, &name)?;
+                Ok(Value::Nothing)
+            }
+            // What it is of may be further down, so that is only a name yet
+            DeclareAlias => {
+                let object = plain_name(&args.text(self)?);
+                let written = args.text(self)?;
+                // One with something to work out in it is only for play
+                if let Some((alias, _)) = written.trim().strip_prefix('"').and_then(|rest| rest.split_once('"')).filter(|(alias, _)| !alias.contains('[')) {
+                    let alias = plain_name(alias);
+                    self.adding_name(&alias);
+                    let objects = Rc::make_mut(&mut self.world.aliases).entry(alias).or_default();
+                    if !objects.contains(&object) {
+                        objects.push(object);
+                    }
+                }
                 Ok(Value::Nothing)
             }
             Alias => {
@@ -914,10 +936,15 @@ impl Vm {
                 let words: Vec<&str> = written.split_whitespace().collect();
                 let has_article = name.split(' ').count() < words.len();
                 let shown = words[has_article as usize..].join(" ");
-                let id = self.create(&shown, !has_article);
-                // Some milk is not a milk
-                if let (true, "some", Some(Entity::Property(article))) = (has_article, words[0].to_lowercase().as_str(), self.world.names.get("article").copied()) {
-                    self.world.object_mut(id).props.insert(article, Value::Text("some".into()));
+                let id = self.create(&shown);
+                // Bob is not a Bob, and some milk is not a milk
+                let own = match (has_article, words.first().map(|word| word.to_lowercase()).as_deref()) {
+                    (false, _) => Some(""),
+                    (true, Some("some")) => Some("some"),
+                    _ => None,
+                };
+                if let (Some(own), Some(article)) = (own, self.world.article) {
+                    self.world.object_mut(id).props.insert(article, Value::Text(own.into()));
                 }
                 self.adding_name(&name);
                 Rc::make_mut(&mut self.world.names).insert(name, Entity::Object(id));
@@ -942,6 +969,7 @@ impl Vm {
                 self.changed(Read::Variable(id))
             }
             Place::Link(from, key, to) => self.set_link(from, key, to, value),
+            Place::Property(object, key) if self.world.name == Some(key) => self.rename(object, &value),
             Place::Property(object, key) => {
                 // Saying that something isn't so is true of anything
                 if object != NOBODY && !matches!(value, Value::Nothing | Value::Bool(false)) {
@@ -957,8 +985,22 @@ impl Vm {
         }
     }
 
-    fn create(&mut self, name: &str, proper: bool) -> u32 {
-        self.world.objects.push(Rc::new(crate::world::Object { name: name.into(), proper, ..Default::default() }));
+    /// Give an object another name to be shown and typed. Source still has
+    /// the one it was declared with.
+    fn rename(&mut self, object: u32, name: &Value) -> Result<(), Signal> {
+        let name = self.render(name)?;
+        if name.trim().is_empty() {
+            return fault("an object's name can't be empty");
+        }
+        self.before_change()?;
+        let renamed = self.world.object_mut(object);
+        renamed.name = name;
+        renamed.renamed = true;
+        self.changed(Read::Name(object))
+    }
+
+    fn create(&mut self, name: &str) -> u32 {
+        self.world.objects.push(Rc::new(crate::world::Object { name: name.into(), ..Default::default() }));
         self.world.objects.len() as u32 - 1
     }
 }

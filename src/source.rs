@@ -345,8 +345,8 @@ impl Vm {
             // `gold + 1 is 5` is only a question, and `glod + 1` no name
             let plain = name.split(' ').all(|word| word.starts_with(char::is_alphanumeric));
             // `cards is 5` could be read with a class called card, but
-            // means nothing that way
-            let is_new = |vm: &mut Vm| vm.world.plurals.contains_key(&name) || vm.read_whole(input, pos).is_none();
+            // means nothing that way. `n is 5` isn't about north either
+            let is_new = |vm: &mut Vm| vm.world.plurals.contains_key(&name) || vm.world.aliases.contains_key(&name) || vm.read_whole(input, pos).is_none();
             if plain && !self.world.names.contains_key(&name) && is_new(self) {
                 self.world.variables.push(Value::Nothing);
                 left.push((name, pos, self.world.variables.len() as u32 - 1));

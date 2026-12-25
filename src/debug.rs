@@ -717,6 +717,13 @@ fn members(world: &World, class: Option<u32>) -> Vec<Key> {
 
 /// The thing or class that a property of a thing is read from.
 fn whose(world: &World, id: u32, property: u32) -> Option<u32> {
+    if world.name == Some(property) {
+        return Some(id);
+    }
+    // Its class's may not be about it
+    if world.article == Some(property) {
+        world.property(id, property)?;
+    }
     let only_own = world.relation(property).is_some();
     let mut at = Some(id);
     while let Some(id) = at {
@@ -738,7 +745,8 @@ fn in_thing(world: &World, id: u32) -> Vec<Key> {
         properties.extend(more);
         class = object.parent;
     }
-    let mut keys: Vec<Key> = properties.into_iter().map(|property| Key::Held(id, property)).collect();
+    properties.retain(|property| whose(world, id, *property).is_some());
+    let mut keys: Vec<Key> = world.name.into_iter().chain(properties).map(|property| Key::Held(id, property)).collect();
     if !object.aliases.is_empty() {
         keys.push(Key::Called(id));
     }

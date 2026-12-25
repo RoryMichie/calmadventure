@@ -187,9 +187,7 @@ impl Vm {
         let mut left = vec![to];
         while let Some(at) = left.pop() {
             if at == from {
-                let thing = &self.world.objects[from as usize];
-                let the = if thing.proper { "" } else { "the " };
-                return fault(format!("{the}{}'s {} can't lead back to itself", thing.name, self.world.key_name(key)));
+                return fault(format!("{}'s {} can't lead back to itself", self.world.the(from), self.world.key_name(key)));
             }
             if met.insert(at) {
                 left.extend(self.world.related(at, key));

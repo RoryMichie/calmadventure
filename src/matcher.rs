@@ -1320,9 +1320,9 @@ impl Matcher {
                 // A property is seldom named on its own, so a pattern with
                 // its name in is preferred: "x is location of y" isn't the
                 // way called location from y. A class's plural gives way too,
-                // as to a routine called cards
-                let is_plural = matches!(node, Node::Object(_)) && !vm.world.names.contains_key(words);
-                let alone = (is_plural || matches!(node, Node::Literal(_))) as u32;
+                // as to a routine called cards, and so does an alias
+                let is_second = matches!(node, Node::Object(_)) && !vm.world.names.contains_key(words);
+                let alone = (is_second || matches!(node, Node::Literal(_))) as u32;
                 let score = Score { literal: words.len() as u32 - alone, patterns: 1, ..Score::default() };
                 add(found, pos, Reading { end, level: PRIMARY, score, node: Rc::new(node), verb: pos });
             }

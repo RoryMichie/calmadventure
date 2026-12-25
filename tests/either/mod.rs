@@ -43,6 +43,7 @@ pub fn compile_in(folder: PathBuf, source: &str, without_library: bool) -> Compi
         ("what it says", vm.out.clone()),
         ("names", names.join("\n")),
         ("plurals", plurals.join("\n")),
+        ("aliases", format!("{:?}", world.aliases)),
         ("verbs", format!("{:?}", world.verbs)),
         ("definitions", heads),
         ("groups", format!("{:?}", world.groups)),

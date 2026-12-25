@@ -123,6 +123,7 @@ fn packed(world: &World, release: bool, inline: bool, whole: bool) -> Option<Wor
         if release && !names {
             world.names = Rc::default();
             world.plurals = Rc::default();
+            world.aliases = Rc::default();
         }
     }
     if release {

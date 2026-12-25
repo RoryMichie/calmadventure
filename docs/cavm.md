@@ -1,6 +1,6 @@
 # The CalmAdventure Virtual Machine
 
-Specification, format 15.
+Specification, format 20.
 
 1. Overview
 2. Statistics
@@ -50,8 +50,8 @@ The main loop:
 | | |
 | --- | --- |
 | Core opcodes | 23 (0 to 22) |
-| Host calls | 119 (32 to 150) |
-| Unassigned | 23 to 31, 151 to 255 |
+| Host calls | 120 (32 to 151) |
+| Unassigned | 23 to 31, 152 to 255 |
 | Mean instruction length | 2.2 bytes, immediates included |
 | Deepest expression in the sample stories | 15 |
 
@@ -263,6 +263,9 @@ struct World {
   links: {(object, property, object): value}  // values carried by links, see 5.2
   owners: {property: [object]}    // classes a property is restricted to
   plurals: {text: object}         // second names for classes, used if `names` has none
+  aliases: {text: [text]}         // second names for objects, and the names of those, used if neither has one
+  name: property?                 // the property called name, see 5.1
+  article: property?              // the property called article, see 5.1
   it: value?                      // the implicit subject, see 5.4
   mentioned: [object]             // for resolving pronouns, latest last, at most 64
   random: u64                     // random number generator state
@@ -280,7 +283,7 @@ struct World {
 
 struct Object {
   name: text
-  proper: bool                    // a proper name, so takes no article
+  renamed: bool                   // given a name since it was created
   aliases: [text]
   parent: object?                 // its class
   props: {property: value}
@@ -296,6 +299,11 @@ Reading property `p` of object `o`:
 3. If the value is a template with no `it` object, return it with `it` = `o`.
 
 Writing always sets the property on `o` itself. If `owners` has an entry for `p`, writing a value other than nothing or false faults unless `o` is an instance of one of the classes in it, or is one of them.
+
+Two properties are special, once they are declared:
+
+* `name` reads and writes the `name` of the object, not `props`. The value written is rendered first, and faults if it is empty. Writing it sets `renamed`.
+* `article`, if it is found on a class and is empty text, is nothing unless `renamed` is set.
 
 ### 5.2 Relations
 
@@ -576,7 +584,7 @@ Cloning copies only references. Objects and tables are copied when first written
 
 Story files (`.cax`) and saves are the same:
 
-1. The bytes `CalmAdventure 19`, then a newline. The number is the format. Readers must reject any other.
+1. The bytes `CalmAdventure 20`, then a newline. The number is the format. Readers must reject any other.
 2. A Brotli stream.
 
 The decompressed data is a [postcard](https://postcard.jamesmunns.com/wire-format) tuple:
@@ -2162,7 +2170,7 @@ grey
 94  declare-object  name:text -> (object)  [writes]
 ```
 
-Creates an object, or finds the existing one, and returns it. A leading article is removed. If there was none, the object is marked `proper`. Returns nothing if the name belongs to a variable, and faults if it belongs to a property.
+Creates an object, or finds the existing one, and returns it. A leading article is removed. If there was none, the object's `article` is set to empty text, and if it was `some`, to that. Returns nothing if the name belongs to a variable, and faults if it belongs to a property.
 
 ```cas
 say @declare-object("a red pen")
@@ -2343,7 +2351,7 @@ red pen
 105  proper  object:object -> (bool)
 ```
 
-Returns whether the object has a proper name.
+Returns whether the object takes no article, which is when its `article` is empty text (5.1).
 
 ```cas
 The sword is an item
@@ -2357,20 +2365,18 @@ false and true
 ### rename
 
 ```
-106  rename  object:object name:text proper:bool?  [writes]
+106  rename  object:object name:text  [writes]
 ```
 
-Sets the display name, and the `proper` flag if given. The identifier used in source is unaffected.
+Sets the display name, as writing the property `name` does. The identifier used in source is unaffected.
 
 ```cas
 The sword is an item
-@rename(the sword, "Excalibur", true)
+@rename(the sword, "Excalibur")
 say the sword
-say @proper(the sword)
 ```
 ```says
 Excalibur
-true
 ```
 
 ### alias
@@ -2379,7 +2385,7 @@ true
 107  alias  object:object name:text  [writes]
 ```
 
-Adds a name by which the player can refer to the object.
+Adds a name by which the player can refer to the object. For source, see `declare-alias`.
 
 ```cas
 use stdlib.cai
@@ -3199,4 +3205,27 @@ each of @nth(found, 2) as step, say @nth(step, 2)
 60
 York
 Hull
+```
+
+### 12.15 Names in source
+
+### declare-alias
+
+```
+151  declare-alias  object:text written:text  [writes]
+```
+
+Gives an object a second name in source, which is looked up only when nothing else has that name. `object` is the name of the object, which may be declared later. If there is never an object of that name, or if the alias is given to several, the alias means nothing. `written` is the alias as it is in source, in its quotes. If it isn't in quotes, or has a hole in it, this does nothing.
+
+For the player's half, see `alias`. `the lamp is also called "light"` is this in the declaration pass and `alias` as a statement.
+
+```cas
+def in declaration: (object: fresh) aka (word: line) = @declare-alias(object, word)
+def (object) aka (word) = nothing
+The lamp is an item
+the lamp aka "light"
+say the light
+```
+```says
+lamp
 ```

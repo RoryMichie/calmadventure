@@ -248,17 +248,20 @@ deck is a list
 suit, rank and worth are properties
 card's worth is 1
 let c be a new card with suit "hearts", rank "ace" and worth 11
-let s be a new sword called "rusty sword"
-let d be a new dog named "Rex" with age 3
+let s be a new sword with name "rusty sword"
+let d be a new dog with name "Rex", article "" and age 3
+s's name is "blade of doom"
 ```
 
-`called` gives an ordinary name and `named` a proper one, which takes no article.
+`name` and `article` are properties of every object. `name` is what is printed and what the player can type. It can be changed, but it can't be empty, and source goes on using the name an object was declared with. The VM keeps it as the object's own name, not with its other properties, and a new object starts with its class's.
 
 At the top level, `chips is 100` declares a variable if nothing else in the file has that name, wherever in it that is. What follows `is` has to be a value, so `the lmap is lit` is an error and not a new variable. Inside a block, a rule or a routine, an unknown name is always an error. `gold is a number` declares one too, starting at 0; the types say only what a variable starts as. A property given to a class is inherited by everything of that class.
 
 `suit is a property of cards`, or `wild is an adjective of animals`, says which class one belongs to. Giving it to anything else is an error, when the story is compiled if it is done there, and otherwise in play. Reading it is never an error, and nor is retracting it: `the mat's suit` is nothing, and `the mat is not wild` changes nothing. It can be said more than once, for several classes. In the library, `open`, `openable`, `locked`, `lockable`, `fixed`, `scenery`, `edible` and `matching key` belong to items.
 
 A class can be called by its plural wherever its name could be, unless something else has that name: a variable, object, routine or hole does. It is worked out from the name, and `the plural of octopus is octopodes` adds another.
+
+`the large bedroom is also called "bedroom"` gives an object a second name, for the player and for source, above that line as well as below it. In source it gives way as a plural does, so a story can have a variable `n` though north is also called that. A name that several objects are called by this is only for the player. Source never takes part of a name for the whole, or declaring a small bedroom would change what `bedroom` meant elsewhere. One made in play, or with a hole in it, is only for the player too.
 
 ```
 owner relates many items to one person, with inverse belongings
@@ -299,7 +302,9 @@ A closure or template that uses a `let` can outlive the block, and still finds i
 
 `@mention(x)` notes that something has been named, and `@mentioned()` lists what has, the latest first. `[the x]`, `[a x]` and pronouns all do it. So does an action, with what it is done to or else who does it, and a quote read from a property, with the object it was read from. `[they]` is the first in the list. Typed pronouns are the first that fits and is in the right place, except that `it` is what the player last did something to.
 
-Pronouns are kept in the property `pronouns`, as the name of a set or a list of five. `article` holds what comes before a name in place of `a` or `an`, and declaring `some milk` sets it. Both can be given to a class.
+Pronouns are kept in the property `pronouns`, as the name of a set or a list of five. `article` holds what comes before a name in place of `a` or `an`, and declaring `some milk` sets it. `""` is for no article at all, `the` included, and declaring `Bob` sets that. Both can be given to a class.
+
+A class whose article is `""`, as `person`'s is, only says so of objects that are given a name after they are made. `a new person with name "Ada"` is Ada, but `The guard is a person` is still the guard, and `a new person` is a person. For a captain, say `with name "captain" and article nothing`.
 
 `[about x]` mentions `x` and prints nothing.
 

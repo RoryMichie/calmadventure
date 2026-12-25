@@ -429,11 +429,52 @@ fn things_can_be_made_with_properties_and_listed_by_them() {
 
 #[test]
 fn a_thing_made_in_play_can_be_given_a_name() {
-    let source = "dog is a subclass of item\nsword is a subclass of item\nage is a property\ndef initialize (x) when x is a dog = say \"Here is [the x], [its age].\"\ndef initialize (x) when x is a sword = say \"Here is [the it].\"\nwhen typing \"buy [words: rest]\", move (a new dog named words with age 1 + 2) to the den\nwhen typing \"forge\", move (a new sword called \"rusty sword\") to the den\nwhen typing \"smith\", move (a new sword called \"old [\"iron\"] sword\" with age 9) to the den\nwhen typing \"adopt\", move (a new dog named \"Fido\") to the den";
+    let source = "dog is a subclass of item\nsword is a subclass of item\nage is a property\ndef initialize (x) when x is a dog = say \"Here is [the x], [its age].\"\ndef initialize (x) when x is a sword = say \"Here is [the it].\"\nwhen typing \"buy [words: rest]\", move (a new dog with name words, article \"\" and age 1 + 2) to the den\nwhen typing \"forge\", move (a new sword with name \"rusty sword\") to the den\nwhen typing \"smith\", move (a new sword with name \"old [\"iron\"] sword\" and age 9) to the den\nwhen typing \"adopt\", move (a new dog with name \"Fido\" and article \"\") to the den";
     let answers = play(source, 1, &["buy Old Yeller", "forge", "smith", "adopt", "look", "take yeller", "take rusty sword", "take old sword", "undo", "i"]);
     assert_eq!(answers[..4], ["Here is Old Yeller, 3.", "Here is the rusty sword.", "Here is the old iron sword.", "Here is Fido, ."]);
     assert!(answers[4].ends_with("You can see Fido, an old iron sword, a rusty sword, and Old Yeller here."), "{}", answers[4]);
     assert_eq!(answers[5..], ["Taken.", "Taken.", "Taken.", "Undone.", "You are carrying a rusty sword and Old Yeller."]);
+}
+
+#[test]
+fn a_name_is_a_property() {
+    let source = "The sword is an item in the den\nwhen typing \"doom\", the sword's name is \"blade of [\"doom\"]\"\nwhen the sword's name becomes \"blade of doom\", say \"Doom!\"\nwhen typing \"ask\", say \"[sword's name], [the sword]\"\nwhen typing \"clear\", the sword's name is \"\"";
+    let answers = play(source, 1, &["ask", "doom", "ask", "take sword", "take blade", "restart", "doom", "undo", "ask", "clear"]);
+    assert_eq!(answers[0], "Sword, the sword");
+    assert_eq!(answers[1], "Doom!");
+    assert_eq!(answers[2], "Blade of doom, the blade of doom");
+    assert_eq!(answers[4], "Taken.");
+    assert_eq!(answers[6..9], ["Doom!", "Undone.", "Sword, the sword"]);
+    assert!(answers[9].contains("can't be empty"), "{}", answers[9]);
+    assert_eq!(says("The sword is an item\nthe sword's name is \"axe\"\nsay \"[a sword]\"\nsay \"[the sword]\""), "An axe\nThe axe\n");
+}
+
+#[test]
+fn an_empty_article_is_none() {
+    // Those declared with one keep it, and so do those with no name of
+    // their own, whatever a class says of names in it
+    let source = "guard is a subclass of person\nThe cook is a person\nBob is a person\nThe Rock is an item\nthe Rock's article is \"\"\n\
+        x is a new person\ny is a new guard\nz is a new guard with name \"Ada\"\nw is a new person with name \"captain\" and article nothing\n\
+        each of [cook, Bob, Rock, x, y, z, w] as one, say \"([the one], [a one])\"";
+    assert_eq!(says(source), "(the cook, a cook)\n(Bob, Bob)\n(Rock, Rock)\n(the person, a person)\n(the guard, a guard)\n(Ada, Ada)\n(the captain, a captain)\n");
+    // A class is declared with no article, but that isn't about its members
+    let source = "dog is a subclass of item\nx is a new dog with name \"mutt\"\nsay \"([the x])\"\ncat is a subclass of item\ncat's article is \"\"\ny is a new cat with name \"Tom\"\nsay \"([the y])\"\nThe cook is a person\nthe cook's name is \"Bob\"\nsay \"([the cook])\"";
+    assert_eq!(says(source), "(the mutt)\n(Tom)\n(Bob)\n");
+}
+
+#[test]
+fn source_can_use_what_something_is_also_called() {
+    // Above the line that says so as well, and where things are declared
+    let source = "The box is a container in the bedroom\nThe large bedroom is a room\nthe large bedroom is also called \"bedroom\" // for short\nThe hall is north of the bedroom\nThe hall is a room\nsay \"[the bedroom], [bedroom's contents]\"\nif the box is in the bedroom, say 1\nif the way n from bedroom is hall, say 2";
+    assert_eq!(says(source), "The large bedroom, box\n1\n2\n");
+    // Anything declared by that name comes first
+    assert_eq!(says("n is 5\nsay n\nThe lamp is an item\nthe lamp is also called \"light\"\nThe light is an item\nsay light"), "5\nlight\n");
+    // One name for two is only for the player
+    let two = "The red pen is an item in the den\nThe blue pen is an item in the den\nthe red pen is also called \"biro\"\nthe blue pen is also called \"biro\"\n";
+    assert!(error(&format!("{two}say biro")).contains("can't read"));
+    assert!(play(two, 1, &["take biro"])[0].contains("red pen"));
+    // Nothing is made by it
+    assert!(error("the lmap is also called \"light\"").contains("can't read"));
 }
 
 #[test]
@@ -451,7 +492,7 @@ fn a_variable_is_declared_by_setting_it_at_the_top_level() {
     assert_eq!(says("gold is 5\nThe big sum is gold * 2\nsay the big sum\ngold is 6\nsay gold\nL is []\nadd 3 to L\nsay L"), "10\n6\n3\n");
     // It is known before that line, and can wait for one further down
     assert_eq!(play("when typing \"count\", say later\nlater is {gold + 1}\ngold is 5", 1, &["count"]), ["6"]);
-    let roll = play("the dice are fixed\nroll is a random number from 5 to 5\ndog is a subclass of item\npet is a new dog named \"Rex\"\nflag is (roll is 5)\nwhen typing \"roll\", say \"[roll], [pet], [flag]\"", 1, &["roll"]);
+    let roll = play("the dice are fixed\nroll is a random number from 5 to 5\ndog is a subclass of item\npet is a new dog with name \"Rex\"\nflag is (roll is 5)\nwhen typing \"roll\", say \"[roll], [pet], [flag]\"", 1, &["roll"]);
     assert_eq!(roll, ["5, Rex, true"]);
     // A thing or property of that name can be declared after it is used
     assert_eq!(says("The lamp is lit\nThe lamp is an item\nlit is an adjective\nif the lamp is lit, say 1"), "1\n");
@@ -1953,7 +1994,7 @@ fn fixed_dice_fall_the_same_way() {
 
 #[test]
 fn things_need_no_rooms() {
-    let source = "use kernel.cai\nuse objects.cai\ncard is a class\nface is a subclass of card\nsuit and worth are properties\nmarked is an adjective\na card's worth is 1\na face's worth is 10\nowner is a property\nhand is the inverse of owner\nBob is a card\nthe joker is a face\nthe joker is marked\ndef initialize (x) when x is a face = x's suit is \"none\"\ndef in root: #play-start {\n  let c be a new card with suit \"clubs\", worth 5\n  let k be a new face called \"king\"\n  let cards be [c, k, the joker]\n  say \"[every worth of cards], [total worth of cards]\"\n  say @name(first of (cards sorted by worth))\n  say k's suit\n  if the joker is marked and k is not marked, say \"marked\"\n  if k is a card and c is not a face, say \"classes\"\n  c's owner is Bob\n  say count of Bob's hand\n  say count of all instances of face\n}";
+    let source = "use kernel.cai\nuse objects.cai\ncard is a class\nface is a subclass of card\nsuit and worth are properties\nmarked is an adjective\na card's worth is 1\na face's worth is 10\nowner is a property\nhand is the inverse of owner\nBob is a card\nthe joker is a face\nthe joker is marked\ndef initialize (x) when x is a face = x's suit is \"none\"\ndef in root: #play-start {\n  let c be a new card with suit \"clubs\", worth 5\n  let k be a new face with name \"king\"\n  let cards be [c, k, the joker]\n  say \"[every worth of cards], [total worth of cards]\"\n  say @name(first of (cards sorted by worth))\n  say k's suit\n  if the joker is marked and k is not marked, say \"marked\"\n  if k is a card and c is not a face, say \"classes\"\n  c's owner is Bob\n  say count of Bob's hand\n  say count of all instances of face\n}";
     let said = with_stack(move || {
         let mut vm = Vm::default();
         vm.compile_text(&source, "test.cas").unwrap_or_else(|e| panic!("{}", e.join("\n")));

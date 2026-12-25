@@ -403,19 +403,19 @@ You are carrying a coin.
 
 `initialize` is a routine that the library runs for each object, when play begins or when the object is made. Add a version for the ones you care about. It is a routine like any other, so one for a subclass of coin adds to the one for coins.
 
-A new object has its class's name unless you give it one. `called` is for an ordinary name, and `named` for a proper one, which takes no article.
+A new object has its class's name unless you give it one. `name` is a property, and so is `article`, which is `""` for a name that takes none.
 
 ```cas
 dog is a subclass of item
 sword is a subclass of item
 when typing "forge" {
-	let s be a new sword called "rusty sword"
+	let s be a new sword with name "rusty sword"
 	s is also called "blade"
 	move s to player
 	say "You forge [a s]."
 }
 when typing "adopt [words: rest]" {
-	let d be a new dog named words
+	let d be a new dog with name words and article ""
 	move d to player
 	say "You adopt [the d]."
 }
@@ -430,6 +430,40 @@ Dropped.
 ```
 
 The player can use the name at once, but the source can't, since code only knows what is declared in it. Keep the object in a variable, a property or a list.
+
+A person who is given a name needs no `article ""`, since the class already has it: `a new person with name "Ada"` is Ada.
+
+### Changing names
+
+Any object's name can be changed. The source goes on using the one it was declared with:
+
+```cas
+The sword is an item in the den
+when typing "curse" {
+	the sword's name is "blade of doom"
+	say "It is now [the sword]."
+}
+```
+```play
+>curse
+It is now the blade of doom.
+>take blade
+Taken.
+```
+
+Source needs an object's whole name. For a shorter one, say what else it is called:
+
+```cas
+The large bedroom is a room
+the large bedroom is also called "bedroom"
+The bed is an item in the bedroom
+say bed's location
+```
+```says
+large bedroom
+```
+
+The player can type that too. If something else is declared with the same name, the source means that instead, and it can't use a name that two objects are also called.
 
 ### Relations
 
@@ -679,7 +713,7 @@ Square brackets in a quote hold code, and the value it returns is printed there.
 
 ### Names
 
-`[the x]` and `[a x]` print an object's name with an article, and `[the x's]` is for what belongs to it. The player is always `you`. An object declared with no article, as Bob is, never gets one.
+`[the x]` and `[a x]` print an object's name with an article, and `[the x's]` is for what belongs to it. The player is always `you`. An object declared with no article, as Bob is, never gets one: its `article` is `""`.
 
 ```cas
 Some milk is an item in the den

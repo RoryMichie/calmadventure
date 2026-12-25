@@ -10,11 +10,10 @@ the player is a person
 
 description is a property
 def at statement: description (text) = @poke(@property-address(@it(), description), text)
-def at comparison: (object) is also called (word) = @alias(object, word)
 
-// Names in text: [the lamp], [the lamp's], [a lamp]. One declared with no
-// article, as Bob is, is given none. A verb in the brackets goes with the
-// name: [the actor takes] is "you take" or "the guard takes".
+// Names in text: [the lamp], [the lamp's], [a lamp]. One whose article is "",
+// as Bob's is, is given none. A verb in the brackets goes with the name: [the
+// actor takes] is "you take" or "the guard takes".
 
 def in text-part: [the (object: closure)] = {definite name of object}
 def in text-part: [the (object: closure)'s] = {possessive name of object}
@@ -23,10 +22,6 @@ def in text-part: [a (object: closure)] = {indefinite name of object}
 def in text-part: [a (object: closure) (verb: verb)] = {indefinite name of object with verb}
 def in text-part: [an (object: closure)] = {indefinite name of object}
 def in text-part: [an (object: closure) (verb: verb)] = {indefinite name of object with verb}
-
-// What comes before its name instead of a or an, such as "some" or "the".
-// Declaring some milk sets it.
-article is a property
 
 def (x) needs an article = @is-instance(x, x) and not @proper(x)
 def definite name of (x) {
@@ -40,7 +35,6 @@ def indefinite name of (x) {
 def usual article of (x) = if x's article is nothing and x is several {"some"} else {x's article}
 def (name) after (article) = @concat-text(article, " ", name)
 def (name) after (article) when article is nothing = @indefinite(name)
-def (name) after (article) when article is "" = name
 def possessive name of (x) = if x is player {pronoun 3 for x} else {@possessive(definite name of x, x is several)}
 def definite name of (x) with (verb) = @concat-text(definite name of x, " ", agreement of verb with x, (x is several))
 def indefinite name of (x) with (verb) = @concat-text(indefinite name of x, " ", agreement of verb with x, (x is several))
@@ -146,3 +140,7 @@ def at comparison: (x)'s pronouns are (set: pronoun-set) = @fact(@equal(x's pron
 
 entity's pronouns are it
 person's pronouns are they
+
+// A new person with name "Ada" is Ada. The guard is still the guard, and a new
+// person with no name is a person.
+person's article is ""

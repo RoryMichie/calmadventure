@@ -65,6 +65,10 @@ impl Vm {
         if let Some(property) = property.filter(|p| self.world.relation(*p).is_some()) {
             return self.looked_at(Read::Property(object, property));
         }
+        // Whether a class's article counts depends on whether it was renamed
+        if property.is_some_and(|p| self.world.name == Some(p) || self.world.article == Some(p)) {
+            self.looked_at(Read::Name(object));
+        }
         let mut at = Some(object);
         while let Some(id) = at {
             if let Some(property) = property {

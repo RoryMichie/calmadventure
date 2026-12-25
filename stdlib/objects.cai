@@ -13,6 +13,20 @@ def in declaration: (name: fresh) is the inverse of (other: rest) = @declare-pro
 def (name: property) is an adjective = nothing
 def (name: property) is a property = nothing
 
+// The two that every object has to do with. Its name is what is printed, and
+// what the player can type; source has the one it was declared with, whatever
+// becomes of this. Its article is what comes before the name instead of a or
+// an, such as "some" or "the", and "" is for none at all. Declaring some milk
+// sets it, and so does declaring Bob. A class's "" is only for those of it that
+// are given a name later.
+name is a property
+article is a property
+
+// Another name, for source and for the player. In source it gives way to
+// anything declared by that name, and is no use if several objects have it.
+def in declaration: (object: fresh) is also called (word: line) = @declare-alias(object, word)
+def at comparison: (object) is also called (word) = @alias(object, word)
+
 // Several at once: suit, rank and worth are properties
 def in declaration: (names: new-properties) are properties
 def in declaration: (names: new-properties) are adjectives
@@ -232,20 +246,11 @@ def initialize (object) = nothing
 def set up (object) = @with-it(object, {initialize object})
 
 def a new (class) = made ready @instantiate(class)
-// One with a name of its own: a new sword called "rusty sword" is the rusty
-// sword, and a new dog named "Rex" is Rex, with no article
-def a new (class) called (name) = made ready (new class known as name, false)
-def a new (class) named (name) = made ready (new class known as name, true)
-def new (class) known as (name), (proper) {
-  let made be @instantiate(class)
-  @rename(made, name, proper)
-  made
-}
 // A new card with suit s, rank r and worth n. This is after arithmetic, so
-// that in "worth n * 10" it is n that is multiplied.
+// that in "worth n * 10" it is n that is multiplied. A new sword with name
+// "rusty sword" is the rusty sword, and a new dog with name "Rex" and article
+// "" is Rex.
 def at clause: a new (class) with (settings: settings) = made ready @instantiate(class) given settings
-def at clause: a new (class) called (name) with (settings: settings) = made ready (new class known as name, false) given settings
-def at clause: a new (class) named (name) with (settings: settings) = made ready (new class known as name, true) given settings
 def made ready (made) given (settings) {
   each of settings as setting, @poke(@property-address(made, first of setting), last of setting)
   made ready made
