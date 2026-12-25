@@ -43,7 +43,7 @@ def (x) is under (place) {
   } else if holder is place {
     true
   } else {
-    holder is see-through and holder is not a person and holder is under place
+    holder is under place
   }
 }
 def at comparison: (x) has (what: closure indefinite) = there is one of x's contents where @closure(what)
@@ -166,25 +166,32 @@ def cost of (how) from (here) to (there) for (who) when the link from here to th
   if barrier is not locked or (barrier's matching key is held by who) {1} else {nothing}
 }
 
-// What can be reached from where. "In" is straight inside something, and
-// "within" is that and whatever can be seen inside those. A shut container
-// keeps its contents to itself.
+// Where things are. "In" is straight inside something, and "within" is that
+// and whatever is inside those, however deep and whether or not it shows.
+
+def everything in (place) = those in place
+def everything within (holder) = holder's contents joined to @flatten(each of holder's contents as one, everything within one)
+
+// What can be seen and reached from where, which isn't all that is within it.
+// A shut container keeps its contents to itself, and so does a person. A room
+// can't be seen from outside, so the hold of a ship isn't in view from the
+// place where the ship is.
 
 def (x) is see-through = x is not openable or x is open
-replace def everything visible = everything within player's location joined to doors of player's location joined to everything within player
-def everything in (place) = those in place
-def everything within (holder) {
-  holder's contents joined to everything within each of holder's contents
+replace def everything visible = everything showing in player's location joined to doors of player's location joined to everything showing in player
+def everything showing in (holder) {
+  let shown be contents of holder that show
+  shown joined to @flatten(each of shown as one, everything showing inside one)
 }
-def everything within each of (holders) = @flatten(each of holders as one, everything showing in one)
-def everything showing in (one) = if one is see-through and one is not a person {everything within one} else empty list
-def (x) is held by (who) = @contains(everything within who, x)
+def everything showing inside (one) = if one is see-through and one is not a person {everything showing in one} else empty list
+def contents of (holder) that show = holder's contents where it is not a room
+def (x) is held by (who) = @contains(everything showing in who, x)
 
 // Scopes, besides "visible": see parser.cai
 
 def scope held = player's contents
 def scope reachable = everything visible
-def scope ground = everything within player's location joined to doors of player's location
+def scope ground = everything showing in player's location joined to doors of player's location
 def scope directions = all instances of direction
 // What can be taken from something, which could be in the player's own bag
 def scope removable = everything visible
@@ -193,7 +200,7 @@ def scope all-removable = scope all-visible where it is not fixed and it is not 
 replace def scope all-visible = everything visible where it is not player and it is not scenery
 def scope all-reachable = scope all-visible
 def scope all-ground = things to take in player's location
-def things to take in (holder) = @flatten(each of holder's contents as one, things to take at one)
+def things to take in (holder) = @flatten(each of (contents of holder that show) as one, things to take at one)
 def things to take at (one) {
   if one is a gen-actor {
     empty list

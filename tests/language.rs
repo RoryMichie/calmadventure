@@ -1950,6 +1950,31 @@ fn a_storys_command_goes_before_the_librarys() {
 }
 
 #[test]
+fn within_is_about_place_and_not_sight() {
+    let source = "sector is a subclass of entity\nplanet is a subclass of entity\nship is a subclass of item\nships are fixed\n\
+        The Reach is a sector\nMaro is a planet in the Reach\nthe den is in Maro\nThe Wren is a ship in the den\n\
+        The hold is a room in the Wren\nThe box is a container in the hold\nthe box is openable\nThe coin is an item in the box\nThe crate is an item in the hold\n\
+        when typing \"where\", say all items within the Reach where it is not a ship and it is not player\nwhen typing \"aboard\", player is in the hold\n\
+        when typing \"launch\", the Wren is in the Reach\nwhen typing \"planet\", if the crate is within Maro {say \"yes\"} else {say \"no\"}\n\
+        when typing \"count\", say count of (all rooms within the Reach)\n";
+    let last = |lines: &[&str]| play(source, 1, lines).pop().unwrap();
+    // Neither a shut box nor being carried makes any difference
+    assert_eq!(last(&["where"]), "box, crate, and coin");
+    assert_eq!(last(&["aboard", "take crate", "where"]), "box, crate, and coin");
+    assert_eq!(last(&["aboard", "take crate", "planet"]), "yes");
+    assert_eq!(last(&["aboard", "take crate", "launch", "planet"]), "no");
+    assert_eq!(last(&["launch", "where"]), "box, crate, and coin");
+    assert_eq!(last(&["count"]), "2");
+    // But the hold can't be seen from outside the ship, or into a shut box
+    assert_eq!(last(&["take crate"]), "You can't see any such thing, unless you already have it.");
+    assert_eq!(last(&["x hold"]), "You can't see any such thing.");
+    assert_eq!(last(&["take all"]), "There is nothing to do that with.");
+    assert_eq!(last(&["look"]), "Den\nYou can see a Wren here.");
+    assert_eq!(last(&["aboard", "x coin"]), "You can't see any such thing.");
+    assert_eq!(last(&["aboard", "open box", "x coin"]), "You see nothing special about the coin.");
+}
+
+#[test]
 fn within_is_a_fact_as_in_is() {
     let start = "use stdlib.cai\nThe den is a room\nship is a subclass of container\nThe Wren is a ship in the den\nThe box is a container in the Wren\n\
         The pin is an item in the box\nThe cup is an item in the den\n";

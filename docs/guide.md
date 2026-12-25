@@ -414,7 +414,7 @@ Without a name, each is `it`. `every` means the same as `each`, and `all` return
 
 If what follows `for each` isn't a class, it is a new name, and you get everything in the list. An object after `in` stands for what is in it.
 
-`in the kennel` is what is straight inside it. `within the kennel` is also what can be seen inside those objects. Both can be tested of one object, as in `if Rex is within the den`, but only `in` can be made true.
+`in the kennel` is what is straight inside it. `within the kennel` is also what is inside those objects, however deep it is, and whether or not anyone could see it: a coin in a shut box in the kennel is within the kennel. For what the player can see, use `everything visible`, or `if the coin is visible`. Both can be tested of one object, as in `if Rex is within the den`, but only `in` can be made true.
 
 When you say that something is in one place, only what is in that place is looked at, so `dogs that are in the kennel` is quick even if there are a thousand dogs elsewhere. They come in the order they are in there, which in play is the latest to arrive first. The same goes for `some dog in the kennel`, `every dog in the kennel`, `no dog in the kennel` and `a random dog in the kennel`. For another order, use `sorted by`.
 
@@ -1340,7 +1340,7 @@ The library is made of routines too, and your game can have its own in place of 
 def status line = "Score: 0"
 ```
 ```fails
-"status line" is already defined at world.cai:209; write "replace def" to take its place
+"status line" is already defined at world.cai:216; write "replace def" to take its place
 ```
 
 `replace def` says that you mean to. The old routine is gone, and everything that called it calls yours, the library included. It is like overriding a method, except that there is no calling the old one. The heading has to be the same as the old one's, and if there is no such routine, that is an error too.
