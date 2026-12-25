@@ -1,0 +1,521 @@
+** Object-Oriented Programming
+In many languages, an object is a way of organising a program: a bundle of data, together with the functions that work on it. In CA an object is usually something that the player could point at, such as a lamp, a room or a person. The two ideas have a good deal in common, and most of what a programmer knows about classes and inheritance applies here too. But a story also depends on how its objects are connected. Where is the lamp? Who owns it? Who is looking for it? A large part of this chapter is about questions like those.
+
+The example throughout is a game about a spaceship. The player is aboard the Wren, an old freighter, and can fly it from one sector of space to another, talk to other ships, and find out that it is being followed. The first three sections use short examples about ships. The game itself begins in the section called "Where Things Are", and is added to from there until the end of the chapter.
+
+** Objects and Properties
+An object has a name, and any number of properties. A property is a value that belongs to an object, and it also has a name:
+```cas
+use stdlib.cai
+hull and fuel are properties
+The Wren is an entity
+the Wren's hull is 250
+the Wren's fuel is 20
+the Wren's fuel -= 5
+say the Wren's hull
+say the Wren's fuel
+```
+```says
+250
+15
+```
+The second line declares two properties, and the third makes an object. The words "is an entity" say what sort of object it is. An `entity` is the most general sort there is, and the next section is about the others.
+
+After that, `the Wren's hull` can be used wherever a variable can. It can be set with `is`, changed with `-=`, printed, and tested in a condition. Programmers who prefer a dot can write `Wren.hull`, which means the same.
+
+The word "the" is ignored when CAVM looks up a name, so `Wren` and `the Wren` are the same object. It does matter in the line that makes the object, because the library uses that line to decide what to print. This object was introduced as "The Wren", so in text it is "the Wren", or "a Wren" where that fits better. A person called Ada would be introduced as `Ada is a person`, and would always be plain "Ada".
+
+A property that has not been set is `nothing`, which is a value like any other. It can be tested for, as in `if the Wren's fuel is nothing`.
+
+*** Adjectives
+Some properties are only ever true or false. These are called adjectives, because that is how they are used:
+```cas
+use stdlib.cai
+damaged and cloaked are adjectives
+The Wren is an entity
+the Wren is damaged
+if the Wren is damaged and the Wren is not cloaked, say "Easy to spot, and easy to hit."
+the Wren is not damaged
+if the Wren is not damaged, say "Good as new."
+```
+```says
+Easy to spot, and easy to hit.
+Good as new.
+```
+As with other facts, `the Wren is damaged` makes it so when it is a statement, and tests it when it is a condition. An adjective that has not been set is false.
+
+An adjective can also be worked out from something else, which saves having to remember to set it. This is done with a routine whose name has `is` in it:
+```cas
+use stdlib.cai
+hull is a property
+The Wren is an entity
+the Wren's hull is 250
+def (x) is crippled = x's hull < 50
+if the Wren is not crippled, say "Still flying."
+the Wren's hull -= 220
+if the Wren is crippled, say "Barely flying."
+```
+```says
+Still flying.
+Barely flying.
+```
+The word "crippled" can be used in all the ways that "damaged" can, except that it can't be made true directly. The way to cripple a ship is to change its hull.
+
+** Classes
+A game with several ships should not have to describe each of them from the beginning. A class says what all the objects of one sort have in common:
+```cas
+use stdlib.cai
+ship is a subclass of entity
+hull and fuel are properties of ships
+damaged is an adjective of ships
+a ship's hull is 100
+a ship's fuel is 20
+
+The Gannet is a ship
+The Heron is a ship
+the Heron's hull is 60
+say the Gannet's hull
+say the Heron's hull
+```
+```says
+100
+60
+```
+The word `subclass` means that a ship is also an entity, and has whatever entities have. The next two lines say which properties belong to ships. This time the word `of` limits them to one class, and it is a mistake to give a hull to anything else:
+```cas more
+The asteroid is an entity
+the asteroid's hull is 500
+```
+```fails
+"hull" belongs to ships, and the asteroid isn't one
+```
+The lines about `a ship's hull` and `a ship's fuel` give the class itself a value for each property. When CAVM needs the Gannet's hull, it looks at the Gannet first. The Gannet has no value of its own, so CAVM looks at its class, and finds 100. The Heron does have its own, and there the search ends.
+
+The value is not copied from the class when a ship is made. If a later line says that `a ship's hull is 120`, then the Gannet's hull is 120 from that moment, and the Heron's is still 60.
+
+*** Subclasses
+A class can be divided further. A freighter is a ship in every way, but it has a stronger hull:
+```cas
+use stdlib.cai
+ship is a subclass of entity
+hull is a property of ships
+a ship's hull is 100
+freighter is a subclass of ship
+a freighter's hull is 250
+patrol ship is a subclass of ship
+
+The Wren is a freighter
+The Gannet is a freighter
+The Heron is a patrol ship
+if the Wren is a ship, say "The Wren is a ship."
+if the Heron is not a freighter, say "The Heron isn't a freighter."
+say the Wren's hull
+say the Heron's hull
+say all freighters
+say all ships
+```
+```says
+The Wren is a ship.
+The Heron isn't a freighter.
+250
+100
+Wren and Gannet
+Wren, Gannet, and Heron
+```
+To find the Heron's hull, CAVM tries the Heron, then the class of patrol ships, and then the class of ships, where there is a value at last.
+
+The last two lines print lists. The words `all freighters` stand for a list of every object of that class. Plurals such as "freighters" don't have to be declared, as CAVM works them out from the name of the class. Where it would be wrong, the right one can be given, as in `the plural of octopus is octopodes`.
+
+A class can have only one parent. When some quality is shared by objects of different classes, such as a ship and a door that are both damaged, an adjective is usually the answer, since any object can have one.
+
+*** The library's classes
+The standard library has a few classes of its own, and a game's classes are usually based on them. These are the ones used most:
+* `entity` is everything. It suits things that are never seen or handled, such as a sector of space.
+* `item` is anything that can be in a room, and can be picked up unless something prevents it.
+* `person` is an item that can do actions. The player is a person.
+* `container` and `supporter` are items that other items can be put in, or on.
+* `room` is a place that the player can be in.
+* `door` is between two rooms.
+
+** Routines for a Class
+In most object-oriented languages, a class has methods, and a subclass can override them. CA has no separate notion of a method. An ordinary routine can have several versions, and each says when it applies:
+```cas
+use stdlib.cai
+ship is a subclass of entity
+freighter is a subclass of ship
+patrol ship is a subclass of ship
+The Gannet is a freighter
+The Heron is a patrol ship
+The Petrel is a ship
+
+def greeting of (x) = "Hello out there."
+def greeting of (x) when x is a freighter = "Got anything to trade?"
+def greeting of (x) when x is a patrol ship = "State your business."
+def greeting of (x) when x is the Heron = "You again."
+say greeting of the Petrel
+say greeting of the Gannet
+say greeting of the Heron
+```
+```says
+Hello out there.
+Got anything to trade?
+You again.
+```
+The word `when`, and the condition after it, make a version. If more than one version fits, CAVM chooses the closest. Three of these fit the Heron, but every patrol ship is a ship and the Heron is only one of the patrol ships, so the version about the Heron is the closest of all.
+
+The condition can be about anything, and not only about classes. There could be another version for `when x is damaged`. If two versions fit and neither is closer, the newer one is used, which is the one further down the file.
+
+The other difference from a method is that no parameter is special. A routine about two ships, such as `collision between (a) and (b)`, can have versions that depend on either of them, or on both.
+
+*** Doing instead of returning
+The routine above returns a value, so only one version can be used. When a routine is called as a statement, there is no value to return, and every version that fits is run, beginning with the most general:
+```cas
+use stdlib.cai
+ship is a subclass of entity
+freighter is a subclass of ship
+The Gannet is a freighter
+The Heron is a ship
+
+def inspect (x) = say "It has engines, and a great many rivets."
+def inspect (x) when x is a freighter = say "Most of it is cargo hold."
+inspect the Heron
+say "--"
+inspect the Gannet
+```
+```says
+It has engines, and a great many rivets.
+--
+It has engines, and a great many rivets.
+Most of it is cargo hold.
+```
+Adding to what the general version does is much more common than replacing it. In many languages, the version for freighters would have to call the general one by hand, using a word such as `super`. When a version should replace the more general ones, the word `instead` goes after its condition:
+```cas more
+wrecked is an adjective
+The Petrel is a ship
+the Petrel is wrecked
+def inspect (x) when x is wrecked instead = say "There isn't much left to inspect."
+say "--"
+inspect the Petrel
+```
+```says
+It has engines, and a great many rivets.
+--
+It has engines, and a great many rivets.
+Most of it is cargo hold.
+--
+There isn't much left to inspect.
+```
+This is not quite the same as in the rules for actions, where `instead` goes at the very end, after the body.
+
+** Where Things Are
+Here is the beginning of the game. It has two sectors of space, a planet in each, and a place to land on each planet. The Wren has landed in one of them, and has two rooms:
+```cas
+use stdlib.cai
+story title is "The Wren"
+
+sector is a subclass of entity
+planet is a subclass of entity
+ship is a subclass of item
+ships are fixed
+freighter is a subclass of ship
+patrol ship is a subclass of ship
+
+Kestrel Reach is a sector
+The Outer Dark is a sector
+Maro is a planet in Kestrel Reach
+Tib is a planet in the Outer Dark
+The landing field is a room in Maro
+The ice shelf is a room in Tib
+
+The Wren is a freighter in the landing field
+The bridge is a room in the Wren
+play begins here
+The hold is a room in the Wren
+The hold is south of the bridge
+The crate is an item in the hold
+
+The Gannet is a freighter in Kestrel Reach
+The Heron is a patrol ship in Kestrel Reach
+```
+```play
+>look
+Bridge
+>south
+Hold
+You can see a crate here.
+```
+The word `in` is used for every level of this. A planet is in a sector, a room is in a planet, a ship is in a room, and another room is in the ship. Any object can be in any other, and it makes no difference to CAVM that rooms are usually thought of as the outermost places. Drawn as a tree, the first sector looks like this:
+```
+Kestrel Reach
+  Maro
+    landing field
+      Wren
+        bridge
+          player
+        hold
+          crate
+  Gannet
+  Heron
+```
+An object can be in only one place at a time. Its place is a property called `location`, and everything that is directly in an object is in the list called its `contents`. If one changes, so does the other.
+
+*** In and within
+The crate is in the hold. It is not in the Wren, as far as the word `in` is concerned, since that means directly inside. For anything further up the tree, the word is `within`. This routine finds out which sector something is in, however deeply it is buried:
+```cas more
+def sector of (x) = first of (all sectors where x is within it)
+when typing "where am I" {
+  say "You are in [the player's location], which is somewhere in [the sector of the player]."
+}
+```
+```play
+>where am I
+You are in the bridge, which is somewhere in Kestrel Reach.
+```
+Of all the sectors, the routine keeps those that x is within. There can only be one, and `first of` takes it out of the list.
+
+The difference between the two words is also useful in the other direction. The list `all ships in Kestrel Reach` has the ships that are out in space there, which are the Gannet and the Heron. The list `all ships within Kestrel Reach` has the Wren too, although it is standing on a planet.
+
+*** Moving a ship
+To take off, the Wren has to go from the landing field to the sector around it. That takes one statement:
+```cas more
+when typing "launch" {
+  if the Wren is in a sector {
+    say "You have already left the ground."
+  } else {
+    the Wren is in (sector of the Wren)
+    say "The ground falls away."
+  }
+}
+when typing "jump" {
+  if the Wren is not in a sector {
+    say "Not from the ground."
+  } else {
+    if the Wren is in Kestrel Reach {the Wren is in the Outer Dark} else {the Wren is in Kestrel Reach}
+    say "The stars go out, and come back in different places."
+  }
+}
+```
+```play
+>jump
+Not from the ground.
+>launch
+The ground falls away.
+>jump
+The stars go out, and come back in different places.
+>where am I
+You are in the bridge, which is somewhere in the Outer Dark.
+>south
+Hold
+You can see a crate here.
+```
+Nothing was said about the bridge, the hold, the crate or the player, but they all went along. The bridge is still in the Wren, and the player is still in the bridge. Only the Wren itself has changed places.
+
+This is the reason to build a game's places as a tree. A program that kept the player's sector in a variable would have to change it whenever the ship moved, along with the sector of everything on board. Here there is nothing to change and nothing to forget.
+
+** Relations
+Location is one example of a relation, which is a connection between two objects. A game about ships needs others. Some ships know each other, and can call one another by radio. One ship can follow another. The game can declare both of these, along with verbs to express them:
+```cas more
+knowing relates many ships to many ships, undirected
+to know means knowing
+tracking relates many ships to one ship, with inverse trackers
+to track and to be tracking mean tracking
+
+the Wren knows the Gannet
+the Wren knows the Heron
+the Heron is tracking the Wren
+```
+```play
+>look
+Bridge
+```
+Each `relates` line says how many objects there can be at either end:
+* Any number of ships can know any number of others. The word `undirected` means that it works both ways, so if the Wren knows the Gannet then the Gannet knows the Wren.
+* Any number of ships can track the same one, but each can track only one at a time. This relation has a direction. The Heron is tracking the Wren, and the Wren may have no idea.
+
+Each `mean` line gives the relation its verbs. After that, `the Wren knows the Gannet` is a fact like any other. The last three lines are statements, and so make their facts true. The words `is not tracking`, or `doesn't track`, make one false.
+
+A relation is also a property, or two. The Heron's `tracking` is the ship that it is tracking. The phrase `with inverse trackers` names the property at the other end, so the Wren's `trackers` is a list of all the ships that are tracking it. When one end changes, CAVM changes the other. If the Heron begins to track the Gannet, it will no longer be among the Wren's trackers, because it can only track one ship.
+
+*** Known ships
+In the last chapter, a command had a hole for something `reachable`, and the word was the name of a scope. A game can define its own scopes, and a relation makes a good one. The player should be able to hail any ship that the Wren knows, whether or not it can be seen:
+```cas more
+def scope known = the Wren's knowing
+when typing "hail [x: known]" {
+  if x is within (sector of the Wren) {
+    say "[The x answers] your hail."
+  } else {
+    say "[The x is] too far away to hear you."
+  }
+}
+```
+```play
+>hail gannet
+The Gannet answers your hail.
+>launch
+The ground falls away.
+>jump
+The stars go out, and come back in different places.
+>hail gannet
+The Gannet is too far away to hear you.
+>hail shrike
+You can't see any such thing.
+```
+A scope is a routine that returns a list of objects, with the word `scope` at the front of its name. The Wren's `knowing` is already such a list. There is no ship called the Shrike in it, or anywhere else, so the library gave its usual reply. That reply isn't quite right for a radio, and it can be changed for this scope alone:
+```cas more
+def complaint for (scope) when scope is "known" = "You don't know of any such ship."
+```
+```play
+>hail shrike
+You don't know of any such ship.
+```
+
+*** When a relation changes
+A rule can wait for a fact about a relation to become true, or to become false:
+```cas more
+when the Heron tracks the Wren, say "A warning light comes on."
+when the Heron doesn't track the Wren, say "The warning light goes out."
+when typing "jam" {
+  if the Heron is tracking the Wren {
+    the Heron is not tracking the Wren
+  } else {
+    say "Nobody is following you."
+  }
+}
+```
+```play
+>jam
+The warning light goes out.
+>jam
+Nobody is following you.
+```
+The command says nothing about the light. It changes the fact, and the rule responds. If some other part of the game were to make the Heron give up, the light would go out then too.
+
+** Facts about Several Objects
+The Wren's scanner should find every ship in the sector, apart from the Wren itself and any that are hidden. This adds a ship that is hidden, and a command for the scanner:
+```cas more
+cloaked is an adjective of ships
+The Shrike is a patrol ship in Kestrel Reach
+the Shrike is cloaked
+
+when typing "scan" {
+  let found be all ships within (sector of the Wren) where it is not the Wren and it is not cloaked
+  if found is empty {
+    say "Nothing but dust."
+  } else {
+    say "The scanner shows [found listed]."
+  }
+}
+```
+```play
+>scan
+The scanner shows a Gannet and a Heron.
+>launch
+The ground falls away.
+>jump
+The stars go out, and come back in different places.
+>scan
+Nothing but dust.
+```
+The word `where` keeps the objects that a condition is true of, and within the condition, `it` is the object being considered. When the condition begins with a property, `whose` may read better, as in `all ships whose hull < 50`.
+
+Often a game doesn't need the list, but only a fact about the objects that would be in it:
+```cas more
+when typing "status" {
+  if some ship is tracking the Wren, say "You are being followed." else say "You are not being followed."
+  if every ship in (sector of the Wren) other than the Wren knows the Wren, say "You are among friends."
+  if no patrol ship is within (sector of the Wren), say "There are no patrols here."
+  if there is a cloaked ship within (sector of the Wren), say "The hair on your neck stands up."
+}
+```
+```play
+>status
+You are being followed.
+The hair on your neck stands up.
+>jam
+The warning light goes out.
+>launch
+The ground falls away.
+>jump
+The stars go out, and come back in different places.
+>status
+You are not being followed.
+You are among friends.
+There are no patrols here.
+```
+These are the words that can begin such a fact:
+* `some` or `a` is true if the rest is true of at least one object.
+* `every`, or `all` with `are`, is true if the rest is true of all of them.
+* `no` is true if the rest is true of none of them.
+* `there is a` and `there is no` have nothing after the description, and are about whether there is any such object.
+
+The words `other than` leave one object out. They are needed here because the Wren is a ship in the sector too, and it does not know itself.
+
+One part of the last reply may be surprising. In the Outer Dark the Wren is among friends, although there are no other ships there at all. If there are no objects of the kind described, then a fact about every one of them is true, since there isn't one that it is false of. Where that would be misleading, as it is here, test that there are some as well.
+
+As a statement, `every` makes a fact true of each object. The line `every patrol ship is cloaked` would hide the whole patrol.
+
+To do something more than make a fact true, use `for each`:
+```cas more
+when typing "roll call" {
+  for each ship that is not cloaked (x), say "[The x]: [the x's location]."
+}
+```
+```play
+>roll call
+The Wren: the landing field.
+The Gannet: Kestrel Reach.
+The Heron: Kestrel Reach.
+```
+The name in brackets, after the description, is what each object is called inside the block.
+
+** Making Objects during Play
+All of the objects so far were declared in the source, and existed when play began. A game can also make them as it goes along. Somebody in this sector is in trouble:
+```cas more
+hull is a property of ships
+a ship's hull is 100
+
+when typing "listen" {
+  let caller be a new freighter with name "Petrel" and hull 12
+  caller is in (sector of the Wren)
+  the Wren knows caller
+  say "Through the static, a voice: 'This is [the caller]. Our hull is at [caller's hull]. Is anyone there?'"
+}
+```
+```play
+>listen
+Through the static, a voice: 'This is the Petrel. Our hull is at 12. Is anyone there?'
+>scan
+The scanner shows a Petrel, a Gannet, and a Heron.
+>hail petrel
+The Petrel answers your hail.
+>undo
+Undone.
+>undo
+Undone.
+>undo
+Undone.
+>scan
+The scanner shows a Gannet and a Heron.
+```
+The words `a new freighter` make an object of that class. After `with` come the values of any properties that it shouldn't take from the class, and `name` is one of those. The new ship is not in any place until it is put in one.
+
+Everything written earlier in the chapter applies to the Petrel, although none of it was written with the Petrel in mind. It is a ship in the sector, so the scanner finds it. The Wren knows it, so it can be hailed. The player can type its name as soon as it exists.
+
+The source can't use that name, because there was no such object when the source was read. That is why the block calls it `caller`. A name made with `let` lasts only until the end of its block, so a game that needs the ship again later should keep it somewhere, such as in a variable, or find it again by a description.
+
+To take an object out of the game, use `remove`, as in `remove caller from play`. The object still exists, but it is no longer in any place, and the player won't come across it unless it is put back.
+
+*** Setting up each object
+Sometimes every object of a class needs some preparation that can't be written as a single value for the class. The library calls a routine named `initialize` for each object, either when play begins or when the object is made. A game can add a version for a class of its own:
+```cas more
+call sign is a property of ships
+def initialize (x) when x is a ship = its call sign is a random number from 100 to 999
+when typing "call signs", for each ship in Kestrel Reach (x), say "[The x] is [x's call sign]."
+```
+```play
+>call signs
+The Gannet is 771.
+The Heron is 973.
+The Shrike is 499.
+```
+If the line had said `a ship's call sign is a random number from 100 to 999`, one number would have been picked while the game was compiled, and every ship would have had the same one. Here a number is picked for each ship, the Petrel included, and it is picked anew each time the game is played.

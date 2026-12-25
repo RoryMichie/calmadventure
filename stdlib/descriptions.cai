@@ -67,10 +67,12 @@ def in described at clause: (what: closure described after postfix) (more: closu
 def in that-is: where
 def in that-is: that is
 def in that-is: that are
-def in that-is: whose
 
 def in each-of: (what: closure described) = whatever fits what
 def in each-of: (what: closure described) (joined: that-is) (test: closure test question) = whatever fits (what and test)
+// This one is by itself so that it takes fewer patterns than the trait that begins with
+// "whose". One comparison could be read as either, and means the same.
+def in each-of: (what: closure described) whose (test: closure test question) = whatever fits (what and test)
 
 def at call: all (what: each-of question) = what
 def at statement: for each/every (what: each-of) (body: tail) = @map(what, body)

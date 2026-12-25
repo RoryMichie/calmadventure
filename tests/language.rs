@@ -2099,6 +2099,7 @@ limit is 3
         ("cards that are visible and not flipped", "king"),
         ("cards that are in the den", "ace and king"),
         ("cards whose worth > 3", "king"),
+        ("all cards whose worth > 3", "king"),
         ("cards whose worth > 3 and worth < 5", "nothing"),
         ("all cards", "ace and king"),
         ("all flipped cards", "ace"),
