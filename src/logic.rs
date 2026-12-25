@@ -505,11 +505,17 @@ impl Vm {
     pub fn when_term(&mut self, version: usize) -> Rc<Term> {
         let def = self.world.defs[version].clone();
         let Some(when) = def.when else { return truth(true) };
-        let Ok(node) = self.compiled(when) else { return Rc::new(Unknown) };
+        let (node, env) = match &self.world.defs[when].clone().body {
+            Body::Packet(Value::Code(code)) => (code.read(Some(&self.world)), code.env.clone()),
+            _ => match self.compiled(when) {
+                Ok(node) => (node, None),
+                Err(_) => return Rc::new(Unknown),
+            },
+        };
         let hole = |i: usize| Held::Term(Rc::new(Host("hole".into(), vec![Rc::new(Known(Value::Number(i as i64)))])));
         let holes = def.params.iter().enumerate().map(|(i, name)| (*name, hole(i))).collect();
         let mut unfolder = Unfolder { vm: self, it: Rc::new(Host("it".into(), Vec::new())), named: BTreeMap::new(), depth: 0 };
-        unfolder.part(&node, &Scope::Holes(Rc::new(holes), Rc::new(Scope::Made(None))))
+        unfolder.part(&node, &Scope::Holes(Rc::new(holes), Rc::new(Scope::Made(env))))
     }
 
     /// Whether one condition is a closer fit than another: it implies the

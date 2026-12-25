@@ -9,6 +9,10 @@ The shape is a hole called items, followed by the word "reversed". No group is g
 
 To run some code, CAVM finds the patterns that fit it, and then does the same for the code that those patterns mean, and so on down. That would go on for ever if there were no floor. The floor is the opcodes: an @, a name, and operands in round brackets are always understood, and need no pattern. Apart from names, all the other code you will ever write in CA fits a pattern that somebody defined, on top of other patterns, on top of those.
 
+Defining a pattern is an opcode as well, called `@define`. It takes a group, a shape, and a meaning, and it is the only thing that ever adds a pattern. `def` is the way to write it, and is the one piece of syntax that can't be made from the others, because there would be nothing to make it with. Any other way to add a pattern is itself a pattern. When you write `when typing "jump"` in a game, for instance, you are using one from the library whose meaning is `@define`, with the group for commands filled in.
+
+A `def` can go inside other code, in which case it takes effect when that code runs, even in the middle of a game. At the top level of a file, it takes effect before any of the file's statements are run.
+
 This is the whole of what CAVM understands before it has read anything:
 * A statement is one line.
 * `def` and `replace def` define a pattern, and `level` adds a level of precedence.
@@ -143,7 +147,7 @@ The last two lines of Boot define `use`:
 def in declaration: use (file: line) = @use(file)
 def use (file: line) = @nothing()
 ```
-There are two because CAVM reads each file twice. On the first pass it takes in every `def`, and looks up each other line in the group `declaration`. On the second it runs the statements in order. This is why a pattern or an object can be used further up a file than the line that makes it.
+There are two because CAVM reads each file twice. On the first pass it takes in every `def` at the top level, and looks up each other line in the group `declaration`. On the second it runs the statements in order. This is why a pattern or an object can be used further up a file than the line that makes it.
 
 A `use` line does its work on the first pass, since the other file's patterns are needed before any statement can be read. The line is still there on the second pass, when the second pattern makes it do nothing.
 

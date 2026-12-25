@@ -14,6 +14,7 @@
 use crate::heads::{letters, phrase, Head, QuickMap, QuickSet, END};
 use crate::host::HostCall;
 use crate::pattern::*;
+use crate::source::{takes_values, How, Written};
 use crate::vm::{Signal, Vm, RELATING};
 use crate::world::*;
 use std::cell::RefCell;
@@ -514,6 +515,11 @@ impl Matcher {
         if group == phrase() {
             self.name(vm, pos, locals, &mut found);
             self.host_call(vm, pos, locals, &mut found);
+            if let Some(written) = vm.written(self, pos) {
+                if let Err(message) = written.and_then(|written| self.defined(vm, pos, written, locals, &mut found)) {
+                    self.fault.get_or_insert(Signal::Fault(message));
+                }
+            }
         }
 
         // Growing always goes forward, so once everything ending earlier
@@ -737,8 +743,11 @@ impl Matcher {
             return None;
         }
         vm.guarding.push(guard);
-        let compiled = vm.code(guard);
-        let settled = self.runs_now || vm.settled_def(guard, 0);
+        // One from `@define` is matched already. It could use what `let`
+        // made, which can change, so it is only for what is read in play
+        let made = matches!(vm.world.defs[guard].body, Body::Packet(_));
+        let compiled = if made { Ok(()) } else { vm.code(guard).map(|_| ()) };
+        let settled = self.runs_now || (!made && vm.settled_def(guard, 0));
         vm.guarding.pop();
         if let Err(message) = compiled {
             self.fault = Some(Signal::Fault(message));
@@ -1380,6 +1389,65 @@ impl Matcher {
         add(found, pos, Reading { end: at + 1, level: PRIMARY, score, node: Rc::new(Node::Host { name: call, args }), verb: pos });
     }
 
+    /// A `def` inside other code, which is `@define` of what it says. Its
+    /// body and its test are closures, so they can use what the code around
+    /// it can. One at the top level never comes here: see `source`.
+    fn defined(&mut self, vm: &mut Vm, pos: usize, written: Written, locals: usize, found: &mut Vec<Reading>) -> Result<(), String> {
+        let pattern = self.input[written.head.0..written.head.1].to_vec();
+        let elems = parse_pattern(&pattern, false, &vm.world.levels)?;
+        if let Some(level) = &written.level {
+            parse_level(level, &vm.world.levels)?;
+        }
+        let mut all = self.locals[locals].clone();
+        for name in holes(&elems) {
+            all.retain(|n| n != name && *n != changeable(name));
+            all.push(*name);
+        }
+        let locals = self.locals_index(all);
+        let literal = |value: Value| Rc::new(Node::Literal(value));
+        let packed = |node: Rc<Node>| Rc::new(Node::Packed(node));
+
+        let mut words = String::new();
+        let mut test = literal(Value::Nothing);
+        if let Some((whole, (from, to))) = written.test {
+            words = show(&vm.world, &self.input[whole.0..whole.1]);
+            let readings = self.group(vm, from, phrase(), locals);
+            let whole: Vec<Reading> = readings.iter().filter(|r| self.skip_blank(vm, r.end) >= to && r.end <= to).cloned().collect();
+            let Some(best) = best(from, &whole) else {
+                self.note(from, || "a test".into(), None);
+                return Ok(());
+            };
+            test = packed(best.node);
+        }
+        takes_values(&elems, words.starts_with("when "))?;
+        let bodies: Vec<(usize, Rc<Node>, Score)> = match written.body {
+            None => vec![(written.end, literal(Value::Nothing), Score::default())],
+            // Braces give a closure already
+            Some((start, true)) => self.group(vm, start, &"tail".into(), locals).iter().map(|r| (r.end, r.node.clone(), r.score)).collect(),
+            Some((start, false)) => {
+                let start = self.skip_blank(vm, start);
+                self.group(vm, start, phrase(), locals).iter().map(|r| (r.end, packed(r.node.clone()), r.score)).collect()
+            }
+        };
+
+        // An ordinary # would be read as beginning a metacharacter
+        let pattern = show(&vm.world, &squared(&pattern)?.into_iter().flat_map(|sym| if sym == '#' as Sym { chars("\\#") } else { vec![sym] }).collect::<Vec<_>>());
+        let text = |text: &str| literal(Value::Text(text.into()));
+        for (end, body, score) in bodies {
+            let mut args = vec![text(&written.group), text(&pattern), body];
+            let must_replace = written.how == How::Replace;
+            if must_replace || written.level.is_some() || !words.is_empty() {
+                args.push(text(written.level.as_deref().unwrap_or("")));
+                args.push(text(&words));
+                args.push(test.clone());
+                args.push(literal(Value::Bool(must_replace)));
+            }
+            let node = Rc::new(Node::Host { name: HostCall::Define, args });
+            add(found, pos, Reading { end, level: STATEMENT, score: Score::literal(written.end - pos).plus(score), node, verb: pos });
+        }
+        Ok(())
+    }
+
     /// A thing in a scope, by any of its words, by a pronoun, or as a
     /// symbol already standing for it.
     fn things_in(&mut self, vm: &mut Vm, scope: &Name) -> Rc<Vec<u32>> {
@@ -1627,6 +1695,7 @@ pub fn rebuilt<E>(node: &Rc<Node>, each: &mut dyn FnMut(&Rc<Node>) -> Result<Rc<
         Node::Deferred(names, inner) => Node::Deferred(names.clone(), each(inner)?),
         Node::Let(name, inner) => Node::Let(name.clone(), each(inner)?),
         Node::Line(line, inner) => Node::Line(*line, each(inner)?),
+        Node::Packed(inner) => Node::Packed(each(inner)?),
         _ => return Ok(node.clone()),
     }))
 }
@@ -1646,7 +1715,7 @@ pub fn free_hole(node: &Node) -> Option<&Name> {
         Node::Local(name) | Node::Packet(name) | Node::Place(name) => Some(name),
         Node::Call { args, .. } => args.iter().find_map(|(_, Arg::Run(node) | Arg::Unrun(node))| free_hole(node)),
         Node::Host { args, .. } | Node::Block(args) | Node::List(args) => args.iter().find_map(|n| free_hole(n)),
-        Node::Named(_, inner) | Node::Deferred(_, inner) | Node::Let(_, inner) | Node::Line(_, inner) => free_hole(inner),
+        Node::Named(_, inner) | Node::Deferred(_, inner) | Node::Let(_, inner) | Node::Line(_, inner) | Node::Packed(inner) => free_hole(inner),
         _ => None,
     }
 }
@@ -1659,7 +1728,7 @@ pub fn find_choice(node: &Node) -> Option<&Node> {
             Arg::Run(node) | Arg::Unrun(node) => find_choice(node),
         }),
         Node::Host { args, .. } | Node::Block(args) | Node::List(args) => args.iter().find_map(|n| find_choice(n)),
-        Node::Named(_, inner) | Node::Deferred(_, inner) | Node::Let(_, inner) | Node::Line(_, inner) => find_choice(inner),
+        Node::Named(_, inner) | Node::Deferred(_, inner) | Node::Let(_, inner) | Node::Line(_, inner) | Node::Packed(inner) => find_choice(inner),
         _ => None,
     }
 }

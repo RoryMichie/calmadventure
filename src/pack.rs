@@ -32,7 +32,8 @@ struct Reach<'a> {
     /// Whether anything is looked up by what the source calls it.
     names: bool,
     everything: bool,
-    /// Whether another file could be used in play, and replace something.
+    /// Whether something could be replaced in play, by another file or by a
+    /// `def` in a block.
     replaces: bool,
 }
 
@@ -277,7 +278,22 @@ impl Reach<'_> {
             }
             Node::Host { name, args } => {
                 match name {
-                    HostCall::Tokenize | HostCall::Define => self.everything = true,
+                    HostCall::Tokenize => self.everything = true,
+                    // One for ordinary code could take the place of what has
+                    // been put where it is used
+                    HostCall::Define => {
+                        self.everything = true;
+                        let group = match args.first().map(|group| &**group) {
+                            Some(Node::Literal(Value::Text(group))) => Some(group.clone()),
+                            // What is in quotes is a template
+                            Some(Node::Literal(Value::Quote { parts, .. })) => match parts.iter().collect::<Vec<_>>()[..] {
+                                [Value::Text(group)] => Some(group.clone()),
+                                _ => None,
+                            },
+                            _ => None,
+                        };
+                        self.replaces |= group.is_none_or(|group| group.eq_ignore_ascii_case("phrase"));
+                    }
                     HostCall::Use => (self.everything, self.replaces) = (true, true),
                     HostCall::DeclareVariable | HostCall::DeclareProperty | HostCall::DeclareObject | HostCall::DeclareVerb => self.names = true,
                     _ => {}

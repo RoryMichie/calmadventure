@@ -2414,18 +2414,32 @@ true
 ### define
 
 ```
-109  define  nonterminal:text pattern:text body  [writes]
+109  define  nonterminal:text pattern:text body level:text? guard:text? test? strict?  [writes]
 ```
 
-Adds a production at run time, at precedence level `statement`. Parameters in the pattern are in square brackets. Replaces the production with the same pattern, if there is one. Faults if that one's body is a property and `body` is anything else, since it is the verb of a relation. `when typing` compiles to this.
+Adds a production. `when typing` compiles to this, and so does a `def` inside other code.
+
+* `pattern` has its parameters in square brackets. `\[` is an ordinary bracket.
+* `level` is the name of a precedence level. If it is missing or empty, the level is worked out from the pattern, as for a `def`.
+* `guard` is the text of a guard, beginning with `provided` or `when`, and `test` is the same as a closure. The text can end with `instead` after a `when`. The text is part of what identifies the production, since a closure has no text of its own. If it is missing or empty, there is no guard.
+
+Replaces the production with the same pattern and guard, if there is one, and everything already compiled to use that one then uses the new one. If there is none, and `strict` is true, it faults. Also faults if the existing body is a property and `body` is anything else, since it is the verb of a relation.
+
+A `def` at the top level of a file has the same effect, with two differences. The body and the guard are kept as source, and compiled once every production in the file is known. And a second production with the same pattern and guard is an error, unless it is a `replace def`.
 
 ```cas
 use ministdlib.cai
 @define("command", "jump", {say "You jump."})
+when typing "warm up" {
+  def in command: stretch (n: number) provided n > 1 = say "You stretch [n] times."
+}
 ```
 ```play
 >jump
 You jump.
+>warm up
+>stretch 3
+You stretch 3 times.
 ```
 
 ### use

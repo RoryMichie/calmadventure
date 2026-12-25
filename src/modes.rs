@@ -154,7 +154,8 @@ impl Checker {
             Node::Line(line, inner) => self.check(vm, inner, usage, inside).map_err(|wrong| Wrong { line: if wrong.line > 0 { wrong.line } else { *line }, ..wrong }),
             Node::Literal(_) | Node::Object(_) if usage != EVALUATE && usage != ASSERT => refused(usage),
             Node::Literal(_) | Node::Object(_) | Node::Place(_) | Node::Choice { .. } => Ok(()),
-            // Not made until a story has passed this
+            // The first is looked into by what it is given to, and the rest
+            // aren't made until a story has passed this
             Node::Packed(_) | Node::Passed(_) | Node::Again(_) | Node::Later(_) | Node::Once(_) => Ok(()),
             Node::Variable(_) if usage == Use::Run(Mode::Retract) => refused(usage),
             Node::Variable(_) => Ok(()),
@@ -306,7 +307,15 @@ impl Checker {
                     packed(vm, arg)
                 }
             };
+            // What a command means is always asserted, but what a `def` in a
+            // block adds to any other group could be used either way
+            let is_other = matches!(args.first().map(|group| &**group), Some(Node::Literal(Value::Text(group))) if &**group != "command");
+            if let ("define", 2, true, Some(held)) = (call.name(), index, is_other, &held) {
+                self.either(vm, held, inside)?;
+                continue;
+            }
             let usage = match (call.name(), index) {
+                ("define", 5) => Some(EVALUATE),
                 ("map" | "with-it", _) => Some(usage),
                 ("filter" | "find" | "path", _) | ("watch" | "watch-each", 0) => Some(EVALUATE),
                 ("watch" | "watch-each", 1) | ("define", 2) => Some(ASSERT),
@@ -332,7 +341,11 @@ pub fn single(node: &Rc<Node>) -> Rc<Node> {
 /// What is in the packet some code gives, if it is only that: braces, or
 /// what comes after an `if`.
 fn packed(vm: &mut Vm, node: &Rc<Node>) -> Option<Rc<Node>> {
-    let Node::Call { def, args } = &*single(node) else { return None };
+    let node = single(node);
+    if let Node::Packed(inner) = &*node {
+        return Some(inner.clone());
+    }
+    let Node::Call { def, args } = &*node else { return None };
     if !matches!(vm.world.defs[*def].body, Body::Source { .. }) {
         return None;
     }

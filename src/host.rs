@@ -5,7 +5,8 @@ use crate::code::Code;
 use crate::english;
 use crate::logic;
 use crate::matcher::plain_name;
-use crate::pattern::parse_pattern;
+use crate::pattern::{parse_level, parse_pattern, rounded};
+use crate::source::{How, New};
 use crate::vm::{fault, Mode, Outcome, Request, Signal, Vm, RELATING};
 use crate::watch::Read;
 use crate::world::*;
@@ -137,7 +138,7 @@ pub fn takes_code(call: HostCall, index: usize, count: usize) -> bool {
     match call {
         Map | Filter => index + 1 == count,
         Poke | WithIt | Find => index == 1,
-        Define => index == 2,
+        Define => index == 2 || index == 5,
         Type | FindTriggers | FindPastTriggers | JustHappened | SplitCommand => index == 0,
         Watch | WatchEach => true,
         SearchHistory | Path => index == 3,
@@ -674,26 +675,35 @@ impl Vm {
                         return fault(why);
                     }
                 }
-                let elems = parse_pattern(&chars(&pattern), true, &self.world.levels).or_else(fault)?;
-                let def = Def {
+                let mut more = |vm: &mut Vm| if args.values.len() == 0 { Ok(String::new()) } else { args.text(vm) };
+                let (level, words) = (more(self)?, more(self)?);
+                let test = args.values.next().unwrap_or(Value::Nothing);
+                let must_replace = args.values.next().is_some_and(|value| self.truth(&value));
+                if !words.is_empty() && !words.starts_with("when ") && !words.starts_with("provided ") {
+                    return fault(format!("a test begins with \"when\" or \"provided\", and not as \"{words}\" does"));
+                }
+                let level = if level.is_empty() { None } else { Some(parse_level(&level, &self.world.levels).or_else(fault)?) };
+                let pattern = self.read_source(&pattern);
+                let elems = parse_pattern(&pattern, true, &self.world.levels).or_else(fault)?;
+                let new = New {
                     file: format!("in {group}").into(),
                     group: group.to_lowercase().into(),
-                    level: STATEMENT,
-                    head: pattern.to_lowercase(),
-                    params: params(&elems),
+                    level,
                     elems,
+                    head: show(&self.world, &rounded(&pattern)),
+                    test: if words.is_empty() { None } else { Some((words, Body::Packet(test))) },
                     body: Body::Packet(body),
-                    ..Def::default()
+                    how: if must_replace { How::Replace } else { How::Either },
+                    line: 0,
                 };
-                // One made again in play takes the place of the first, but
-                // the verb of a relation can't become another's
-                let known = self.known_def(&def);
-                if let (Some(Body::Packet(old @ Value::Property(_))), Body::Packet(new)) = (known.map(|i| &self.world.defs[i].body), &def.body) {
-                    if old != new {
-                        return fault(format!("\"{}\" already means something else", def.head));
+                // The verb of a relation can't become another's
+                let known = self.world.groups.get(&new.group).into_iter().flatten().map(|i| &self.world.defs[*i]).find(|def| def.elems == new.elems);
+                if let (Some(Body::Packet(old @ Value::Property(_))), Body::Packet(body)) = (known.map(|def| &def.body), &new.body) {
+                    if old != body {
+                        return fault(format!("\"{}\" already means something else", new.head));
                     }
                 }
-                self.add_def(def, known.is_some()).or_else(fault)?;
+                self.define(new).or_else(fault)?;
                 Ok(Value::Nothing)
             }
             Use => {

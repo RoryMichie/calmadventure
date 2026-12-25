@@ -135,8 +135,8 @@ pub enum Node {
     Deferred(Vec<Name>, Rc<Node>),
     /// Readings nothing could choose between, and the span they read.
     Choice { start: usize, end: usize, options: Vec<Rc<Node>> },
-    // The rest are only made by `inline`
-    /// A packet of some code.
+    /// A packet of some code, as the body of a `def` in a block is. `inline`
+    /// makes these too, and it alone makes the rest.
     Packed(Rc<Node>),
     /// What is in a hole, as when one is all that is put in another.
     Passed(Name),

@@ -205,6 +205,58 @@ fn every_way_to_write_a_pattern_can_do_the_same() {
 }
 
 #[test]
+fn def_works_in_a_block() {
+    // A command, and undoing that there is one. Its body can use what `let`
+    // made, as any closure can
+    let source = "when typing \"learn [x: visible]\" {\n  let n be 0\n  def in command: hum/sing (y: visible) {\n    n += 1\n    say \"[The x] hums to [the y]. [n]\"\n  }\n  say \"Learnt.\"\n}\n";
+    let said = play(&format!("{THINGS}{source}"), 1, &["hum box", "learn rug", "hum box", "sing rug", "learn box", "hum rug", "undo", "undo", "hum box"]);
+    assert_eq!([&said[2], &said[3], &said[5]], ["The rug hums to the box. 1", "The rug hums to the rug. 2", "The box hums to the rug. 1"], "{said:?}");
+    let undone = play(&format!("{THINGS}{source}"), 1, &["hum box", "learn rug", "undo", "hum box"]);
+    assert_eq!(undone[0], undone[3]);
+
+    // Ordinary code, which everything already using it follows, even what
+    // is in the library
+    let source = "def mood = \"calm\"\nwhen typing \"look in\", say mood\nwhen typing \"rage\" {\n  def mood = \"cross\"\n  replace def complaint about (report) when reason of report is \"verb\" = \"Grr.\"\n}\n";
+    let said = play(source, 1, &["look in", "rage", "look in", "xyzzy", "rage", "look in"]);
+    assert_eq!([&said[0], &said[2], &said[3], &said[5]], ["calm", "cross", "Grr.", "cross"], "{said:?}");
+
+    // Another word in a group, on one line, and after a comma
+    let source = "def in rune: ash = 1\nwhen typing \"cast [n: rune]\", say \"Rune [n].\"\nwhen typing \"study\", def in rune: oak/elm = 2\n";
+    let said = play(source, 1, &["cast ash", "cast elm", "study", "cast elm", "study", "cast oak"]);
+    assert_eq!([&said[0], &said[3], &said[5]], ["Rune 1.", "Rune 2.", "Rune 2."], "{said:?}");
+    assert_ne!(said[1], said[3]);
+
+    // A guard, a level, and versions
+    let source = "limit is 5\nwhen typing \"start\" {\n  def in command at statement: bid (n: number) provided n > limit = say \"[n] it is.\"\n  def in command: bid (n: number) = say \"Too low.\"\n}\nwhen typing \"cut\", limit is 1\n";
+    let said = play(source, 1, &["start", "bid 3", "bid 7", "cut", "bid 3"]);
+    assert_eq!(said[1..], ["Too low.", "7 it is.", "", "3 it is."]);
+    let source = "def size of (n) = \"some\"\nwhen typing \"size\", say \"[size of 1], [size of 9], [size of 12]\"\nwhen typing \"grow\" {\n  let most be 8\n  def size of (n) when n > most = \"many\"\n  def size of (n) when n > most and n > 10 instead = \"lots\"\n}\n";
+    let said = play(source, 1, &["size", "grow", "size", "grow", "size"]);
+    assert_eq!([&said[0], &said[2], &said[4]], ["Some, some, some", "Some, many, lots", "Some, many, lots"], "{said:?}");
+
+    // At the top level, a block counts for the lines after it. All of a
+    // block is read before any of it runs, so not for the rest of itself
+    assert_eq!(says("if 2 > 1 {\n  def (x) doubled = x * 2\n}\nif 2 > 1 {\n  def <[(x)]> = x doubled\n}\nsay 4 doubled\nsay <[5]>"), "8\n10\n");
+    assert!(error("if 2 > 1 {\n  def (x) doubled = x * 2\n  say 4 doubled\n}").contains("I can't read this from \"doubled\""));
+}
+
+#[test]
+fn def_in_a_block_has_the_same_mistakes() {
+    assert!(error("when typing \"a\" {\n  def in command: b\n}").contains("a def needs = and what it means"));
+    assert!(error("when typing \"a\" {\n  def in command at teatime: b = say 1\n}").contains("\"teatime\" is not a level"));
+    assert!(error("when typing \"a\" {\n  def f (x) (x) = 1\n}").contains("two holes are called x"));
+    assert!(error("when typing \"a\" {\n  def f (x: word) when x is 1 = 1\n}").contains("can only have holes that take values"));
+    assert!(error("when typing \"a\" {\n  def in command: b = 5 > 3\n}").contains("can be tested, but not made true"));
+    assert!(error("if true {\n  replace def frobnicate = 1\n}").contains("there is no \"frobnicate\" to replace"));
+    assert!(error("when typing \"a\" {\n  def in command: b (x: word) = say y\n}").contains("can't read this"));
+    // One written the other way is the same pattern, and `when typing` takes
+    // the place of what there is, wherever it is run
+    let said = play(&format!("{THINGS}def in command: pat (x: visible) = say \"One.\"\nwhen typing \"pat [x: visible]\", say \"Two.\""), 1, &["pat rug"]);
+    assert_eq!(said, ["Two."]);
+    assert!(error("if true {\n  @define(\"command\", \"b\", {say 1}, \"\", \"unless 1\", 1)\n}").contains("a test begins with"));
+}
+
+#[test]
 fn putting_code_where_it_is_used_changes_nothing() {
     let zap = |source: &str| play(source, 1, &["zap"]).remove(0);
     let list = "L is [10, 3, 4, 1]\n";

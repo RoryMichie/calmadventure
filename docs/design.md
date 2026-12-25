@@ -84,7 +84,15 @@ A pattern in a group can leave out the body, as `def in preposition: to/with` do
 
 One with the same head as another is an error unless it says `replace`, and then everything already using the old one uses the new. The new one has the old one's level, unless it says another.
 
-A word in a pattern can have alternatives, with slashes between them, as in `one/a`; `\/` is a slash. `when typing "hug [x: visible]"` is another way to write `def in command: hug (x: visible)`, and works during play too. Both are `@define(group, pattern, body)`, where the pattern is a text with its holes in square brackets.
+A word in a pattern can have alternatives, with slashes between them, as in `one/a`; `\/` is a slash. `when typing "hug [x: visible]"` is another way to write `def in command: hug (x: visible)`.
+
+A `def` can also go inside a block, and then it takes effect when the block runs, in the compiler or during play. It is `@define(group, pattern, body)`, with the level and the test after those if it has them, and `when typing` is an ordinary pattern for the same opcode. Its body is a closure, so it can use what `let` made around it. Three things differ from a `def` at the top level:
+
+* It takes the place of any pattern with the same head, without an error, since a block can run more than once. `replace def` in a block means that there has to be one already.
+* All of a block is read before any of it runs, so nothing later in the same block can be read with the new pattern. The same goes for all code that was compiled before it, which during play is all of it, except for text given to `@tokenize`. A pattern that is new in play is therefore for commands and what goes in their holes. One that replaces a pattern is for anything: all the code already using the old one uses the new.
+* A pattern with `provided` can only be used by what is read during play.
+
+It is part of the world, so it is undone and saved like anything else. A game with one that could run during play keeps all its patterns when it is built. If the pattern is ordinary code, library code isn't put where it is used either, as that could need replacing.
 
 A `def` with `when` is a version of a routine, whatever its holes are called. It has to be a routine, with holes that all take values, since the test is of what those values are. All the versions of a routine are at the same level. In an expression, only the closest version whose `when` is true runs, and its value is returned. In a statement, all the versions whose `when` is true run, from the most general to the closest, and `instead` after the `when` leaves out the more general ones. A routine that is a fact, such as `(x) is heavy`, is the exception: asserting it runs only the closest version. Closeness is worked out as it is for rules, below.
 
@@ -465,7 +473,7 @@ A closure can be examined without being run. `@find-triggers(condition, pointer)
 
 ## Limits
 
-* `def` works only at the top level of a file. `when typing` works anywhere, play included.
+* `level` works only at the top level of a file.
 * A hole with no kind holds a value, so a routine can't change a variable that it is given. That takes a `closure` hole.
 * `>` and the like need numbers, so `(x) is heavy` can only be used with what has a weight. Give the class one.
 * Numbers are whole.

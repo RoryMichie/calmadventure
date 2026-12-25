@@ -43,6 +43,52 @@ pub fn hole_at(text: &[Sym], at: usize, open: char, close: char) -> Option<(Stri
     Some((name.trim().to_lowercase(), kind.trim().to_string(), end + 1))
 }
 
+/// The pattern of a `def` as `@define` takes it, with its holes in square
+/// brackets. A square bracket that is only itself is written `\[`.
+pub fn squared(text: &[Sym]) -> Result<Vec<Sym>, String> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut at = 0;
+    while at < text.len() {
+        if let Some((name, kind, end)) = hole_at(text, at, '(', ')') {
+            if kind.contains(']') {
+                return Err(format!("({name}: {kind}) has a ] in it, which only a def outside any block can have"));
+            }
+            out.push('[' as Sym);
+            out.extend(&text[at + 1..end - 1]);
+            out.push(']' as Sym);
+            at = end;
+            continue;
+        }
+        if text[at] == '[' as Sym {
+            out.push('\\' as Sym);
+        }
+        out.push(text[at]);
+        at += 1;
+    }
+    Ok(out)
+}
+
+/// The same the other way, so that a pattern is known by one head however it
+/// was written.
+pub fn rounded(text: &[Sym]) -> Vec<Sym> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut at = 0;
+    while at < text.len() {
+        if text[at] == '\\' as Sym && text.get(at + 1) == Some(&('[' as Sym)) {
+            at += 1;
+        } else if let Some((_, _, end)) = hole_at(text, at, '[', ']') {
+            out.push('(' as Sym);
+            out.extend(&text[at + 1..end - 1]);
+            out.push(')' as Sym);
+            at = end;
+            continue;
+        }
+        out.push(text[at]);
+        at += 1;
+    }
+    out
+}
+
 /// The names of the holes in a pattern written with square brackets.
 pub fn hole_names(text: &str) -> Vec<Name> {
     let text = chars(text);
@@ -135,7 +181,8 @@ pub fn parse_kind(text: &str, levels: &Levels) -> Result<Kind, String> {
 }
 
 /// Read a pattern. A word can have alternatives, with slashes between them;
-/// `\/` is a slash. One from a quote has its holes in square brackets.
+/// `\/` is a slash. One from a quote has its holes in square brackets, and
+/// `\[` is a bracket.
 pub fn parse_pattern(text: &[Sym], quoted: bool, levels: &Levels) -> Result<Vec<Elem>, String> {
     let (open, close) = if quoted { ('[', ']') } else { ('(', ')') };
     let mut elems: Vec<Elem> = Vec::new();
@@ -165,7 +212,7 @@ pub fn parse_pattern(text: &[Sym], quoted: bool, levels: &Levels) -> Result<Vec<
                 && text[at] >= 0
                 && !is_blank(text[at])
                 && text[at] != '\n' as Sym
-                && hole_at(text, at, open, close).is_none()
+                && (hole_at(text, at, open, close).is_none() || (quoted && text[at - 1] == '\\' as Sym))
             {
                 at += 1;
             }
@@ -174,8 +221,9 @@ pub fn parse_pattern(text: &[Sym], quoted: bool, levels: &Levels) -> Result<Vec<
             let mut choices: Vec<Vec<Sym>> = vec![Vec::new()];
             let mut written = text[start..at].iter().map(|c| lower(*c)).peekable();
             while let Some(sym) = written.next() {
-                let escaped = sym == '\\' as Sym && written.next_if_eq(&slash).is_some();
-                let sym = if escaped { slash } else { sym };
+                let after = if sym == '\\' as Sym { written.next_if(|s| *s == slash || (quoted && *s == '[' as Sym)) } else { None };
+                let escaped = after.is_some();
+                let sym = after.unwrap_or(sym);
                 word.push(sym);
                 if sym == slash && !escaped {
                     choices.push(Vec::new());

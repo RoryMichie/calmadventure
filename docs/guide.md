@@ -104,7 +104,7 @@ say factorial 5
 120
 ```
 
-A `def` goes at the top level of a file, and can come after the lines that use it. Two can't have the same heading. To change one of the library's, see [Changing the library](#changing-the-library).
+A `def` usually goes at the top level of a file, and can come after the lines that use it. One in a block [takes effect when the block runs](#new-grammar-during-play). Two at the top level can't have the same heading. To change one of the library's, see [Changing the library](#changing-the-library).
 
 ### Facts of your own
 
@@ -1355,6 +1355,33 @@ A pattern's level is its precedence. The list of levels is at the top of `kernel
 `when` chooses between versions by value, so it can only be used if every hole is a plain name. To choose by what was written, use `provided` in the same place: if the test after it fails, the words are read in some other way.
 
 `design.md` has the rest, including how to define something that can be both a statement and an expression.
+
+### New grammar during play
+
+A `def` in a block takes effect when the block runs. This teaches the player a word:
+
+```cas
+def in rune: ash = "It smoulders."
+when typing "carve [effect: rune]", say effect
+when typing "read the stone" {
+  say "One of the runes is an oak."
+  def in rune: oak = "It creaks."
+}
+```
+```play
+>carve ash
+It smoulders.
+>carve oak
+I don't understand that sentence.
+>read the stone
+One of the runes is an oak.
+>carve oak
+It creaks.
+```
+
+`undo` takes the word away again, and saving keeps it. If there is already a pattern with the same heading, the new one takes its place, and everything that used the old one uses the new.
+
+The game's own code has been read by the time it is played, so a new routine is no use to it. New commands are, and so are new words for a hole in one.
 
 ### New quotes, brackets and comments
 
