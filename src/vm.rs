@@ -624,7 +624,9 @@ impl Vm {
             };
             let stuck = rest(matcher, at);
             let stuck = if stuck.is_empty() { "at the end".to_string() } else { format!("from \"{stuck}\"") };
-            if let Some(Meta::Named(name)) = matcher.input.get(at).and_then(|sym| self.world.meta_of(*sym)) {
+            // Signals are read in root, where one can
+            let misplaced = matcher.input.get(at).filter(|_| &**group != "root");
+            if let Some(Meta::Named(name)) = misplaced.and_then(|sym| self.world.meta_of(*sym)) {
                 return Err(format!(
                     "{file}:{}: I can't read this {stuck}. #{name} is a metacharacter, which can't go here. For an ordinary #, write \\#.\n  {}",
                     line_at(matcher, at),

@@ -329,6 +329,8 @@ fn a_line_can_be_run_in_any_group() {
         assert_eq!(game.line(&below(&LAMP, "location")), "location, object, den");
         assert_eq!(game.execute("root", "#command-start take the lamp #command-end").1, "Taken.\n");
         assert_eq!(game.line(&["variable pile", "turns"]), "turns, number, 1");
+        let again = game.execute("root", "#command-start take the lamp #command-end").0;
+        assert!(again.starts_with("I can't read this from ") && !again.contains("metacharacter"), "{again}");
         assert_eq!(game.0.turn("drop lamp"), "Dropped.\n");
         assert!(game.execute("command", "gold is 5").0.starts_with("I can't read this from \"gold is 5\". Expected "));
         assert_eq!(game.execute("number", "twenty-one").0, "number, 21");
