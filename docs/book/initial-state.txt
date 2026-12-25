@@ -820,3 +820,126 @@ The belfry is a room
 play begins here
 ```
 CAVM reads the whole of a file when it comes to the `use` line, before it goes on to the next. Here bells.cai can rely on the standard library, and ringers.cai can rely on both. But if Ada is introduced in ringers.cai, a statement in bells.cai can't mention her, since that file hasn't been read yet. (The body of a `def` can, because CAVM leaves it until later.) The more general files should therefore come first. This is the same arrangement that the chapter began with, in which the library rests on the kernel, and the kernel on Boot. A game is only the top of the tower.
+
+** More on Metacharacters
+So far, every signal has been sent by the interpreter or by CAVM itself, and the library has contained a pattern for each. A game can also have signals of its own, and can send any signal, including those that normally come from the interpreter. This section shows how to do both, and what they are good for. Few games need either, so it can safely be left for later.
+
+*** Inventing a signal
+A metacharacter doesn't have to be declared. Any name with a # in front of it is one. To invent a signal, add a pattern for it to `root`:
+```cas
+use stdlib.cai
+The belfry is a room
+play begins here
+def in root: #strike (n: digits) {
+  repeat @parse-number(n) times, say "Dong!"
+}
+@execute(@tokenize("\#strike 3"))
+```
+```says
+Dong!
+Dong!
+Dong!
+```
+The first three lines are the usual ones. Then comes a pattern for the signal `#strike`, followed by a number, and the last line sends that signal. Sending one takes two opcodes:
+1. `@tokenize` turns text into a stream, which is a row of symbols. Each character becomes one symbol, except that a # and the name after it become a metacharacter.
+2. `@execute` finds a pattern in `root` that fits the stream, and runs its meaning.
+
+These are the steps that CAVM goes through for a signal from the interpreter. In the quote, the # has a backslash before it. Without one, CAVM would take `#strike` for a metacharacter as soon as it read the line, and a quote can't contain a metacharacter, so the game would not compile. With the backslash, the # is an ordinary character, and becomes part of a metacharacter only when `@tokenize` is given the text.
+
+If no pattern fits, the signal is misunderstood in the same way as a line from the player, and the library prints one of its complaints.
+
+*** A small language
+The last example would have been simpler as a routine. If `strike (n)` were defined with `def`, then `strike 3` would do the same with no signal at all. A signal is worth having when the thing to be carried out is a piece of text, and particularly when the text is in a notation of its own.
+
+Suppose that a game has several tunes for the bells, each of them written down as text. This adds a notation for tunes:
+```cas more
+def in note: ding = say "Ding!"
+def in note: dong = say "Dong!"
+
+def in tune: (first: closure note) = first
+def in tune: (first: closure note), (others: closure tune) {
+  first
+  others
+}
+
+def in root: #ring (music: closure tune) = music
+def ring out (music) = @execute(@tokenize("\#ring [music]"))
+
+wedding tune is "ding, dong, ding"
+when typing "ring wedding", ring out wedding tune
+when typing "ring [music: rest]", ring out music
+```
+```play
+>ring wedding
+Ding!
+Dong!
+Ding!
+>ring dong, dong, ding
+Dong!
+Dong!
+Ding!
+>ring dong, bong
+I don't understand that sentence.
+```
+There are two groups. A `note` is one of two words. A `tune` is either a single note, or a note, a comma and another tune. Since the second pattern contains a hole for a tune, a tune can be of any length. Each hole is a `closure`, so a note is rung at the point where the body names it. Without that word, CAVM would run whatever filled the holes before it began on the body. The tunes here would sound the same, but if the body printed something of its own before the first note, it would come too late.
+
+The routine `ring out` puts the metacharacter in front of a piece of text, and sends the result. It makes no difference to the routine where the text came from. The wedding tune was written by the author, and the others were typed by the player. A tune could also be put together during play, one note at a time.
+
+None of these words has been added to `phrase` or to `command`. The word "ding" is a note where a tune is expected, and has no meaning anywhere else.
+
+*** Typing for the player
+A game can send the interpreter's signals as well as its own. One use for this is to carry out a command as if the player had typed it:
+```cas
+use stdlib.cai
+The belfry is a room
+play begins here
+The rag is an item in the belfry
+def pretend to type (line) = @execute(@tokenize("\#command-start [line] \#command-end"))
+
+def in always: demo {
+  for each line in ["take the rag", "drop it"] {
+    say "(Typing: [line])"
+    pretend to type line
+  }
+}
+def in always: how many turns = say turns
+```
+```play
+>demo
+(Typing: take the rag)
+Taken.
+(Typing: drop it)
+Dropped.
+>how many turns
+2
+>undo
+Undone.
+>how many turns
+0
+```
+The lines are read in exactly the way that the player's are. "The rag" is looked up, "it" is remembered from one line to the next, and each command takes a turn of its own. The command "demo" is in the group `always`, or it would have taken a turn as well, making three.
+
+A single "undo" took back both commands, because the player had typed only one line.
+
+The library's own "again" command works in a similar way. When a command takes a turn, the library keeps the stream that it came from, and "again" gives that stream to `@execute`.
+
+If the game only needs something to happen, and it is known in advance, then it is better to say so directly. The statement `the player takes the rag` performs the action without any words having to be understood. Typing for the player is for when the words themselves matter, as they do in a demonstration or a tutorial.
+
+*** Text from the player
+The section on signals said that a player can't type a metacharacter, because the # that they type is an ordinary character. That is still true, but `@tokenize` turns ordinary characters into metacharacters. If a game gives it the whole of what a player typed, the player can send any signal:
+```cas more
+when typing "send [words: rest]", @execute(@tokenize(words))
+```
+```play
+>#play-start
+That's not a verb I recognise.
+>take rag
+Taken.
+>send #play-start
+Belfry
+```
+The first attempt failed, as it should. The last one succeeded, and the game began for a second time in the middle of play.
+
+The `ring out` routine doesn't have this problem, although it was given text from the player too. It puts `#ring` at the front itself, and the only pattern that begins with `#ring` accepts nothing but a tune. When a signal has to include something that the player typed, always begin it with a metacharacter of the game's choosing, and follow that with a hole that accepts no more than it needs to.
+
+That completes the tour of the CAVM's four stages. The next chapter is about the objects that we have been putting in belfries, and what else can be done with them.
