@@ -1919,6 +1919,28 @@ fn doors_are_in_the_way() {
 }
 
 #[test]
+fn within_is_a_fact_as_in_is() {
+    let start = "use stdlib.cai\nThe den is a room\nship is a subclass of container\nThe Wren is a ship in the den\nThe box is a container in the Wren\n\
+        The pin is an item in the box\nThe cup is an item in the den\n";
+    for (test, wanted) in [
+        ("the pin is within the den", true),
+        ("the pin is within the Wren and the pin is within the box", true),
+        ("the cup is within the Wren", false),
+        ("the cup is not within the Wren", true),
+        ("the pin is within a ship", true),
+        ("the cup is within a ship", false),
+        ("the cup is not within a ship", true),
+        ("the pin and the box are within the Wren", true),
+        ("every item within the box is within the Wren", true),
+        ("no ship is within the box", true),
+    ] {
+        let said = says(&format!("{start}if {test} {{say \"yes\"}} else {{say \"no\"}}"));
+        assert_eq!(said.trim_end(), if wanted { "yes" } else { "no" }, "{test}");
+    }
+    assert!(error(&format!("{start}the cup is within the Wren")).contains("it doesn't say exactly where"));
+}
+
+#[test]
 fn a_list_begins_where_its_place_is() {
     let start = "dog is a subclass of item\nbig is an adjective\nThe kennel is a container in the den\nRex is a dog in the kennel\n\
         The ball is an item in the kennel\nFido is a dog in the den\nSpot is a dog in the kennel\nRex is big\nFido is big\n\
