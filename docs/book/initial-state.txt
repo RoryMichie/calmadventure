@@ -593,3 +593,230 @@ card is a subclass of entity
 replace def complaint about (report) = "The dealer coughs politely."
 ```
 If that were saved as cards.cai, then a game beginning with `use cards.cai` would have the mini standard library, and cards as well.
+
+** Games on Top of a Library
+The last of the four stages is the game itself. This section builds a small one, set in a bell tower, a few lines at a time. On the way it introduces three parts of the standard library that nearly every game uses: commands that mention objects, actions, and pronouns. Later chapters return to all of them.
+
+*** Two kinds of time
+A game's source is run when it is compiled, and not when it is played. CAVM works through the file, carrying out each statement, and when it reaches the end it saves everything as it then stands: every object, every variable and every pattern. That is what a .cax file contains. Playing the game begins from there.
+
+The following game picks a random number, and prints it once while the game is being compiled and once when play begins:
+```cas
+use stdlib.cai
+The belfry is a room
+play begins here
+year is a random number from 1500 to 1900
+say "While compiling, the year is [year]."
+when play begins, say "When playing, the year is [year]."
+when typing "date", say "The bells were cast in [year]."
+```
+```says
+While compiling, the year is 1854.
+```
+```play
+>date
+The bells were cast in 1854.
+```
+The first `say` is a statement like any other, so it is carried out as soon as CAVM comes to it. Its text is printed by the compiler, and no player will ever see it. The second `say` is inside a rule. CAVM stores the rule when it reaches that line, and runs it when play begins.
+
+The random number was also picked during compiling, and was saved with everything else. Every player will find that the bells were cast in 1854. To have a different year in each game, the choice has to be made during play:
+```
+when play begins, year is a random number from 1500 to 1900
+```
+Lines on their own should therefore describe how things are at the start of the game. Anything that is to happen later belongs in a rule, a command or a routine.
+
+*** The order of lines
+Names and patterns can be used above the line that introduces them, because CAVM has collected them all by the end of its first pass. The parts of a game can therefore go in whatever order is easiest to read.
+
+There are two exceptions. Statements are carried out in order, so if one line makes the stake 5 and a later one makes it 10, the game begins with 10. And a few statements are about whichever object was introduced last. One of these is `description`, which goes underneath the object that it describes:
+```cas
+use stdlib.cai
+The belfry is a room
+play begins here
+description "Louvred windows on all four sides let in the wind."
+
+bell is a subclass of item
+bells are fixed
+The brass bell is a bell in the belfry
+The iron bell is a bell in the belfry
+The rag is an item in the belfry
+```
+```play
+>look
+Belfry
+Louvred windows on all four sides let in the wind.
+You can see a brass bell, an iron bell, and a rag here.
+>take the brass bell
+That's fixed in place.
+```
+The line `play begins here` is another. It makes the belfry the room in which the player starts. The line `bells are fixed` is about the class, and so applies to both bells. The next chapter explains classes properly. For now it is enough that a bell is a sort of item, and that anything fixed cannot be taken.
+
+*** Commands that mention objects
+The rag is for polishing the bells. A command for that needs a hole, so that the player can say what is to be polished:
+```cas more
+polished is an adjective
+when typing "polish [x: reachable]" {
+  x is polished
+  say "[The x gleams]."
+}
+```
+```play
+>polish brass bell
+The brass bell gleams.
+>polish the bell
+Which do you mean, the brass bell or the iron bell?
+>iron
+The iron bell gleams.
+>polish the moon
+You can't see any such thing.
+>polish
+You'll have to say what you want to polish.
+```
+In a command, a hole is written in square brackets instead of round ones. Its name is x, and its kind is `reachable`, which is a scope. A scope is a list of the objects that a player can mean in that hole. The library has these:
+* `visible` is everything that the player can see.
+* `reachable` is everything that the player can touch, which is the same unless a game changes it.
+* `held` is everything that the player is carrying.
+* `ground` is everything around the player that they aren't carrying.
+* `directions` is north, south and so on.
+
+The game says nothing about how a player might refer to an object, and the library deals with all of it. It ignored "the", and asked a question when two bells would have fitted. It understood the one-word answer, and gave a suitable reply when there was no such object, or when none was mentioned.
+
+If the word `each` is put before the name of the scope, the player can also mention several objects at once:
+```cas more
+when typing "dust [x: each reachable]", say "You flick the rag at [the x]."
+```
+```play
+>dust rag and iron bell
+Rag: You flick the rag at the rag.
+Iron bell: You flick the rag at the iron bell.
+>dust all but the rag
+Brass bell: You flick the rag at the brass bell.
+Iron bell: You flick the rag at the iron bell.
+```
+The code is written as if for one object, and is run once for each.
+
+*** Actions
+Ringing a bell could be done in the same way as polishing one, with the whole of the code in the command. But ringing is likely to matter more to the story. Other characters might do it, and other parts of the game might need to respond to it. For something of that sort, the library provides actions.
+
+An action is something that a character does, and it has a name ending in "ing". Here is the action of ringing, with a command for it:
+```cas more
+ringing is an action of person
+"rung" is the past of ringing
+when typing "ring [x: reachable]", the player rings x
+when someone tries to ring and noun is not a bell, refuse player "[The noun] won't ring."
+when someone has rung, report "[The noun] booms." or "[The actor] rings [the noun]."
+```
+```play
+>ring rag
+The rag won't ring.
+>ring brass bell
+The brass bell booms.
+>ring it
+The brass bell booms.
+```
+The first line declares the action, and says that people can do it. From the word "ringing", the library works out "ring", "rings" and "ringing" for itself. It would guess that the past was "ringed", so the second line corrects it.
+
+The command contains no more than `the player rings x`. That is a statement which performs the action. The library keeps a record of the actions that the player has done, which is how it knew what "it" meant. After a command that doesn't lead to an action, such as our `polish`, "it" would still have been the object of the last action.
+
+The last two lines are rules. Every action goes through several stages, and a rule can be attached to any of them:
+1. Trying. `when someone tries to ring` runs before anything has happened, and is the place to find out whether the action is possible. The statement `refuse` prints its text and stops the action.
+2. Doing. `when someone rings` makes whatever changes the action is supposed to make. Ringing makes none, so the game has no rule for it.
+3. Done. `when someone has rung` runs after the action has worked, and is usually the place to say so.
+
+During an action, `actor` is whoever is doing it, and `noun` is the object that it is being done to. In "lock the door with the key", the key is the `second noun`.
+
+The statement `report` takes two pieces of text. The first is printed if the player did the action, and the second if someone else did it where the player could see. To see the second we need another person:
+```cas more
+Ada is a person in the belfry
+description "The oldest ringer in the tower."
+when the player has rung the iron bell, Ada rings the brass bell
+```
+```play
+>ring iron bell
+The iron bell booms.
+Ada rings the brass bell.
+```
+The new rule applies only to the player, and only to the iron bell. A rule can be about anyone or anything, or about someone and something in particular, and it is written in much the same way as it would be said.
+
+*** Changing what an action does
+Suppose that the brass bell should make a poor sound until it has been polished. Our rule that says "booms" is about every bell, but a game can have a rule about this one as well:
+```cas more
+after ringing the brass bell and the brass bell is not polished {
+  say "The brass bell gives a dull clunk."
+} instead
+```
+```play
+>ring brass bell
+The brass bell gives a dull clunk.
+>polish brass bell
+The brass bell gleams.
+>ring brass bell
+The brass bell booms.
+```
+The words `after ringing` are short for `when the player has rung`. A rule can have extra conditions, which are joined on with `and`. The word `instead` at the end means that this rule takes the place of any more general rule at the same stage. Without it, both would have run, and the bell would have boomed and then clunked.
+
+The library's own actions can be changed in the same way, because they are made of the same rules. In verbs.cai, for example, are the rules for taking:
+```from stdlib/verbs.cai
+when someone has taken, report "Taken." or "[the actor] takes [the noun]."
+```
+A game that wants something else to be said when the rag is taken needs only one rule more particular than that:
+```cas more
+after taking the rag, say "It smells strongly of polish." instead
+```
+```play
+>take rag
+It smells strongly of polish.
+```
+
+*** Pronouns
+Text often has to refer to a person or an object without knowing which it will be. The square brackets in `[the x]` do more than print a name, and we have already relied on that several times:
+* `[the x]` prints the name with "the" in front of it, unless it is a name like Ada, which has none. `[a x]` does the same with "a" or "an".
+* `[The x]`, with a capital, is for the beginning of a sentence.
+* `[The x gleams]` includes a verb, and makes it agree. If x were the player, it would print "You gleam".
+
+After an object has been named in this way, pronouns can be used for it. They are always written as forms of "they", whoever they are about, and the library replaces them with the right ones:
+```cas more
+Ada's pronouns are she
+when typing "nod to [who: visible]", say "[The who nods] back [and adjusts] [their] scarf."
+```
+```play
+>nod to ada
+Ada nods back and adjusts her scarf.
+>nod to the iron bell
+The iron bell nods back and adjusts its scarf.
+>nod to me
+You nod back and adjust your scarf.
+```
+One line of text has produced three different sentences. A verb on its own, as in `[and adjusts]`, belongs to whoever had the last one.
+
+There are five forms, `[they]`, `[them]`, `[their]`, `[theirs]` and `[themself]`. They are based on "they" because its five forms are all different. If they were based on "she", there would be no telling whether "her" was meant to become "him" or "his".
+
+An object's pronouns can be `it`, `he`, `she`, `they`, or `plural`, which is for one object that stands for a group, such as some curtains. If a game does not say, a person is `they` and anything else is `it`. A list of five words can be given instead, for any other set:
+```cas more
+Wren is a person in the belfry
+Wren's pronouns are ["xe", "xem", "xyr", "xyrs", "xemself"]
+description "[They look] at home up here. The smallest bell is [theirs]."
+```
+```play
+>examine wren
+Xe looks at home up here. The smallest bell is xyrs.
+>x ada
+The oldest ringer in the tower.
+>nod to her
+Ada nods back and adjusts her scarf.
+```
+In a description, `[they]` is whoever is being described. Everywhere else, it is whoever was last named in square brackets. A name that is written as plain text is not noticed, so a line such as `say "Ada smiles. [They wave]."` could turn out to be about somebody else.
+
+The last command shows the other half of the system. The player can type "her", "him" and "them", and each means the last person to be named who goes by it. The word "it" is different, as we have seen, and means the object of the player's last action.
+
+*** More than one file
+As a game grows, it can be divided among several files. The main one has the extension .cas, and the others have the extension .cai and are kept in the same folder. The main file names each of the others in a `use` line:
+```
+use stdlib.cai
+use bells.cai
+use ringers.cai
+
+The belfry is a room
+play begins here
+```
+CAVM reads the whole of a file when it comes to the `use` line, before it goes on to the next. Here bells.cai can rely on the standard library, and ringers.cai can rely on both. But if Ada is introduced in ringers.cai, a statement in bells.cai can't mention her, since that file hasn't been read yet. (The body of a `def` can, because CAVM leaves it until later.) The more general files should therefore come first. This is the same arrangement that the chapter began with, in which the library rests on the kernel, and the kernel on Boot. A game is only the top of the tower.
