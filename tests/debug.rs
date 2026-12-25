@@ -282,13 +282,18 @@ fn a_line_can_be_tried() {
 #[test]
 fn what_nearly_won_says_why_it_lost() {
     with_stack(|| {
-        let story = "use stdlib.cai\nThe den is a room\nplay begins here\nThe lamp is an item in the den\nwhen typing \"rub [x: visible]\", say \"any\"\nwhen typing \"rub lamp\", say \"one\"";
+        let story = "use stdlib.cai\nThe den is a room\nplay begins here\nThe lamp is an item in the den\nwhen typing \"rub lamp\", say \"one\"\nwhen typing \"rub [x: visible]\", say \"any\"\nwhen typing \"look\", say \"mine\"";
         let mut game = Debugging::new(story, |world| pack(world, false));
-        assert_eq!(game.0.turn("rub lamp"), "any\n");
-        let nodes = game.ask(json!({ "read": "rub lamp" }))["nodes"].as_array().unwrap().clone();
-        assert_eq!(nodes[1]["text"], "Fits too, but loses");
-        let lost = game.texts(nodes[1]["key"].as_str().unwrap());
-        assert_eq!(lost, ["rub lamp: the other has more objects named in full, 1 to 0"]);
+        for (line, said, why) in [
+            ("rub lamp", "one\n", "rub (x: visible): the other has fewer objects in its holes, 0 to 1"),
+            ("look", "mine\n", "look/l: the other is newer"),
+        ] {
+            assert_eq!(game.0.turn(line), said);
+            let nodes = game.ask(json!({ "read": line }))["nodes"].as_array().unwrap().clone();
+            assert_eq!(nodes[1]["text"], "Fits too, but loses");
+            let lost = game.texts(nodes[1]["key"].as_str().unwrap());
+            assert_eq!(lost, [why]);
+        }
     });
 }
 

@@ -315,7 +315,7 @@ impl Vm {
                 let far = far(self);
                 return self.misunderstand(&stream, far, None);
             }
-            Some(reading) => reading.node,
+            Some(reading) => settled(&self.world, &reading.node),
         };
         if let Some(choice) = find_choice(&node) {
             let far = far(self);

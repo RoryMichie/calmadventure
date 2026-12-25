@@ -3,9 +3,12 @@
 //!
 //! A group of patterns is matched at a position once, giving every place
 //! a reading could end, with the best reading for each. Better is: more
-//! literal characters; then things named in full; then more guards passed;
-//! then fewer patterns used. Readings equal in all become a `Node::Choice`, an
-//! error in source and "Which do you mean" in play.
+//! literal characters; then fewer objects from scopes, so that a command
+//! written out in full goes before one with a hole; then things named in
+//! full; then more guards passed; then fewer patterns used. Readings equal
+//! in all become a `Node::Choice`. That is an error in source. In play the
+//! newest pattern is used (see `settled`), and if that leaves several
+//! objects it is "Which do you mean".
 //!
 //! Patterns that begin with a hole of their own group (`(a) + (b)`) are
 //! grown from the readings already found, levels deciding what may hold
@@ -24,6 +27,8 @@ use std::rc::Rc;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Score {
     literal: u32,
+    /// How many objects were found in scopes, by any name.
+    scoped: u32,
     exact: u32,
     guards: u32,
     patterns: u32,
@@ -33,6 +38,7 @@ impl Score {
     fn plus(self, other: Score) -> Score {
         Score {
             literal: self.literal + other.literal,
+            scoped: self.scoped + other.scoped,
             exact: self.exact + other.exact,
             guards: self.guards + other.guards,
             patterns: self.patterns + other.patterns,
@@ -43,8 +49,8 @@ impl Score {
         Score { literal: count as u32, ..Score::default() }
     }
 
-    pub fn rank(self) -> (u32, u32, u32, std::cmp::Reverse<u32>) {
-        (self.literal, self.exact, self.guards, std::cmp::Reverse(self.patterns))
+    pub fn rank(self) -> (u32, std::cmp::Reverse<u32>, u32, u32, std::cmp::Reverse<u32>) {
+        (self.literal, std::cmp::Reverse(self.scoped), self.exact, self.guards, std::cmp::Reverse(self.patterns))
     }
 
     /// Why something else was the better reading, or nothing if it wasn't.
@@ -54,6 +60,8 @@ impl Score {
             None
         } else if best.literal != self.literal {
             more("of its own letters", best.literal, self.literal)
+        } else if best.scoped != self.scoped {
+            Some(format!("the other has fewer objects in its holes, {} to {}", best.scoped, self.scoped))
         } else if best.exact != self.exact {
             more("objects named in full", best.exact, self.exact)
         } else if best.guards != self.guards {
@@ -1558,7 +1566,7 @@ impl Matcher {
         let mut found = Vec::new();
         if let Some(Meta::Value(Value::Object(id))) = self.at(pos).and_then(|s| vm.world.meta_of(s)) {
             if things.contains(id) {
-                found.push(Reading { end: pos + 1, level: PRIMARY, score: Score::literal(1), node: Rc::new(Node::Object(*id)), verb: pos });
+                found.push(Reading { end: pos + 1, level: PRIMARY, score: Score { scoped: 1, ..Score::literal(1) }, node: Rc::new(Node::Object(*id)), verb: pos });
             }
             return found;
         }
@@ -1571,7 +1579,9 @@ impl Matcher {
                 if !words.split(' ').all(known) {
                     continue;
                 }
-                let score = Score { literal: words.len() as u32, exact: names.contains(&words) as u32, patterns: 1, guards: 0 };
+                // Without the spaces, as they aren't counted in a pattern
+                let letters = words.chars().filter(|c| *c != ' ').count() as u32;
+                let score = Score { literal: letters, scoped: 1, exact: names.contains(&words) as u32, patterns: 1, guards: 0 };
                 add(&mut found, pos, Reading { end, level: PRIMARY, score, node: Rc::new(Node::Object(id)), verb: pos });
             }
         }
@@ -1591,7 +1601,7 @@ impl Matcher {
                     }
                 };
                 if let Some(id) = meant {
-                    add(&mut found, pos, Reading { node: Rc::new(Node::Object(id)), ..reading.clone() });
+                    add(&mut found, pos, Reading { node: Rc::new(Node::Object(id)), score: reading.score.plus(Score { scoped: 1, ..Score::default() }), ..reading.clone() });
                 }
             }
         }
@@ -1727,6 +1737,42 @@ pub fn free_hole(node: &Node) -> Option<&Name> {
         Node::Named(_, inner) | Node::Deferred(_, inner) | Node::Let(_, inner) | Node::Line(_, inner) | Node::Packed(inner) => free_hole(inner),
         _ => None,
     }
+}
+
+/// The newest pattern used in some matched code, by number.
+fn newest(node: &Node) -> Option<usize> {
+    match node {
+        Node::Call { def, args } => args.iter().filter_map(|(_, Arg::Run(node) | Arg::Unrun(node))| newest(node)).max().max(Some(*def)),
+        Node::Host { args, .. } | Node::Block(args) | Node::List(args) => args.iter().filter_map(|n| newest(n)).max(),
+        Node::Choice { options, .. } => options.iter().filter_map(|n| newest(n)).max(),
+        Node::Named(_, inner) | Node::Deferred(_, inner) | Node::Let(_, inner) | Node::Line(_, inner) | Node::Packed(inner) => newest(inner),
+        _ => None,
+    }
+}
+
+/// A line of play with the choices between patterns made: whichever uses the
+/// newest, so that a story's own goes before the library's. That leaves the
+/// choices between objects, which are the player's to make, and any in
+/// ordinary code, where a guess could hide a mistake.
+pub fn settled(world: &World, node: &Rc<Node>) -> Rc<Node> {
+    if let Node::Choice { start, end, options } = &**node {
+        let is_command = |option: &Rc<Node>| matches!(&**option, Node::Call { def, .. } if &*world.defs[*def].group != "phrase");
+        if !options.iter().all(is_command) {
+            return node.clone();
+        }
+        let most = options.iter().filter_map(|option| newest(option)).max();
+        let mut left: Vec<Rc<Node>> = options.iter().filter(|option| newest(option) == most).cloned().collect();
+        return if left.len() == 1 {
+            settled(world, &left.remove(0))
+        } else {
+            Rc::new(Node::Choice { start: *start, end: *end, options: left })
+        };
+    }
+    if find_choice(node).is_none() {
+        return node.clone();
+    }
+    let done: Result<_, std::convert::Infallible> = rebuilt(node, &mut |n| Ok(settled(world, n)));
+    done.unwrap_or_else(|never| match never {})
 }
 
 /// The first undecided choice in some matched code.

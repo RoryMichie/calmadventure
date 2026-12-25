@@ -31,7 +31,7 @@
 
 use crate::code::*;
 use crate::describe::{cut, Describer};
-use crate::matcher::{best, find_choice, plain_name, Matcher, Reading};
+use crate::matcher::{best, find_choice, plain_name, settled, Matcher, Reading};
 use crate::pattern::char_of;
 use crate::play::Game;
 use crate::trace::{Did, Event};
@@ -1109,7 +1109,7 @@ impl Debugger {
         if let Some(Signal::Fault(why)) = matcher.fault.take() {
             keys.push(self.line(format!("goes wrong: {why}"), Vec::new()));
         }
-        let chosen = best(0, &whole).map(|reading| command(&vm.world, &reading.node));
+        let chosen = best(0, &whole).map(|reading| command(&vm.world, &settled(&vm.world, &reading.node)));
         match &chosen {
             None => keys.push(self.line("Nothing reads this".into(), Vec::new())),
             Some(node) => match find_choice(node) {
@@ -1123,8 +1123,13 @@ impl Debugger {
         let (fit, near) = self.others(vm, &stream, start);
         let winner = fit.iter().map(|(_, reading)| reading.score).max_by_key(|score| score.rank());
         let mut lost = Vec::new();
+        let used = match chosen.as_deref() {
+            Some(Node::Call { def, .. }) if fit.iter().any(|(index, _)| index == def) => Some(*def),
+            _ => None,
+        };
         for (index, reading) in &fit {
             let why = winner.and_then(|winner| reading.score.beaten_by(winner));
+            let why = why.or_else(|| used.filter(|used| used != index).map(|_| "the other is newer".into()));
             let is_chosen = why.is_none();
             if !is_chosen || fit.len() > 1 && chosen.is_none() {
                 let describer = Describer::new(&vm.world);

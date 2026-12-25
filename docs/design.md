@@ -168,7 +168,7 @@ A list is narrowed the same way, as in `everything in the den where edible`. Wha
 
 ## Which reading wins
 
-The reading with the most literal characters; then the one with more objects named in full; then the one that passed more guards; then the one using fewer patterns. So a command for `[n: even]` goes before one for `[n: number]`, which can say what was wrong with the rest. A tie after that is an error in source that shows each reading, and a question in play.
+The reading with the most literal characters; then the one with fewer objects in its scope holes, so that a command written out in full goes before one that could take the same words as an object; then the one with more objects named in full; then the one that passed more guards; then the one using fewer patterns. So a command for `[n: even]` goes before one for `[n: number]`, which can say what was wrong with the rest. A tie after that is an error in source that shows each reading. In play, the reading that uses the newest pattern goes first, so a story's command goes before a library's that fits as well. If what is left is a choice between objects, the player is asked. `replace def` keeps the place of what it replaces.
 
 Where a phrase or declaration has `is`, `was` or `has`, the source can say `are`, `were` or `have`: `(x) is heavy` reads `the guards are heavy`. It counts as the singular would, which is fewer characters, so a pattern that does say `are` goes first. `becomes` can be `become`. Nothing checks which of the two suits a name. A class is one object, so `coins are lit` gives every coin a property when it is asserted, but is only about the class when it is evaluated.
 

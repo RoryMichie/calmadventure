@@ -534,11 +534,14 @@ Recursive descent, memoised by position, nonterminal and parameters in scope. Al
 For each end position and precedence level, the best parse is kept, compared by:
 
 1. most literal characters matched
-2. then most names matched in full, counting each word matched by a hole of the kind `relating` or `unrelating` as one
-3. then most guards passed
-4. then fewest productions used
+2. then fewest objects matched in scopes
+3. then most names matched in full, counting each word matched by a hole of the kind `relating` or `unrelating` as one
+4. then most guards passed
+5. then fewest productions used
 
-An exact tie keeps both parses, as an ambiguity.
+The spaces between the words of an object in a scope don't count as literal characters.
+
+An exact tie keeps both parses, as an ambiguity. When a stream is executed, an ambiguity between productions, none of them in `phrase`, goes to the parse that uses the production with the highest number. If several use it, those stay ambiguous.
 
 ### 8.4 Side effects
 

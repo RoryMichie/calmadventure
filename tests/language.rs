@@ -1919,6 +1919,37 @@ fn doors_are_in_the_way() {
 }
 
 #[test]
+fn a_storys_command_goes_before_the_librarys() {
+    let source = "The iron key is an item in the den\nThe red coin is an item in the den\nThe blue coin is an item in the den\nThe box is a container in the den\nthe box is open\n\
+        when typing \"look\", say \"my look\"\nwhen typing \"out\", say \"my out\"\nwhen typing \"n\", say \"my n\"\n\
+        when typing \"take iron key\", say \"my key\"\nwhen typing \"put iron key in [x: reachable]\", say \"my put\"\n\
+        when typing \"undo\", say \"my undo\"\nwhen typing \"get [x: ground]\", say \"my get\"\n\
+        when typing \"hum/sing\", say \"first\"\nwhen typing \"hum\", say \"second\"\n";
+    let last = |lines: &[&str]| play(source, 1, lines).pop().unwrap();
+    for (line, wanted) in [
+        // As good a fit as the library's, and newer
+        ("look", "my look"),
+        ("undo", "my undo"),
+        ("get iron key", "my get"),
+        ("hum", "second"),
+        ("sing", "first"),
+        // Written out, where the library's has a hole
+        ("out", "my out"),
+        ("n", "my n"),
+        ("north", "You can't go that way."),
+        ("take iron key", "my key"),
+        ("take key", "Taken."),
+        ("put iron key in box", "my put"),
+    ] {
+        assert_eq!(last(&[line]), wanted, "{line}");
+    }
+    // Which object is meant is still for the player to say
+    assert_eq!(last(&["take coin"]), "Which do you mean, the red coin or the blue coin?");
+    assert_eq!(last(&["get coin"]), "Which do you mean, the red coin or the blue coin?");
+    assert_eq!(last(&["get coin", "red"]), "my get");
+}
+
+#[test]
 fn within_is_a_fact_as_in_is() {
     let start = "use stdlib.cai\nThe den is a room\nship is a subclass of container\nThe Wren is a ship in the den\nThe box is a container in the Wren\n\
         The pin is an item in the box\nThe cup is an item in the den\n";

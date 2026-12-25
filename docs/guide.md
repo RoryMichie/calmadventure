@@ -1178,7 +1178,9 @@ Pie: Delicious.
 Delicious.
 ```
 
-The library's `take`, `drop`, `put` and `give` do this, and so does `take all from box`, which is only what is in the box. `all` is everything in the scope, unless there is a second scope for it with `all-` before the name: `def scope all-tasty` would be for this one. For `take`, it leaves out people, scenery and what is fixed.
+If two commands fit what was typed, the one with more of it written out goes first, so `take lamp` goes before `take [item: ground]`. If they fit equally well, it is the newer one. Your game comes after the library, so `when typing "look"` is enough to have a `look` of your own.
+
+The library's `take`, `drop`, `put` and `give` take several objects, and so does `take all from box`, which is only what is in the box. `all` is everything in the scope, unless there is a second scope for it with `all-` before the name: `def scope all-tasty` would be for this one. For `take`, it leaves out people, scenery and what is fixed.
 
 ## Code for later
 
