@@ -217,6 +217,9 @@ impl Vm {
         // Those were cells of the other world
         self.escaped.clear();
         self.heads.clear();
+        // It may not have all of the same definitions
+        self.ordered.clear();
+        self.unfolded.clear();
         self.forget_gives();
         std::mem::replace(&mut self.world, world)
     }

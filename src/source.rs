@@ -11,7 +11,7 @@ use crate::library::hash;
 use crate::matcher::*;
 use crate::modes::{single, Checker};
 use crate::pattern::*;
-use crate::vm::{Mode, Signal, Vm};
+use crate::vm::{Mode, Outcome, Signal, Vm};
 use crate::world::*;
 use std::path::Path;
 use std::rc::Rc;
@@ -319,15 +319,57 @@ impl Vm {
 
     /// Both passes over one file, unless it has been read before.
     fn run_source(&mut self, text: &str, file: &str) {
-        let already = self.errors.len();
         let mut input = self.read_source(text);
         // The last line ends as the others do
         input.push('\n' as Sym);
         let input = Rc::new(input);
         let print = self.fingerprint(&input);
-        if !Rc::make_mut(&mut self.world.seen).insert(print) {
-            return;
+        if Rc::make_mut(&mut self.world.seen).insert(print) {
+            // Whatever stopped it is in the errors
+            let _ = self.read_through(input, file, false);
         }
+    }
+
+    /// Read some source during play, both passes over it, as if it were at
+    /// the end of the story: a `def`, a new thing or variable, or ordinary
+    /// code. Gives what the last statement did, or what's wrong with it.
+    pub(crate) fn run_in_play(&mut self, text: &str) -> Result<Outcome, String> {
+        let mut input = self.read_source(text);
+        input.push('\n' as Sym);
+        let input = Rc::new(input);
+        let outer = std::mem::replace(&mut self.stream, input.clone());
+        let errors = std::mem::take(&mut self.errors);
+        let result = self.read_through(input, "", true);
+        // Its mistakes are to be found now, and not when it is used
+        if self.errors.is_empty() && !matches!(result, Err(Signal::Host(_))) {
+            let mut checker = Checker::default();
+            for index in 0..self.world.defs.len() {
+                let def = self.world.defs[index].clone();
+                if !def.file.is_empty() || !matches!(def.body, Body::Source { .. }) {
+                    continue;
+                }
+                match self.compiled(index) {
+                    Err(message) => self.errors.push(message),
+                    Ok(_) => if let Err(wrong) = checker.definition(self, index) {
+                        self.errors.push(wrong.what);
+                    },
+                }
+            }
+        }
+        self.statements.clear();
+        self.stream = outer;
+        let wrong = std::mem::replace(&mut self.errors, errors);
+        match wrong.into_iter().next() {
+            Some(message) => Err(message),
+            None => Ok(result),
+        }
+    }
+
+    /// Both passes over some source. In play, what a statement returned or
+    /// what it stopped for is given back, and the first mistake ends it.
+    fn read_through(&mut self, input: Rc<Vec<Sym>>, file: &str, in_play: bool) -> Outcome {
+        let already = self.errors.len();
+        let mut last = Value::Nothing;
         let breaks: Vec<usize> = (0..input.len()).filter(|p| input[*p] == '\n' as Sym).collect();
         let line_of = |pos: usize| 1 + breaks.partition_point(|b| *b < pos);
         let mut statements = Vec::new();
@@ -375,24 +417,33 @@ impl Vm {
         self.declare_set(&input, perhaps);
         let breaks = Rc::new(breaks.clone());
         for start in statements {
+            if in_play && !self.errors.is_empty() {
+                break;
+            }
             if self.errors.len() - already >= FILE_LIMIT {
                 self.errors.push(format!("{file}: and perhaps more; I stopped after {FILE_LIMIT}"));
                 break;
             }
             let mut matcher = Matcher::new(input.clone(), Vec::new()).from_line(1, breaks.clone());
+            matcher.runs_now = in_play;
             matcher.only(self, start);
             match self.whole(&mut matcher, start, &"phrase".into(), 0, file, 1) {
                 Err(message) => self.errors.push(message),
                 Ok(node) => match self.eval(&node, Mode::Assert) {
+                    Err(signal @ (Signal::Stop | Signal::Host(_))) if in_play => return Err(signal),
                     Err(signal) => self.report(file, line_of(start), signal),
                     // What it uses may not be defined yet
-                    Ok(_) => self.statements.push((file.into(), line_of(start), node)),
+                    Ok(value) => {
+                        last = value;
+                        self.statements.push((file.into(), line_of(start), node));
+                    }
                 },
             }
             for unfit in self.unfit.iter_mut().flatten().filter(|unfit| unfit.1 == 0) {
                 (unfit.0, unfit.1) = (file.into(), line_of(start));
             }
         }
+        Ok(last)
     }
 
     /// Whether a declaration is only `@declare-if-set`.

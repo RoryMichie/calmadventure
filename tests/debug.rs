@@ -296,7 +296,7 @@ fn a_line_can_be_run_in_any_group() {
         let nothing = String::new;
         let groups = game.ask(json!({ "groups": true }));
         let names: Vec<&str> = groups["groups"].as_array().unwrap().iter().map(|name| name.as_str().unwrap()).collect();
-        assert_eq!(names[0], "phrase");
+        assert_eq!(names[..2], ["phrase + declaration", "phrase"]);
         assert!(["always", "command", "root"].iter().all(|name| names.contains(name)), "{names:?}");
         assert_eq!(groups["whole"], true);
 
@@ -341,6 +341,54 @@ fn a_line_can_be_run_in_any_group() {
         assert!(!game.ask(json!({ "groups": true }))["groups"].as_array().unwrap().contains(&json!("phrase")));
         assert_eq!(game.execute("phrase", "gold is 5").0, "This story was compiled without debug tools, so it can't read any code.");
         assert_eq!(game.execute("command", "take lamp").1, "Taken.\n");
+    });
+}
+
+/// The first choice is for anything that source can have in it.
+#[test]
+fn a_line_of_source_can_be_tried() {
+    let source = "phrase + declaration";
+    debugging(|game| {
+        let nothing = || (String::new(), String::new());
+        // Ordinary code is as it is in "phrase"
+        assert_eq!(game.execute(source, "2 + 3 * 4"), ("number, 14".into(), String::new()));
+        assert_eq!(game.execute(source, "say \"Hi. [gold]\""), (String::new(), "Hi. 2\n".into()));
+        assert_eq!(game.0.turn("undo"), "There is nothing to undo.\n");
+
+        // New things, variables and patterns, for this and for the player
+        assert_eq!(game.execute(source, "The brick is an item in the den").0, "object, brick");
+        assert_eq!(game.0.turn("take brick"), "Taken.\n");
+        assert_eq!(game.execute(source, "silver is 3"), nothing());
+        assert_eq!(game.execute(source, "silver + 1").0, "number, 4");
+        assert_eq!(game.execute(source, "def doubled (x) = x * 2"), nothing());
+        assert_eq!(game.execute(source, "doubled silver").0, "number, 6");
+        assert_eq!(game.execute(source, "when typing \"hum\", say \"Hmm.\""), nothing());
+        assert_eq!(game.0.turn("hum"), "Hmm.\n");
+        // All at once, and in any order, as source can be
+        assert_eq!(game.execute(source, "say tripled 5\ndef tripled (x) = x * 3").1, "15\n");
+
+        // Undo takes back a pattern, and a version of one
+        assert_eq!(game.execute(source, "replace def doubled (x) = x * 20"), nothing());
+        assert_eq!(game.execute(source, "doubled silver").0, "number, 60");
+        assert_eq!(game.0.turn("undo"), "Undone.\n");
+        assert_eq!(game.execute(source, "doubled silver").0, "number, 6");
+        assert_eq!(game.execute(source, "def doubled (x) when x is 3 = 0"), nothing());
+        assert_eq!(game.execute(source, "doubled silver").0, "number, 0");
+        assert_eq!(game.0.turn("undo"), "Undone.\n");
+        assert_eq!(game.execute(source, "doubled silver").0, "number, 6");
+
+        // What goes wrong never was, and says so at once
+        assert_eq!(game.execute(source, "wibble"), ("I can't read this from \"wibble\".".into(), String::new()));
+        assert!(game.execute(source, "def broken = wibble wobble").0.starts_with("I can't read this from \"wibble"));
+        assert!(game.execute(source, "broken").0.starts_with("I can't read this"));
+        assert!(game.execute(source, "def doubled (x) = 1").0.contains("is already defined"));
+        assert!(game.execute(source, "copper is 1\nsay 1 / 0").0.starts_with("You can't divide by zero"));
+        assert!(game.execute(source, "say copper").0.starts_with("I can't read this"));
+        assert_eq!(game.execute(source, "doubled silver").0, "number, 6");
+    });
+    with_stack(|| {
+        let mut game = Debugging::new(STORY, |world| pack(world, false));
+        assert_eq!(game.execute(source, "gold is 5").0, "This story was compiled without debug tools, so it can't read any code.");
     });
 }
 

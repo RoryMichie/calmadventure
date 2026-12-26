@@ -22,8 +22,10 @@
 //!   but the last.
 //! * `read`, a line. Gives `nodes`, for how it would be read and what came
 //!   close, without doing any of it.
-//! * `groups`, true. Gives the `groups` that a line can be run in, `phrase`
-//!   first if it is one of them, and `whole`, as `open` does.
+//! * `groups`, true. Gives the `groups` that a line can be run in, and
+//!   `whole`, as `open` does. If the story can still read ordinary code,
+//!   the first is `phrase + declaration`, for anything that could be in
+//!   source, and the second is `phrase`.
 //! * `execute`, a line, to run as a statement, with the `group` to read it
 //!   in, or `phrase` without one. Gives the `text` of what it returned,
 //!   empty if that was nothing, and whether anything was `said`. If it
@@ -117,6 +119,9 @@ const NEAREST: usize = 10;
 const AUTOMATIC: &str = "automatic";
 /// The group of ordinary code.
 const PHRASE: &str = "phrase";
+/// Not a group, but offered as one: whatever can be a line of source, so
+/// that a `def` or a new thing can be tried out as well as ordinary code.
+const SOURCE: &str = "phrase + declaration";
 
 /// Whether every pattern of a story is still in it.
 fn is_whole(world: &World) -> bool {
@@ -135,6 +140,14 @@ fn aside<T>(vm: &mut Vm, work: impl FnOnce(&mut Vm) -> T) -> T {
 fn sentence(message: &str) -> String {
     let line = crate::english::capital(message.trim());
     if line.ends_with(['.', '!', '?']) { line } else { format!("{line}.") }
+}
+
+/// What is wrong with a line, which has no file to say the line of. Nearly
+/// anything can come next in ordinary code, so that isn't said.
+fn unread(why: &str, is_phrase: bool) -> String {
+    let why = why.trim_start_matches(|c: char| c == ':' || c == ' ' || c.is_ascii_digit());
+    let why = why.lines().next().unwrap_or(why);
+    sentence(if is_phrase { why.split(" Expected ").next().unwrap_or(why) } else { why })
 }
 
 fn told(signal: Signal) -> String {
@@ -721,21 +734,19 @@ impl Game {
         let mut matcher = Matcher::new(Rc::new(stream), Vec::new());
         matcher.runs_now = runs_now;
         matcher.only(vm, 0);
-        vm.whole(&mut matcher, 0, &group.into(), 0, "", 1).map_err(|why| {
-            // It has no file to say the line of
-            let why = why.trim_start_matches(|c: char| c == ':' || c.is_ascii_digit());
-            let why = why.lines().next().unwrap_or(why);
-            // Nearly anything can come next in a phrase
-            sentence(if group == PHRASE { why.split(" Expected ").next().unwrap_or(why) } else { why })
-        })
+        vm.whole(&mut matcher, 0, &group.into(), 0, "", 1).map_err(|why| unread(&why, group == PHRASE))
     }
 
     // Running a line
 
-    /// The groups that a line can be run in, with ordinary code first.
+    /// The groups that a line can be run in, after the choice of all that
+    /// source can have in it, and then ordinary code.
     fn groups(&self) -> Vec<&str> {
         let mut groups: Vec<&str> = self.vm.world.groups.iter().filter(|(_, defs)| !defs.is_empty()).map(|(name, _)| &**name).collect();
         groups.sort_unstable_by_key(|name| (*name != PHRASE, *name));
+        if groups.first() == Some(&PHRASE) {
+            groups.insert(0, SOURCE);
+        }
         groups
     }
 
@@ -746,20 +757,24 @@ impl Game {
             return Err("The game is waiting for a file. Choose one first.".into());
         }
         if !self.groups().contains(&group) {
-            return Err(if group == PHRASE { "This story was compiled without debug tools, so it can't read any code.".into() } else { format!("There is no group called {group}.") });
+            return Err(if [SOURCE, PHRASE].contains(&group) { "This story was compiled without debug tools, so it can't read any code.".into() } else { format!("There is no group called {group}.") });
         }
         let before = self.vm.world.clone();
-        let stream = self.vm.read_source(line.trim());
-        let result = self.reading(stream.clone(), group, true).and_then(|node| {
-            // What asks for the line it is in gets this one
-            let outer = std::mem::replace(&mut self.vm.stream, Rc::new(stream));
-            let result = self.vm.eval(&node, Mode::Assert);
-            self.vm.stream = outer;
-            match result {
-                Err(signal @ Signal::Fault(_)) => Err(told(signal)),
-                result => Ok(result),
-            }
-        });
+        let result = if group == SOURCE {
+            self.vm.run_in_play(line.trim()).map_err(|why| unread(&why, true))
+        } else {
+            let stream = self.vm.read_source(line.trim());
+            self.reading(stream.clone(), group, true).and_then(|node| {
+                // What asks for the line it is in gets this one
+                let outer = std::mem::replace(&mut self.vm.stream, Rc::new(stream));
+                let result = self.vm.eval(&node, Mode::Assert);
+                self.vm.stream = outer;
+                match result {
+                    Err(signal @ Signal::Fault(_)) => Err(told(signal)),
+                    result => Ok(result),
+                }
+            })
+        };
         let result = match result {
             Ok(result) => result,
             Err(why) => {
