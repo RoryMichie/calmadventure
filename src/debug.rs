@@ -1163,6 +1163,8 @@ impl Events<'_> {
             Some(Ok(value)) if answers => format!(", returned {}", short(value)),
             Some(Err(Signal::Fault(why))) => format!(", goes wrong: {}", why.lines().next().unwrap_or("")),
             Some(Err(Signal::Stop)) => ", stops".into(),
+            Some(Err(Signal::Return(_, Value::Nothing))) => ", leaves".into(),
+            Some(Err(Signal::Return(_, value))) => format!(", leaves with {}", short(value)),
             Some(Err(Signal::Host(request))) => format!(", asks to {}", match request {
                 Request::Undo => "undo",
                 Request::Restart => "restart",

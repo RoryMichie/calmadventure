@@ -22,6 +22,9 @@ use std::rc::{Rc, Weak};
 pub enum Signal {
     /// `@stop()`, caught by `@catch-stop`.
     Stop,
+    /// `@return(value, exit)`, caught by the `@catch-return` with the same
+    /// place. There always is one, as it is looked for first.
+    Return(Place, Value),
     /// Something only the host can do. The turn that asked is over.
     Host(Request),
     Fault(String),
@@ -131,6 +134,8 @@ pub struct Vm {
     pub(crate) depends: HashMap<(usize, Vec<Depends>), Depends>,
     /// The first in `weighing` that something being weighed comes back to.
     pub(crate) back_to: usize,
+    /// What `return` could end at the moment, the innermost last.
+    pub(crate) exits: Vec<Place>,
     /// Those that is being worked out for, and those being compiled.
     pub(crate) weighing: Vec<usize>,
     pub(crate) compiling: Vec<usize>,
@@ -201,6 +206,7 @@ impl Vm {
             takes: HashMap::new(),
             depends: HashMap::new(),
             back_to: usize::MAX,
+            exits: Vec::new(),
             weighing: Vec::new(),
             compiling: Vec::new(),
             unsure: false,

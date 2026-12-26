@@ -308,4 +308,4 @@ def at call: every (name: property) of (items) = each of items as one, @peek(@pr
 def at call: total (name: property) of (items) = total of (each of items as one, @peek(@property-address(one, name)))
 def at call: highest (name: property) of (items) = highest of (each of items as one, @peek(@property-address(one, name)))
 def at call: lowest (name: property) of (items) = lowest of (each of items as one, @peek(@property-address(one, name)))
-def at infix: (items) sorted by (name: property) = @sort(items, each of items as one, @peek(@property-address(one, name)))
+def at infix: (items: list) sorted by (name: property) = @sort(members of items, each of members of items as one, @peek(@property-address(one, name)))

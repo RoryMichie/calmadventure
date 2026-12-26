@@ -86,7 +86,7 @@ impl Vm {
 
     /// Whether it begins with a brace, or gives what is in it as code, as
     /// they do.
-    fn is_braces(&mut self, def: usize) -> bool {
+    pub(crate) fn is_braces(&mut self, def: usize) -> bool {
         let is_brace = matches!(self.world.defs[def].elems.first(), Some(Elem::Literal(text)) if text.first() == Some(&('{' as Sym)));
         is_brace || self.meaning(def).is_some_and(|node| matches!(&*node, Node::Packet(_)))
     }

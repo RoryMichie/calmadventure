@@ -2477,12 +2477,16 @@ fn what_is_random_in_a_condition_is_picked_once() {
         ("let x be all lamps where worth > 0 and {dice} > 0", 3),
         ("let x be all lamps where worth > 0 and {dice > 0}", 3),
         ("let x be N where {dice > 0}", 40),
+        ("let x be N where {dice} is 0", 40),
+        ("let x be all lamps where worth > 0 and {dice} is not 0", 3),
         // As it is if it has to do with the item
         ("def more than (n) = n + dice\nlet x be N where 50 > more than it", 40),
     ] {
         let (defs, code) = code.rsplit_once('\n').unwrap_or(("", code));
         assert_eq!(says(&format!("{LISTS}{dice}{defs}\ncompile {{\n  {code}\n  say \"= [rolls]\"\n}}")).trim(), format!("= {wanted}"), "{code}");
     }
+    // What comes of the code is what is compared, and not the code itself
+    assert_eq!(says("say [1, 2] where {3 - it} is 1\nsay [1, 2] where {3 - it} is not 1\nf is {5}\nif f is nothing, say \"no\""), "2\n1\n");
     // So all of them are in the same place
     let places = "for each n in 1 to 20 {\n  let some lamps be all lamps in a random room\n  unless count of some lamps is 1 or count of some lamps is 2, say \"[some lamps]\"\n}";
     assert_eq!(says(&format!("{LISTS}compile {{\n{places}\n}}")), "");
@@ -2491,6 +2495,111 @@ fn what_is_random_in_a_condition_is_picked_once() {
         let worths = "the tin lamp's worth is 100\nthe brass lamp's worth is 200\nthe old lamp's worth is 300";
         assert_eq!(says(&format!("{LISTS}{worths}\n{change}\nsay total worth of lamps")), format!("{total}\n"), "{change}");
     }
+}
+
+#[test]
+fn conditions_and_places_can_be_joined_any_way() {
+    let all_of = |cases: &[(&str, &str)]| {
+        let lines: String = cases.iter().map(|(code, _)| format!("say {code}\n")).collect();
+        let said = says(&format!("{LISTS}{lines}"));
+        for (said, (code, wanted)) in said.lines().zip(cases) {
+            assert_eq!(said, *wanted, "{code}");
+        }
+        assert_eq!(said.lines().count(), cases.len());
+    };
+    all_of(&[
+        ("all people in the den or the attic", "player, Bob, and Ann"),
+        ("all lamps in the den and the attic", "brass lamp, tin lamp, and old lamp"),
+        ("all lamps in the den and lit", "brass lamp"),
+        ("all lamps in the attic or lit", "brass lamp and old lamp"),
+        ("all lamps with worth 5 and lit", "brass lamp"),
+        ("all lamps that are lit and whose worth > 3", "brass lamp"),
+        ("all lamps that are lit or that are in the attic", "brass lamp and old lamp"),
+        ("all lamps whose worth > 1 whose worth < 4", "old lamp"),
+        ("all lamps except the brass lamp", "tin lamp and old lamp"),
+        ("all lamps not in the den", "old lamp"),
+        ("the vase with the highest worth in the attic", "glass vase"),
+        ("the first lamp in the den", "brass lamp"),
+        ("the last lamp", "old lamp"),
+        ("lamps sorted by worth", "tin lamp, old lamp, and brass lamp"),
+        ("all lamps in the den sorted by worth", "tin lamp and brass lamp"),
+        ("total of L where it > 1", "5"),
+        ("highest of L where it < 3", "2"),
+        ("a random item of L where it > 2", "3"),
+        ("some random item of all lamps in the attic", "old lamp"),
+        ("each lamp's worth", "5, 1, and 3"),
+    ]);
+    for (statement, code, wanted) in [
+        ("each lamp's worth is 4", "every worth of lamps", "4, 4, and 4"),
+        ("every lamp and vase in the attic is trapped", "all trapped items", "old lamp and glass vase"),
+        ("the lamp with the highest worth is trapped", "all trapped items", "brass lamp"),
+        ("(the lamp in the attic)'s worth += 5", "every worth of lamps", "5, 1, and 8"),
+    ] {
+        assert_eq!(says(&format!("{LISTS}{statement}\nsay {code}")), format!("{wanted}\n"), "{statement}");
+    }
+}
+
+#[test]
+fn return_ends_the_routine_it_is_written_in() {
+    let routines = "def first over (n) in (items) {\n  for each x in items {\n    if x > n, return x\n  }\n  \"none\"\n}\n\
+        def size of (n) {\n  if n < 3 {\n    return \"small\"\n  } else if n < 6 {\n    return \"middling\"\n  }\n  \"big\"\n}\n\
+        def pair (items) {\n  each of items as x, @list(x, first over x in items)\n}\n\
+        def factorial of (n) {\n  if n < 2, return 1\n  return n * factorial of (n - 1)\n}\n\
+        def deep (n) {\n  repeat 3 times {\n    for each y in 1 to 5 {\n      while true {\n        if y > n {\n          unless n is 9, return y\n        }\n        return \"soon\"\n      }\n    }\n  }\n}\n\
+        def one line = return 5\n\
+        def both (a) and (b) {\n  return a is 1 and b is 2\n}\n\
+        def quiet {\n  say \"a\"\n  if true, return\n  say \"b\"\n}\n";
+    for (code, wanted) in [
+        ("first over 3 in [1, 5, 9]", "5"),
+        ("first over 30 in [1, 5, 9]", "none"),
+        ("[size of 1, size of 4, size of 8]", "small, middling, and big"),
+        // Only the inner one ends, each time
+        ("pair [1, 5, 9]", "1 and 5, 5 and 9, and 9 and none"),
+        ("factorial of 5", "120"),
+        ("deep 0", "1"),
+        ("deep 2", "soon"),
+        ("one line + 1", "6"),
+        ("[both 1 and 2, both 1 and 3]", "true and false"),
+    ] {
+        assert_eq!(says(&format!("{routines}say {code}")), format!("{wanted}\n"), "{code}");
+    }
+    assert_eq!(says(&format!("{routines}quiet\nsay \"c\"")), "a\nc\n");
+    // One that a block is given is still for where the block was written,
+    // even through a routine with a return of its own
+    let given = "def at statement: twice (code: tail) {\n  @run(code)\n  @run(code)\n  return 7\n}\ndef use it {\n  twice {return 3}\n  4\n}\n";
+    assert_eq!(says(&format!("{given}say use it")), "3\n");
+    // One kept until that is over has nowhere to go
+    let kept = "later is a variable\ndef keep {\n  later is {return 3}\n  1\n}\ndef other {\n  @run(later)\n  return 2\n}\nkeep\n";
+    assert!(error(&format!("{kept}say other")).contains("over already"));
+    assert!(error("return 5").contains("nothing to return from"));
+    assert!(error("for each x in [1], return x").contains("nothing to return from"));
+}
+
+#[test]
+fn return_ends_only_its_own_rule() {
+    let source = "The cup is an item in the den\nThe rag is an item in the den\nlit is an adjective\ntries is a number\n\
+        after taking something {\n  tries += 1\n  if noun is the cup, return\n  say \"Not the cup.\"\n}\n\
+        after taking something, say \"Taken all the same.\"\n\
+        when the cup becomes lit {\n  if tries > 0, return\n  say \"It shines.\"\n}\n\
+        every turn {\n  if tries is 1, return\n  say \"Tick.\"\n}\n\
+        when typing \"light [x: visible]\" {\n  if x is the rag {\n    say \"No.\"\n    return\n  }\n  x is lit\n  say \"Lit.\"\n}\n";
+    let said = play(source, 1, &["light rag", "light cup", "take cup", "take rag"]);
+    assert_eq!(said[0], "No.\nTick.");
+    assert_eq!(said[1], "It shines.\nLit.\nTick.");
+    assert!(!said[2].contains("Not the cup.") && said[2].contains("Taken all the same.") && !said[2].contains("Tick."), "{}", said[2]);
+    assert!(said[3].contains("Not the cup.") && said[3].contains("Tick."), "{}", said[3]);
+    // One in a def in a block is for that, and not for what is around it
+    let inner = "def make {\n  def the answer {\n    if true, return 42\n    0\n  }\n  1\n}\n";
+    assert_eq!(play(&format!("{inner}when typing \"make\" {{\n  say \"[make]\"\n  say \"done\"\n}}\n"), 1, &["make"]), ["1\ndone"]);
+}
+
+#[test]
+fn what_is_returned_says_what_a_routine_gives() {
+    let routines = "def pick (n) {\n  if n is 1, return all lit lamps\n  all lamps\n}\ndef odd (n) {\n  if n is 1, return the brass lamp\n  all lamps\n}\n";
+    assert_eq!(says(&format!("{LISTS}{routines}say a random item of (pick 1)\nsay (pick 2) where worth > 4\nsay count of (odd 2)")), "brass lamp\nbrass lamp\n3\n");
+    // Neither way gives a list
+    let both = "def one (n) {\n  if n is 1, return the brass lamp\n  the tin lamp\n}\n";
+    assert!(error(&format!("{LISTS}{both}say (one 1) where lit")).contains("needs a list"));
 }
 
 #[test]

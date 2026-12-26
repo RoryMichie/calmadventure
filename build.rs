@@ -9,6 +9,8 @@ mod article;
 mod code;
 #[path = "src/depends.rs"]
 mod depends;
+#[path = "src/leaving.rs"]
+mod leaving;
 #[path = "src/english.rs"]
 mod english;
 #[path = "src/file.rs"]

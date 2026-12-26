@@ -8,6 +8,7 @@
 //! What can't be told could be anything, and is never refused.
 
 use crate::host::HostCall;
+use crate::leaving::returned;
 use crate::vm::Vm;
 use crate::world::*;
 use std::rc::Rc;
@@ -220,7 +221,15 @@ impl Vm {
             (Fact | Deed | BeginFrom | Run, [ask, ..]) => self.node_gives(ask, holes, depth),
             (WithIt | WithItem, [_, code]) => self.node_gives(code, holes, depth),
             (If, [_, yes, no]) => self.node_gives(yes, holes, depth).or(self.node_gives(no, holes, depth)),
-            (Panic | Stop, _) => Gives::NEVER,
+            (Panic | Stop | Return, _) => Gives::NEVER,
+            // What it ends with, or anything it returns on the way
+            (CatchReturn, [_, body]) => {
+                let mut all = self.node_gives(body, holes, depth);
+                for value in returned(self, body) {
+                    all = all.or(value.map_or(Gives::ANYTHING, |value| self.node_gives(value, holes, depth)));
+                }
+                all
+            }
             // Something's adjective, though not any other property of it
             (Peek, [place]) => match &**place {
                 Node::Host { name: PropertyAddress, args } if args.len() == 2 && self.node_gives(&args[1], holes, depth) == Gives::TRUTH => Gives::TRUTH,
@@ -286,6 +295,7 @@ impl Vm {
                 let lets = nodes.iter().take_while(|node| is_let(node)).count();
                 nodes.iter().take(lets + 1).for_each(|node| self.needs(node, params, takes));
             }
+            Node::Host { name: CatchReturn, args } => args.get(1).into_iter().for_each(|body| self.needs(body, params, takes)),
             Node::Host { name: Fact | Deed | BeginFrom | Run | Not | And | Or | If, args } => args.first().into_iter().for_each(|first| self.needs(first, params, takes)),
             Node::Host { name, args } => {
                 match (name, &args[..]) {
@@ -360,8 +370,17 @@ impl Vm {
     /// condition. It can still be read, as there is a better message for it
     /// than that it can't be, but anything else that fits is meant instead:
     /// a random lamp or vase whose worth > 3.
+    ///
+    /// Nor is some code in braces ever equal to what isn't code. In a
+    /// condition that means what comes of it: {a random number from 1 to 6}
+    /// is 6.
     pub fn doubts(&mut self, index: usize, args: &[(Name, Arg)]) -> u32 {
-        let sides = self.def_takes(index).sides;
+        let takes = self.def_takes(index);
+        if let Some((a, b)) = takes.equal {
+            let is_code = |i: usize| args.get(i).is_some_and(|(_, Arg::Run(node) | Arg::Unrun(node))| self.is_in_braces(node));
+            return (is_code(a) != is_code(b)) as u32;
+        }
+        let sides = takes.sides;
         let is_object = |vm: &mut Vm, i: &usize| args.get(*i).is_some_and(|(_, Arg::Run(node) | Arg::Unrun(node))| vm.code_gives(node) == Gives::OBJECT);
         sides.iter().filter(|i| is_object(self, i)).count() as u32
     }
@@ -369,16 +388,16 @@ impl Vm {
     /// The same for some code in braces that is only tested, and so is
     /// always true. In a condition it is meant to be run: L where {it > 1}.
     pub fn code_doubts(&mut self, index: usize, args: &[(Name, Arg)]) -> u32 {
-        let is_code = |vm: &Vm, node: &Node| match node {
-            Node::Call { def, .. } => {
-                let def = &vm.world.defs[*def];
-                &*def.group == "phrase" && matches!(def.elems.first(), Some(Elem::Literal(text)) if text.first() == Some(&('{' as Sym)))
-            }
-            _ => false,
-        };
         let [(name, Arg::Unrun(node))] = args else { return 0 };
         let is_only_run = |node: &Node| matches!(node, Node::Host { name: HostCall::Run, args } if matches!(args[..], [ref arg] if **arg == Node::Local(*name)));
-        (is_code(self, node) && self.meaning(index).is_some_and(|node| is_only_run(&node))) as u32
+        (self.is_in_braces(node) && self.meaning(index).is_some_and(|node| is_only_run(&node))) as u32
+    }
+
+    /// Whether it is a value that is some code in braces.
+    fn is_in_braces(&self, node: &Node) -> bool {
+        let Node::Call { def, .. } = node else { return false };
+        let def = &self.world.defs[*def];
+        &*def.group == "phrase" && matches!(def.elems.first(), Some(Elem::Literal(text)) if text.first() == Some(&('{' as Sym)))
     }
 }
 

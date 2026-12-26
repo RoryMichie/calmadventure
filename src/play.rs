@@ -98,7 +98,7 @@ impl Game {
 
     pub(crate) fn finish(&mut self, result: Outcome) -> String {
         match result {
-            Ok(_) | Err(Signal::Stop) => {}
+            Ok(_) | Err(Signal::Stop | Signal::Return(..)) => {}
             Err(Signal::Fault(message)) => self.vm.out.push_str(&format!("[Something is wrong with this story: {message}]\n")),
             Err(Signal::Host(request)) => {
                 let answer = self.request(request);

@@ -132,6 +132,9 @@ impl<'a> Describer<'a> {
                 _ => name.to_string(),
             },
             Node::Place(name) => name.to_string(),
+            // What `return` needs isn't something anyone wrote
+            Node::Block(nodes) if matches!(nodes[..], [ref exit, _] if matches!(&**exit, Node::Let(name, _) if *name == crate::leaving::exit())) => self.node(&nodes[1], env, depth),
+            Node::Host { name: HostCall::CatchReturn, args } if args.len() == 2 => self.node(&args[1], env, depth),
             Node::Block(nodes) => all(nodes, "; "),
             Node::List(nodes) => all(nodes, ", "),
             Node::Line(_, inner) | Node::Named(_, inner) | Node::Deferred(_, inner) => self.node(inner, env, depth),
@@ -238,7 +241,7 @@ impl<'a> Describer<'a> {
                 Elem::Either(words) => words.first().map(|w| text(w)).unwrap_or_default(),
                 Elem::Meta(sym) => show(self.world, &[*sym]),
                 Elem::Space => " ".into(),
-                Elem::Hole { kind: Kind::Memory, .. } => String::new(),
+                Elem::Hole { kind: Kind::Memory | Kind::Exit, .. } => String::new(),
                 Elem::Hole { name, .. } => fill(name).unwrap_or_else(|| format!("({name})")),
             };
             // What follows an if can begin with a comma
@@ -278,7 +281,7 @@ impl<'a> Describer<'a> {
 
     /// What a hole takes, as it is written.
     pub fn kind(&self, kind: &Kind) -> String {
-        let Kind::Group { group, unrun, binding, many, knowing, private, its, becoming, past, whose, denied, kept, once, question, each, wants } = kind else {
+        let Kind::Group { group, unrun, binding, many, knowing, private, its, becoming, past, whose, denied, kept, once, returning, question, each, wants } = kind else {
             return match kind {
                 Kind::RawExcept(except) => format!("raw except {}", show(self.world, except)),
                 kind => format!("{kind:?}").to_lowercase(),
@@ -286,7 +289,7 @@ impl<'a> Describer<'a> {
         };
         let mut words: Vec<String> = Vec::new();
         for (is, word) in [
-            (unrun, "closure"), (once, "once"), (private, "private"), (kept, "kept"), (past, "past"), (becoming, "becoming"),
+            (unrun, "closure"), (once, "once"), (returning, "returning"), (private, "private"), (kept, "kept"), (past, "past"), (becoming, "becoming"),
             (its, "its"), (whose, "whose"), (denied, "denied"), (many, "many"), (each, "each"),
         ] {
             if *is {

@@ -170,6 +170,8 @@ def at multiplicative: (x) mod (y) = @remainder(x, y)
 def at call: -(x) = @subtract(0, x)
 def a random number from (low) to (high) = @random(low, high)
 def random item of (items) = @nth(items, @random(1, @count(items)))
+def in some: a/an/some/any
+def (article: some) random item of (items) = random item of items
 
 // So that a story plays out the same way each time while it is tested.
 // Building it with --release leaves this out.
@@ -214,6 +216,10 @@ def at statement: if (test: question) (body: tail using test) else (other: branc
 def at statement: unless (test: question) (body: tail) = @if(@not(test), body)
 def at statement: while (test: closure question) (body: tail using test) = @while(test, body)
 def stop = @stop()
+// These end the routine or rule they are written in, whatever else has to
+// end for that. The exit is where it does, which needs no words.
+def at statement: return(from: exit) = @return(nothing, from)
+def at statement: return(from: exit) (value) = @return(value, from)
 
 // Going through a list. Descriptions.cai adds: for each dog in the kennel (x).
 // The library itself uses "each of" further down, since the names it gives
@@ -271,6 +277,10 @@ def at narrowing: count of (items: phrase up to infix) (by: whereby) (test: clos
 def at narrowing: first of (items: phrase up to infix) (by: whereby) (test: closure once test question) = first of (chosen items by test)
 def at narrowing: last of (items: phrase up to infix) (by: whereby) (test: closure once test question) = last of (chosen items by test)
 def at narrowing: random item of (items: phrase up to infix) (by: whereby) (test: closure once test question) = random item of (chosen items by test)
+def at narrowing: (article: some) random item of (items: phrase up to infix) (by: whereby) (test: closure once test question) = random item of (chosen items by test)
+def at narrowing: total of (items: phrase up to infix) (by: whereby) (test: closure once test question) = total of (chosen items by test)
+def at narrowing: highest of (items: phrase up to infix) (by: whereby) (test: closure once test question) = highest of (chosen items by test)
+def at narrowing: lowest of (items: phrase up to infix) (by: whereby) (test: closure once test question) = lowest of (chosen items by test)
 // All of L is L, for when that reads better: some of the letters
 def at call: all/each/every of (items) = members of items
 def at call: some of (items) = at least one of members of items
@@ -294,6 +304,8 @@ def in test at or: (x: closure private test) or (y: closure private about test) 
 def in test at primary: ((inside: closure bracketed)) = @run(inside)
 // In braces, what is random is picked again for each item
 def in test at primary: {(inside: closure bracketed)} = @run(inside)
+def in test at comparison: {(inside: closure)} is (value: phrase up to infix) = @equal(@run(inside), value)
+def in test at comparison: {(inside: closure)} is not (value: phrase up to infix) = @not(@equal(@run(inside), value))
 def in bracketed at and: (x: closure bracketed) and (y: closure bracketed using x) = @and(x, y)
 def in bracketed at or: (x: closure private bracketed) or (y: closure private bracketed) = @or(x, y)
 def in bracketed at not: not (x: closure private bracketed) = @not(x)

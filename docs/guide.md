@@ -491,6 +491,8 @@ There are.
 3 and 2
 ```
 
+There can be more than one place, or something else after it: `all lamps in the den or the attic`, `all lamps in the den and lit`. To leave some out, use `except the brass lamp` or `not in the den`. `the first lamp in the den` and `the last lamp` are what they sound like, and `each lamp's worth is 3` is about the worth of every lamp.
+
 An adjective is only about the word it is with, so `lit lamps and vases` has every vase. What comes after them is about them all. `the lamp in the attic` means that there is only one, so it's a mistake if there are more, or none.
 
 To do something to what you've described, such as with `'s` or a dot, put it in brackets: `(the lamp in the attic)'s worth`, `(a random gate for which Bob holds the key).open = true`.
@@ -1346,7 +1348,42 @@ say Rex's appetite
 
 ## Leaving early
 
-`stop` is not `return` or `break`. It ends everything that is going on, as far out as the action being performed, or the whole turn if there is none. That is what `refuse` uses. `@catch-stop` catches it, and is false if something stopped:
+`return` ends the routine it is written in, however many loops and blocks it is inside, and says what the routine gives:
+
+```cas
+def first over (n) in (items) {
+	for each x in items {
+		if x > n, return x
+	}
+	"none of them"
+}
+say first over 3 in [1, 5, 9]
+say first over 30 in [1, 5, 9]
+```
+```says
+5
+none of them
+```
+
+The last line of a routine is what it gives anyway, so `return` is only for giving something sooner. By itself, it gives nothing. In a rule or a command, it ends only that one, and the action and any other rules go on:
+
+```cas
+The cup is an item in the den
+The rag is an item in the den
+after taking something {
+	if noun is the cup, return
+	say "It's not the cup."
+}
+```
+```play
+>take cup
+Taken.
+>take rag
+Taken.
+It's not the cup.
+```
+
+`stop` goes further. It ends everything that is going on, as far out as the action being performed, or the whole turn if there is none. That is what `refuse` uses. `@catch-stop` catches it, and is false if something stopped:
 
 ```cas
 def count to three {

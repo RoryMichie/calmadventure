@@ -264,6 +264,8 @@ pub enum Kind {
         /// Whatever is picked at random in it is picked once, and before
         /// the rest: see `Vm::picked_first`.
         once: bool,
+        /// A body that `return` ends: see `leaving`.
+        returning: bool,
         /// Takes a phrase however late it groups, even at an edge.
         question: bool,
         /// Takes several things from a scope, or all: see `Several`.
@@ -312,6 +314,9 @@ pub enum Kind {
     /// No words at all, but a variable of its own for each place in the
     /// source that uses the pattern.
     Memory,
+    /// No words either, but where the routine or rule it is used in ends.
+    /// See `leaving`.
+    Exit,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

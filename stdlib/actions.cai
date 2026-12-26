@@ -129,12 +129,12 @@ def at comparison: (x) has been (fact: closure kept past phrase) (since: window)
 // Rules. One is a list of its test, its body, and whether it is instead of
 // others.
 
-def at statement: when (test: closure question) (body: tail using test) = sort @closure(test) into @list(@closure(test), @closure(body), false)
-def when (test: closure question) (body: tail using test) instead = sort @closure(test) into @list(@closure(test), @closure(body), true)
-def at statement: before (test: closure question) (body: tail using test) = keep trying @list(@closure(test), @closure(body), false)
-def before (test: closure question) (body: tail using test) instead = keep trying @list(@closure(test), @closure(body), true)
-def at statement: after (test: closure question) (body: tail using test) = keep after @list(@closure(test), @closure(body), false)
-def after (test: closure question) (body: tail using test) instead = keep after @list(@closure(test), @closure(body), true)
+def at statement: when (test: closure question) (body: returning tail using test) = sort @closure(test) into @list(@closure(test), @closure(body), false)
+def when (test: closure question) (body: returning tail using test) instead = sort @closure(test) into @list(@closure(test), @closure(body), true)
+def at statement: before (test: closure question) (body: returning tail using test) = keep trying @list(@closure(test), @closure(body), false)
+def before (test: closure question) (body: returning tail using test) instead = keep trying @list(@closure(test), @closure(body), true)
+def at statement: after (test: closure question) (body: returning tail using test) = keep after @list(@closure(test), @closure(body), false)
+def after (test: closure question) (body: returning tail using test) instead = keep after @list(@closure(test), @closure(body), true)
 
 def sort (test) into (rule) = sort rule by @find-triggers(test, @address-of(happening))
 def sort (rule) by (moments) {
@@ -186,9 +186,9 @@ def checked (actions) {
 level exception is after or
 def at exception: (x: closure) unless (y: private closure) = @and(x, @not(y))
 def in each-turn: each/every turn
-def at statement: (when: each-turn) (body: tail) = when every turn, body
-def at statement: (when: each-turn) if (test: closure question) (body: tail using test) = when every turn {@if(test, body)}
-def at statement: (when: each-turn) unless (test: closure private question) (body: tail) = when every turn {@if(@not(test), body)}
+def at statement: (when: each-turn) (body: returning tail) = when every turn, body
+def at statement: (when: each-turn) if (test: closure question) (body: returning tail using test) = when every turn {@if(test, body)}
+def at statement: (when: each-turn) unless (test: closure private question) (body: returning tail) = when every turn {@if(@not(test), body)}
 
 // Becoming. This is a moment too, but the library does nothing at it for a
 // rule to be instead of. All of them run, each time, straight after the
@@ -201,7 +201,7 @@ def in change at comparison: (what: closure indefinite) (fact: closure becoming 
 def in change at and: (change: change) and (test: closure using change) = each of change as one, @list(@nth(one, 1), @nth(one, 2), {@run(@nth(one, 3)) and test})
 def in change at and: (test: private closure) and (change: change) = each of change as one, @list(@nth(one, 1), @nth(one, 2), {@run(@nth(one, 3)) and test})
 def in change at or: (x: private change) or (y: private change) = x joined to y
-def at statement: when (change: change) (body: tail using change) {
+def at statement: when (change: change) (body: returning tail using change) {
   each of change as one {
     if @nth(one, 2) {
       @watch-each(@nth(one, 1), {if @run(@nth(one, 3)), body})
@@ -216,14 +216,14 @@ def at statement: when (change: change) (body: tail using change) {
 // lamp and Bob uses the ring". These go before reading it as a condition since
 // that takes one more pattern.
 
-def at statement: when (x: closure phrase up to clause) (how: relating) (y: closure phrase up to clause) (body: tail) = @watch({link of x to y by how}, body)
-def at statement: when (x: closure phrase up to clause) (how: unrelating) (y: closure phrase up to clause) (body: tail) = @watch({not (link of x to y by how)}, body)
-def at statement: when (what: closure indefinite) (how: relating) (y: closure phrase up to clause) (body: tail using what) = @watch-each({it is not abstract and what and link of it to y by how}, body)
-def at statement: when (what: closure indefinite) (how: unrelating) (y: closure phrase up to clause) (body: tail using what) = @watch-each({it is not abstract and what and not (link of it to y by how)}, body)
-def at statement: when (x: closure phrase up to clause) (how: relating) (what: closure indefinite) (body: tail using what) = @watch-each({it is not abstract and what and link of x to it by how}, body)
-def at statement: when (x: closure phrase up to clause) (how: unrelating) (what: closure indefinite) (body: tail) = @watch({not (there is one of (linked to x by how) where @closure(what))}, body)
-def at statement: when (who: closure indefinite) (how: relating) (what: closure indefinite) (body: tail) = one end needs a name
-def at statement: when (who: closure indefinite) (how: unrelating) (what: closure indefinite) (body: tail) = one end needs a name
+def at statement: when (x: closure phrase up to clause) (how: relating) (y: closure phrase up to clause) (body: returning tail) = @watch({link of x to y by how}, body)
+def at statement: when (x: closure phrase up to clause) (how: unrelating) (y: closure phrase up to clause) (body: returning tail) = @watch({not (link of x to y by how)}, body)
+def at statement: when (what: closure indefinite) (how: relating) (y: closure phrase up to clause) (body: returning tail using what) = @watch-each({it is not abstract and what and link of it to y by how}, body)
+def at statement: when (what: closure indefinite) (how: unrelating) (y: closure phrase up to clause) (body: returning tail using what) = @watch-each({it is not abstract and what and not (link of it to y by how)}, body)
+def at statement: when (x: closure phrase up to clause) (how: relating) (what: closure indefinite) (body: returning tail using what) = @watch-each({it is not abstract and what and link of x to it by how}, body)
+def at statement: when (x: closure phrase up to clause) (how: unrelating) (what: closure indefinite) (body: returning tail) = @watch({not (there is one of (linked to x by how) where @closure(what))}, body)
+def at statement: when (who: closure indefinite) (how: relating) (what: closure indefinite) (body: returning tail) = one end needs a name
+def at statement: when (who: closure indefinite) (how: unrelating) (what: closure indefinite) (body: returning tail) = one end needs a name
 def one end needs a name = @panic("a rule for when this starts has to name the object at one end or the other: when someone uses the ring, or when Bob uses something")
 
 // Performing. A deed is a list, as above. This returns whether it worked:

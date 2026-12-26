@@ -116,6 +116,8 @@ A hole is `(name)`, or `(name: kind)`. The kinds:
 * `naming`: words for `@bind-name` to name something by.
 * `verb`: words that begin with a verb in either form, such as `takes`, `take` or `isn't`. Any word could be one, so one that has no -s, isn't irregular, and isn't the verb of an action or a relation counts for nothing in a reading, and is only a verb if it can't be anything else.
 * `memory`: no words. It holds a variable, a new one for each place in the source that uses the pattern, as each `[one of]` needs. Change it only if `@read-only()` is false.
+* `exit`: no words. It holds where the routine or rule that uses the pattern ends, for `@return(value, exit)`. It is an error outside one.
+* `returning tail`: a body with an end of its own for `return`, as a rule's is. The body of a `def` always has one. A loop's doesn't, so `return` in a loop ends the routine around it. See `leaving.rs` for how.
 * `class`: the name of a class or its plural, where nothing nearer has that name.
 * `block`, `declarations`, `variable`, `property`, `symbol`: as the kernel uses them.
 
@@ -179,7 +181,7 @@ A pattern's level is its precedence. From the tightest, they are `primary`, `pos
 
 Code gives an object, a number or text, a list, or only true or false, and a hole may only have room for one of those. A reading that puts one where only another can go is no reading. So in `a random lamp whose worth > 3`, `whose` can't be about the lamp that is picked, as it narrows a list. An adjective is only true or false, so `lit > 0`, `lit is 1` and `lit is the lamp` are never readings either, which lets the condition in `count of lamps where lit > 0` stop at `lit`. It has to have been declared as an adjective, and not as a property. The same goes for a comparison, so in `count of lamps where oil > 3 > 0` the condition stops at `3`.
 
-Nobody has to say which a pattern gives or takes, as `gives.rs` works it out from what it means: `@filter` gives a list and has to be given one, `@less` gives a truth, and `@if` could give either of its branches. What can't be told could be anything, and is never refused. That includes the name of a class, which can stand for all of it. A hole can say `list` or `object` where the need for one is out of sight, such as inside an `@if`. Since the library is read with this too, replacing what one of its routines means has everything that uses it read again.
+Nobody has to say which a pattern gives or takes, as `gives.rs` works it out from what it means: `@filter` gives a list and has to be given one, `@less` gives a truth, and `@if` could give either of its branches. A routine gives what its last line does, or what any `return` in it does. What can't be told could be anything, and is never refused. That includes the name of a class, which can stand for all of it. A hole can say `list` or `object` where the need for one is out of sight, such as inside an `@if`. Since the library is read with this too, replacing what one of its routines means has everything that uses it read again.
 
 A level only limits holes that take ordinary code. A `question`, a `tail`, or a hole for another group takes as much as it can, whatever the level. So a pattern that begins or ends with one of those should say `at statement`, as `if` does. If it doesn't, something like `halve 2 + 2` could be read in two ways, which is an error.
 
@@ -351,7 +353,9 @@ Something random in a condition is picked once, and every item is tested with th
 
 Kinds can be joined too, in the group `sorts-of`. `lit lamps and vases in the den` has the lit lamps and all of the vases, as an adjective is part of its own kind, and only what is in the den, as that comes after them all. `and` and `or` are the same there, since nothing is both a lamp and a vase.
 
-`the` with a description is the one object that fits, and it is an error if there are more or none. An object of that name goes first, as does a class: `the lamp` alone is the class.
+`the` with a description is the one object that fits, and it is an error if there are more or none. Something of exactly that name goes first. `the lamp` is therefore the only lamp, if there is a class of them, and `a lamp` is how to say something about them all.
+
+`in` can have several places after it, joined by either word, or another trait: `lamps in the den or the attic`, `a lamp in the den and lit`. `with the highest worth` picks from what is left once everything else has been applied, whichever side of it that is on, and leaves out whatever has no worth. `each lamp's worth` is a list, and `each lamp's worth is 3` is about each of them.
 
 `some`, `every`, `each`, `all`, `no`, `random`, `for each` and `where` all look for objects in the same way. One part of the condition gives a list to begin from, and each object in it is tested with the whole condition. A part can give one with `@begin-from`, which has the test, the object that is tested, a rank and the list:
 

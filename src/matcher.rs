@@ -17,6 +17,7 @@
 
 use crate::heads::{letters, phrase, Head, QuickMap, QuickSet, END};
 use crate::host::HostCall;
+use crate::leaving::{catching, exit, to_exit};
 use crate::pattern::*;
 use crate::source::{says_instead, takes_values, How, Written, INSTEAD};
 use crate::vm::{Signal, Vm, RELATING};
@@ -679,6 +680,9 @@ impl Matcher {
                 if args.is_empty() && self.locals[locals].iter().any(|name| is_spelt(elems, name)) {
                     return;
                 }
+            }
+            let wants = |e: &Elem| matches!(e, Elem::Hole { kind: Kind::Group { wants: Wants::List | Wants::Object, .. }, .. });
+            if group == phrase() || elems.iter().any(wants) {
                 if let Some(wrong) = vm.unsuited(index, args) {
                     if self.far.unsuited.as_ref().is_none_or(|(end, _)| *end < pos) {
                         self.far.unsuited = Some((pos, wrong.told(def.1)));
@@ -892,6 +896,8 @@ impl Matcher {
                     Some(name) => self.knowing(vm, name, elems, args, locals),
                     None => (locals, Vec::new()),
                 };
+                let returning = matches!(kind, Kind::Group { returning: true, .. });
+                let locals = if returning { self.with_exit(locals) } else { locals };
                 let respelled = *its || *past || *becoming || *whose || *denied;
                 // What it is about isn't written, so it isn't `it`, which
                 // could be about something else: rooms where someone in it
@@ -905,6 +911,9 @@ impl Matcher {
                 let mut found = if respelled { self.respelled(vm, group, pos, locals, before, *becoming, *denied) } else { self.group(vm, pos, group, locals) };
                 if matches!(kind, Kind::Group { wants: Wants::AboutIt, .. }) {
                     found = Rc::new(found.iter().filter(|r| vm.is_about_it(&r.node, &named)).cloned().collect());
+                }
+                if returning {
+                    found = Rc::new(found.iter().map(|r| Reading { node: catching(vm, &r.node), ..r.clone() }).collect());
                 }
                 if vm.world.scopes.contains_key(group) {
                     if found.is_empty() {
@@ -1106,6 +1115,14 @@ impl Matcher {
             }
             // Given its variable once it is known which reading is right
             Kind::Memory => vec![(pos, Arg::Run(Rc::new(Node::Literal(Value::Nothing))), none)],
+            Kind::Exit if self.joined(pos) => Vec::new(),
+            Kind::Exit if self.locals[locals].contains(&exit()) => vec![(pos, Arg::Run(to_exit()), none)],
+            Kind::Exit => {
+                if self.far.unsuited.as_ref().is_none_or(|(end, _)| *end < pos) {
+                    self.far.unsuited = Some((pos, "This isn't in a routine or a rule, so there is nothing to return from".into()));
+                }
+                Vec::new()
+            }
             Kind::RawExcept(stops) => {
                 let mut end = pos;
                 while self.at(end).is_some_and(|c| c >= 0 && !stops.contains(&c)) {
@@ -1386,6 +1403,15 @@ impl Matcher {
         })
     }
 
+    /// The locals in force in a body that `return` can end.
+    fn with_exit(&mut self, locals: usize) -> usize {
+        let mut all = self.locals[locals].clone();
+        if !all.contains(&exit()) {
+            all.push(exit());
+        }
+        self.locals_index(all)
+    }
+
     /// The locals in force plus one made by `let`.
     fn with_local(&mut self, name: &Name, locals: usize) -> usize {
         let mut all = self.locals[locals].clone();
@@ -1515,13 +1541,14 @@ impl Matcher {
             test = packed(best.node);
         }
         takes_values(&elems, words.starts_with("when "))?;
+        let locals = self.with_exit(locals);
         let bodies: Vec<(usize, Rc<Node>, Score)> = match written.body {
             None => vec![(written.end, literal(Value::Nothing), Score::default())],
             // Braces give a closure already
-            Some((start, true)) => self.group(vm, start, &"tail".into(), locals).iter().map(|r| (r.end, r.node.clone(), r.score)).collect(),
+            Some((start, true)) => self.group(vm, start, &"tail".into(), locals).iter().map(|r| (r.end, catching(vm, &r.node), r.score)).collect(),
             Some((start, false)) => {
                 let start = self.skip_blank(vm, start);
-                self.group(vm, start, phrase(), locals).iter().map(|r| (r.end, packed(r.node.clone()), r.score)).collect()
+                self.group(vm, start, phrase(), locals).iter().map(|r| (r.end, packed(catching(vm, &r.node)), r.score)).collect()
             }
         };
 

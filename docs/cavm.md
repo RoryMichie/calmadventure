@@ -479,6 +479,7 @@ The exception prevents forcing twice, because those three have forced already or
 ### 7.6 Non-local exits
 
 * **Stop**: raised by `stop`. Caught by `catch-stop`, or ends the turn silently.
+* **Return**: raised by `return`, with a value and the exit it is for. Caught by the `catch-return` that has the same exit, which gives the value. See 12.20.
 * **Request**: raised by `undo`, `restart`, `quit`, `save` and `restore`, and by `input` at the end of input. Ends the turn and is handled by the host.
 * **Fault**: a run-time error. Ends the turn, and the host prints the message. Changes already made are kept.
 
@@ -592,7 +593,7 @@ Cloning copies only references. Objects and tables are copied when first written
 
 Story files (`.cax`) and saves are the same:
 
-1. The bytes `CalmAdventure 24`, then a newline. The number is the format. Readers must reject any other.
+1. The bytes `CalmAdventure 25`, then a newline. The number is the format. Readers must reject any other.
 2. A Brotli stream.
 
 The decompressed data is a [postcard](https://postcard.jamesmunns.com/wire-format) tuple:
@@ -3389,3 +3390,30 @@ say @with-it(4, {@find-item([1, 5, 9], {@item() > @it()})})
 5 and 9
 5
 ```
+
+### 12.20 Leaving early
+
+### catch-return, return
+
+```
+162  catch-return  exit:pointer body -> (any)  [lazy]
+163  return  value exit:pointer
+```
+
+`catch-return` executes `body` in the current mode and returns its value. `return` unwinds to the innermost `catch-return` with the same exit, which then returns `value` instead. An exit is any pointer, and is only compared. If no `catch-return` with that exit is being executed, `return` faults.
+
+```cas
+exit is 0
+say @catch-return(@address-of(exit), {
+  say "One."
+  @return(5, @address-of(exit))
+  say "Two."
+  6
+})
+```
+```says
+One.
+5
+```
+
+The compiler makes both from `return`. A body that has one in it becomes a block with a `let`, whose cell is the exit. It is new each time that the body is executed, so a routine that calls itself has an exit for each call, and a closure made in the body has the exit of the call that made it.

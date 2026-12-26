@@ -525,6 +525,7 @@ impl Vm {
         let what = match signal {
             Signal::Fault(message) => message,
             Signal::Stop => "nothing here can be stopped".into(),
+            Signal::Return(..) => "there is nothing here to return from".into(),
             Signal::Host(_) => "that can only be done in play".into(),
         };
         self.errors.push(format!("{file}:{line}: {what}"));

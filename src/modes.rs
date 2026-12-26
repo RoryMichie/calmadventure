@@ -289,6 +289,8 @@ impl Checker {
                 self.part(vm, test, EVALUATE, inside)?;
                 return self.part(vm, body, ASSERT, inside);
             }
+            // What it knows it by isn't something to run
+            ("catch-return", [_, body], _) => return self.part(vm, body, usage, inside),
             ("template", _, ASSERT) => return wrong("this text is never printed. To print it, put \"say\" before it"),
             ("assert" | "catch-stop", [what], _) => return self.part(vm, what, ASSERT, inside),
             _ => {}

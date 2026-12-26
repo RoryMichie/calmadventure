@@ -2,6 +2,7 @@
 
 use crate::code::*;
 use crate::host::HostCall;
+use crate::leaving::{catching, exit};
 use crate::logic::{self, Term};
 use crate::matcher::{find_choice, Matcher};
 use crate::pattern::holes;
@@ -394,6 +395,18 @@ impl Vm {
                 Err(Signal::Stop) => Ok(Value::Bool(false)),
                 Err(signal) => Err(signal),
             },
+            // Which place this is says whose `return` ends it
+            (HostCall::CatchReturn, _) => {
+                let Some(body) = parts[1] else { return too_few() };
+                let Value::Place(exit) = self.part(chunk, first, env, Mode::Evaluate)? else { return fault("@catch-return needs a place to know it by") };
+                self.exits.push(exit);
+                let result = self.part(chunk, body, env, mode);
+                self.exits.pop();
+                match result {
+                    Err(Signal::Return(from, value)) if from == exit => Ok(value),
+                    result => result,
+                }
+            }
             _ => self.place_of(chunk, first, env).map(Value::Place),
         }
     }
@@ -697,7 +710,8 @@ impl Vm {
             Some(node) => node,
             None => {
                 let breaks = (0..text.len()).filter(|p| text[*p] == '\n' as Sym).collect();
-                let mut matcher = Matcher::new(text.clone(), holes(&def.elems).copied().collect()).from_line(*line, Rc::new(breaks));
+                let known = holes(&def.elems).copied().chain([exit()]).collect();
+                let mut matcher = Matcher::new(text.clone(), known).from_line(*line, Rc::new(breaks));
                 let start = matcher.skip_lines(self, 0);
                 matcher.within(start, text.len());
                 let made = |vm: &Vm| (vm.consulted, vm.world.variables.len(), vm.world.memories.len());
@@ -708,7 +722,7 @@ impl Vm {
                 if made(self) != before {
                     self.unkept.insert(index);
                 }
-                read?
+                catching(self, &read?)
             }
         };
         debug_assert!(find_choice(&node).is_none());

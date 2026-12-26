@@ -84,6 +84,8 @@ host_calls! {
     StartsWith "starts-with", EndsWith "ends-with", IsEmpty "is-empty",
     // What a description is a test of, which leaves `it` alone
     Item "item", WithItem "with-item", FilterItems "filter-items", FindItem "find-item",
+    // Leaving a routine early
+    CatchReturn "catch-return", Return "return",
 }
 
 use HostCall::*;
@@ -96,7 +98,7 @@ impl HostCall {
     /// Whether it says when its arguments run, and how. These are how
     /// telling something reaches what it is made of.
     pub fn is_form(self) -> bool {
-        matches!(self, If | While | And | Or | Fact | Deed | Not | Run | Assert | CatchStop | AddressOf | BeginFrom)
+        matches!(self, If | While | And | Or | Fact | Deed | Not | Run | Assert | CatchStop | AddressOf | BeginFrom | CatchReturn)
     }
 
     /// Whether it would change a snapshot, so can't happen while matching.
@@ -304,7 +306,14 @@ impl Vm {
 
             Stop => Err(Signal::Stop),
             Panic => fault(args.text(self)?),
-            If | While | And | Or | Fact | Deed | Not | Run | Assert | CatchStop | AddressOf | BeginFrom => fault(format!("@{} has to be run as a form", call.name())),
+            Return => {
+                let (value, exit) = (args.next()?, args.next()?);
+                match exit {
+                    Value::Place(exit) if self.exits.contains(&exit) => Err(Signal::Return(exit, value)),
+                    _ => fault("what this would return from is over already"),
+                }
+            }
+            If | While | And | Or | Fact | Deed | Not | Run | Assert | CatchStop | AddressOf | BeginFrom | CatchReturn => fault(format!("@{} has to be run as a form", call.name())),
 
             Map | Filter => {
                 let items = args.list()?;

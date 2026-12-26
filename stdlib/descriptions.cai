@@ -8,7 +8,6 @@
 // condition of its own, after "where" or "whose", makes them the same. So
 // nothing in a description here should say "it".
 
-def in some: a/an/some/any
 
 // What can come before the class: a visible lit lamp. A quality is anything
 // that a def says something can be, as "(x) is heavy" does.
@@ -31,8 +30,18 @@ def in trait at postfix: whose (fact: closure whose phrase) = @with-it(@item(), 
 def in trait at postfix: with (which: property) (value: phrase up to postfix) = @equal(@peek(@property-address(@item(), which)), value)
 def in trait at postfix: with (fact: closure whose phrase) = @with-it(@item(), fact)
 def in trait at postfix: other than (x: phrase up to postfix) = not (@item() suits x)
+def in trait at postfix: except (x: phrase up to postfix) = not (@item() suits x)
 def in trait at postfix: (called (name: naming)) = @bind-name(name)
 def in trait at clause: in (place: phrase up to postfix) = @item() is among place
+def in trait at clause: not in (place: phrase up to postfix) = not (@item() is among place)
+// In more than one place, or in one and something else: lamps in the den or
+// the attic, a lamp in the den and lit. Nothing is in two places, so "and"
+// between them is the same as "or".
+def in trait at clause: in (place: phrase up to postfix) and/or (other: object up to postfix) = @item() is among place or @item() is among other
+def in trait at and: in (place: phrase up to postfix) and (more: closure trait) = @item() is among place and more
+def in trait at or: in (place: phrase up to postfix) or (more: closure trait) = @item() is among place or more
+def in trait at and: with (which: property) (value: phrase up to postfix) and (more: closure trait) = @and(@equal(@peek(@property-address(@item(), which)), value), more)
+def in trait at or: with (which: property) (value: phrase up to postfix) or (more: closure trait) = @or(@equal(@peek(@property-address(@item(), which)), value), more)
 // Whole conditions, which can be joined by "and" and "or" and be about "it":
 // a door for which the player has the key, lamps that are lit and heavy. When
 // it's only one comparison, the shorter "whose" above is what is used.
@@ -41,6 +50,8 @@ def in trait at clause: (by: whereby) (test: closure test question) = @with-it(@
 // The same as conditions on a list: cards that are visible, cards in the deck
 
 def in test at primary: (quality: quality) = quality
+// The word can be there again: lamps that are lit and whose worth > 3
+def in test at comparison: (by: whereby) (fact: closure test up to comparison) = @run(fact)
 def in test at primary: in (place: phrase up to call) = it is among place
 def in test at comparison: it is in (place: phrase up to call) = it is among place
 def (x) is among (place) = @begin-from(@contains(those in place, x), x, 1, those in place)
@@ -91,12 +102,14 @@ def in each-of: (what: extreme) = what
 // worth. There is more than one if several have the same.
 def in extreme: (what: closure once described) with the highest (which: property) = most of (whatever fits what) by which
 def in extreme: (what: closure once described) with the lowest (which: property) = least of (whatever fits what) by which
+def in extreme: (what: closure once described) with the highest (which: property) (more: closure once trait) = most of (whatever fits (what and more)) by which
+def in extreme: (what: closure once described) with the lowest (which: property) (more: closure once trait) = least of (whatever fits (what and more)) by which
 // What has none of it can't have the most or the least.
-def most of (items) by (which) = the most of those in items having which by which
-def least of (items) by (which) = the least of those in items having which by which
+def most of (items) by (which) = topmost of those in items having which by which
+def least of (items) by (which) = bottommost of those in items having which by which
 def those in (items) having (which) = @filter(items, {@equal(@equal(@peek(@property-address(it, which)), nothing), false)})
-def the most of (items) by (which) = if items is empty {items} else {those of items at (highest of (each of items as one, @peek(@property-address(one, which)))) by which}
-def the least of (items) by (which) = if items is empty {items} else {those of items at (lowest of (each of items as one, @peek(@property-address(one, which)))) by which}
+def topmost of (items) by (which) = if items is empty {items} else {those of items at (highest of (each of items as one, @peek(@property-address(one, which)))) by which}
+def bottommost of (items) by (which) = if items is empty {items} else {those of items at (lowest of (each of items as one, @peek(@property-address(one, which)))) by which}
 def those of (items) at (amount) by (which) = @filter(items, {@equal(@peek(@property-address(it, which)), amount)})
 
 // "Each lamp is lit" is about the lamps and not the list, as no list is lit.
@@ -127,10 +140,18 @@ def at call: count of (what: each-of question) = count of what
 def at call: first of (what: each-of question) = first of what
 def at call: last of (what: each-of question) = last of what
 def at call: random item of (what: each-of question) = random item of what
+def at call: (article: some) random item of (what: each-of question) = random item of what
+def at call: the first (what: each-of question) = first of what
+def at call: the last (what: each-of question) = last of what
 def at call: every (which: property) of (what: each-of question) = each of what as one, @peek(@property-address(one, which))
 def at call: total (which: property) of (what: each-of question) = total of (each of what as one, @peek(@property-address(one, which)))
 def at call: highest (which: property) of (what: each-of question) = highest of (each of what as one, @peek(@property-address(one, which)))
 def at call: lowest (which: property) of (what: each-of question) = lowest of (each of what as one, @peek(@property-address(one, which)))
+
+// What each of them has: each lamp's worth. With more after it, it is a fact
+// about each: each lamp's worth is 3.
+def at call: each/every (what: closure once described)'s (which: property) = each of (whatever fits what) as one, @peek(@property-address(one, which))
+def at comparison: each/every (what: closure once described)'s (fact: closure whose phrase) = @with-it(@item(), fact) is so of (whatever fits what)
 
 def at statement: for each/every (what: each-of) (body: tail) = @map(what, body)
 def at statement: for each/every (what: each-of) ((name: fresh)) (body: tail using name) = @map(what, name, body)
