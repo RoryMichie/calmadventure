@@ -2412,12 +2412,30 @@ fn an_equals_sign_means_is() {
     let rule = |is: &str| error(&format!("gold is 4\nwhen gold {is} 5, say \"Rich.\""));
     assert!(rule("=").contains("say becomes"));
     assert_eq!(rule("="), rule("is"));
-    // Which = ends the test of a version has to be plain
-    for test in ["when n = 5 = 6", "when n is 5 = gold = 6"] {
+    // Nothing can be put in a literal, so the = before one is in the test
+    let size = |version: &str, n: &str| says(&format!("gold is 1\ndef size of (n) = \"some\"\ndef size of (n) when {version}\nsay size of {n}\nsay gold"));
+    for (version, n) in [
+        ("n = 5 = \"yes\"", "5"),
+        ("n = -5 = \"yes\"", "(-5)"),
+        ("n = \"a = b\" = \"yes\"", "\"a = b\""),
+        ("n = true = \"yes\"", "true"),
+        ("n = [1, 2] = \"yes\"", "[1, 2]"),
+        ("n = 5 and gold = 1 = \"yes\"", "5"),
+        ("n = 4 or n = 5 {\n  \"yes\"\n}", "5"),
+        ("n = 5 {\n  \"yes\"\n}", "5"),
+        ("n = 5 = {\"yes\"}", "5"),
+    ] {
+        assert_eq!(size(version, n), "yes\n1\n", "{version}");
+        assert_eq!(size(version, "7"), "some\n1\n", "{version}");
+    }
+    assert_eq!(says("gold is 1\ndef earn (n) = nothing\ndef earn (n) when n = 5 = gold = 6\nearn 5\nsay gold"), "6\n");
+    // A body that is only a literal is still the body
+    assert_eq!(says("rich is true\ndef size of (n) = 1\ndef size of (n) when rich = 5\nsay size of 2"), "5\n");
+    // Otherwise, which = ends the test has to be plain
+    for test in ["when n = gold = 6", "when n is 5 = gold = 6"] {
         assert!(error(&format!("gold is 1\ndef size of (n) {test}")).contains("this could mean two things"));
     }
     assert_eq!(says("def size of (n) when n is 5 = \"a = b\" // a = b\nsay size of 5"), "a = b\n");
-    assert!(error("def size of (n) when n = 5 {\n  6\n}").contains("test.cas:"));
     // A variable's name is still not made of what only looks like one
     assert!(error("glod + 1 = 5").contains("glod"));
 }

@@ -84,7 +84,7 @@ A pattern in a group can leave out the body, as `def in preposition: to/with` do
 
 One with the same head as another is an error unless it says `replace`, and then everything already using the old one uses the new. The new one has the old one's level, unless it says another.
 
-A word in a pattern can have alternatives, with slashes between them, as in `one/a`; `\/` is a slash. An equals sign between spaces ends the pattern, so one that is part of it is written `\=`. In the test of a version, one has to be in round brackets, as in `when (n = 5) = "five"`, or be written `is`. `when typing "hug [x: visible]"` is another way to write `def in command: hug (x: visible)`.
+A word in a pattern can have alternatives, with slashes between them, as in `one/a`; `\/` is a slash. An equals sign between spaces ends the pattern, so one that is part of it is written `\=`. In the test of a version, one before a literal is part of the test, as nothing can be put in a literal: `when n = 5 = "five"`. Before anything else it could be the end of the test, so if there is another on the line it is an error. Put the test in round brackets, as in `when (n = gold) = "all of it"`, or write `is`. `when typing "hug [x: visible]"` is another way to write `def in command: hug (x: visible)`.
 
 A `def` can also go inside a block, and then it takes effect when the block runs, in the compiler or during play. It is `@define(group, pattern, body)`, with the level and the test after those if it has them, and `when typing` is an ordinary pattern for the same opcode. Its body is a closure, so it can use what `let` made around it. Three things differ from a `def` at the top level:
 

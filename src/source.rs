@@ -122,6 +122,33 @@ fn equals_outside(input: &[Sym], mut at: usize, line_end: usize) -> bool {
     false
 }
 
+/// Where the literal at `at` ends, if what is after it shows that the = before
+/// it is part of a test: a body, or more of the test and then a body.
+fn literal_tested(input: &[Sym], at: usize, line_end: usize) -> Option<usize> {
+    let starts = |p: usize, text: &str| input[p..line_end].starts_with(&chars(text));
+    let end = match char_of(*input.get(at)?)? {
+        '"' | '[' => past_brackets(input, at, line_end),
+        _ => {
+            let is_part = |sym: &Sym| char_of(*sym).is_some_and(|c| c.is_alphanumeric());
+            let from = if starts(at, "-") { at + 1 } else { at };
+            let end = from + input[from..line_end].iter().take_while(|sym| is_part(sym)).count();
+            let word: String = input[from..end].iter().filter_map(|c| char_of(lower(*c))).collect();
+            let is_number = !word.is_empty() && word.chars().all(|c| c.is_ascii_digit());
+            if !is_number && (from > at || !["true", "false", "nothing"].contains(&word.as_str())) {
+                return None;
+            }
+            end
+        }
+    };
+    let goes_on = [" and ", " or "].iter().any(|word| starts(end, word));
+    (starts(end, " = ") || starts(end, " {") || (goes_on && body_outside(input, end, line_end))).then_some(end)
+}
+
+/// Whether an = or a block is still to come on this line.
+fn body_outside(input: &[Sym], at: usize, line_end: usize) -> bool {
+    equals_outside(input, at, line_end) || input[at..line_end].iter().rev().find(|sym| !is_blank(**sym)) == Some(&('{' as Sym))
+}
+
 /// Whether every hole of a pattern takes any value, as those of one with
 /// versions have to: which to run is chosen by value.
 pub(crate) fn takes_values(elems: &[Elem], has_versions: bool) -> Result<bool, String> {
@@ -595,6 +622,8 @@ impl Vm {
         // One in a group can be only a pattern, where that is all that
         // matters. Leaving out what a command does is still a mistake
         let bodiless = !["phrase", "root", "command"].contains(&&*group);
+        // Where the last = that was part of the test had all it needed
+        let mut tested = None;
         let (head_end, body) = loop {
             if bodiless && p > at {
                 let after = matcher.skip_blank(self, p);
@@ -611,8 +640,17 @@ impl Vm {
             } else if is_testing && input[p] == '(' as Sym {
                 p = past_brackets(&input, p, line_end);
             } else if input[p..].starts_with(&chars(" = ")) {
-                // "When n = 5 = 6" could end its test at either
-                if is_testing && equals_outside(&input, p + 3, line_end) {
+                // Nothing can be put in a 5, so in "when n = 5 = 6" the first
+                // is part of the test, and the one after the 5 ends it. "When
+                // n = m = 6" could end its test at either
+                if is_testing && tested != Some(p) {
+                    tested = literal_tested(&input, p + 3, line_end);
+                    if let Some(end) = tested {
+                        p = end;
+                        continue;
+                    }
+                }
+                if is_testing && tested.is_none() && equals_outside(&input, p + 3, line_end) {
                     return Err("this could mean two things, as there is an = in the test or in what comes after it. Write \"is\" there, or put it in round brackets".into());
                 }
                 break (p, Some((p + 3, false)));
