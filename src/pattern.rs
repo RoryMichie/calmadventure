@@ -216,12 +216,14 @@ pub fn parse_pattern(text: &[Sym], quoted: bool, levels: &Levels) -> Result<Vec<
             {
                 at += 1;
             }
+            // A slash or an equals sign that is only itself has a backslash
             let slash = '/' as Sym;
+            let equals = '=' as Sym;
             let mut word: Vec<Sym> = Vec::new();
             let mut choices: Vec<Vec<Sym>> = vec![Vec::new()];
             let mut written = text[start..at].iter().map(|c| lower(*c)).peekable();
             while let Some(sym) = written.next() {
-                let after = if sym == '\\' as Sym { written.next_if(|s| *s == slash || (quoted && *s == '[' as Sym)) } else { None };
+                let after = if sym == '\\' as Sym { written.next_if(|s| *s == slash || *s == equals || (quoted && *s == '[' as Sym)) } else { None };
                 let escaped = after.is_some();
                 let sym = after.unwrap_or(sym);
                 word.push(sym);

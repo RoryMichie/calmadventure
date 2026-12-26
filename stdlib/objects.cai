@@ -9,6 +9,7 @@ def in declaration: (name: fresh) is a new (value: rest) = @declare-if-set(name)
 def in declaration: (name: fresh) is an adjective = @declare-property(name, true)
 def in declaration: (name: fresh) is a property = @declare-property(name)
 def in declaration: (owner: fresh)'s (name: fresh) is (value: rest) = @declare-property(name)
+def in declaration: (owner: fresh)'s (name: fresh) \= (value: rest) = @declare-property(name)
 def in declaration: (name: fresh) is the inverse of (other: rest) = @declare-property(name)
 def (name: property) is an adjective = nothing
 def (name: property) is a property = nothing
@@ -192,6 +193,12 @@ def cost of (how) from (here) to (there) for (who) {
 
 def it = @it()
 def at postfix: (owner)'s (name: property) = @peek(@property-address(owner, name))
+// The article of a starship. A routine goes before this, even if a property is
+// called count or location, because the group makes this one pattern more. It
+// doesn't declare the property, as "the king of spades is 10" could as well be
+// about a variable.
+def in of-property: (name: property) = name
+def at call: (name: of-property) of (owner) = @peek(@property-address(owner, name))
 // The same, for those used to it. If the word is an action too, as open is,
 // box.open is the box doing it: see actions.cai.
 def at postfix: (owner).(name: property) = @peek(@property-address(owner, name))

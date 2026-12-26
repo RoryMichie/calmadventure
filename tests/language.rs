@@ -2403,6 +2403,32 @@ fn a_class_can_be_named_by_its_plural() {
 }
 
 #[test]
+fn an_equals_sign_only_changes_things() {
+    let source = "gold = 5\nThe lamp is an item\nthe lamp's weight = gold + 1\nsay the lamp's weight\nready = gold > 4 and gold < 6\nsay ready\n\
+        def bump {\n  let n be gold\n  n = n * 2\n  n\n}\nsay bump";
+    assert_eq!(says(source), "6\ntrue\n10\n");
+    for test in ["gold is 5\nif gold = 5, say 1", "gold is 5\nsay gold = 5"] {
+        let wrong = error(test);
+        assert!(wrong.contains("test.cas:2") || wrong.contains("test.cas:3"), "{wrong}");
+        assert!(wrong.contains("can't be a test"), "{wrong}");
+    }
+    // A variable's name is still not made of what only looks like one
+    assert!(error("glod + 1 = 5").contains("glod"));
+}
+
+#[test]
+fn a_property_can_go_before_its_owner() {
+    let ships = "ship is a subclass of entity\nhull is a property of ships\nThe Heron is a ship\n";
+    assert_eq!(says(&format!("{ships}the hull of the Heron is 50\nthe hull of the Heron -= 5\nsay the Heron's hull\nsay hull of the Heron + 1")), "45\n46\n");
+    assert_eq!(says(&format!("{ships}the article of a ship is \"the\"\nsay \"[a Heron]\"")), "The Heron\n");
+    // A routine goes first, and so does the library's own "count of"
+    assert_eq!(says(&format!("{ships}def hull of (x) = \"routine\"\nsay hull of the Heron")), "routine\n");
+    assert_eq!(says("count is a property\nsay count of [1, 2]"), "2\n");
+    // One that isn't a property is a variable still
+    assert_eq!(says("the king of spades is 10\nsay king of spades"), "10\n");
+}
+
+#[test]
 fn a_block_left_open_ends_with_its_statement() {
     // What is in it was never declared, though a later line has a brace
     // that would close it

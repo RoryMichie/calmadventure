@@ -21,7 +21,7 @@
 //   clause          what is added to what is before it: with, in the den
 //   comparison      facts: is, <, contains, the guard takes the lamp
 //   not, and, or
-//   assignment      += and the like
+//   assignment      =, += and -=
 //   statement       say, if and the like
 //
 // If a pattern for code doesn't say, it is comparison if it has "is" or "are"
@@ -279,6 +279,7 @@ def in declaration: (name: fresh) is a (type: variable-type) = @declare-variable
 // second is so that "a random number" isn't taken for a class.
 def in declaration: (name: fresh) is (value: rest) = @declare-if-set(name)
 def in declaration: (name: fresh) is a random (value: rest) = @declare-if-set(name)
+def in declaration: (name: fresh) \= (value: rest) = @declare-if-set(name)
 
 // Types of value. A template is a text that hasn't been rendered, so it
 // counts as one. These give the names @type uses.
@@ -303,6 +304,11 @@ def at comparison: (name: variable) is a (type: value-type) = @fact(@contains(ty
 
 // Changing what a variable or a property is
 
+// "Gold = 5" is what "gold is 5" is as a statement, and is never a test, so
+// "if gold = 5" is an error. It is looser than "and", so "ready = lit and open"
+// keeps whether both are true. The backslash is since a plain = would end the
+// pattern.
+def at assignment: (where: closure) \= (value) = @fact(@panic("= changes something, and can't be a test. To ask whether two things are equal, use is"), @poke(@address-of(where), value))
 def at assignment: (where: closure) += (amount) = @poke(@address-of(where), @add(where, amount))
 def at assignment: (where: closure) -= (amount) = @poke(@address-of(where), @subtract(where, amount))
 def at statement: put (value) at the front of (where: closure) = @prepend(@address-of(where), value)

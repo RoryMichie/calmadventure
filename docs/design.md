@@ -84,7 +84,7 @@ A pattern in a group can leave out the body, as `def in preposition: to/with` do
 
 One with the same head as another is an error unless it says `replace`, and then everything already using the old one uses the new. The new one has the old one's level, unless it says another.
 
-A word in a pattern can have alternatives, with slashes between them, as in `one/a`; `\/` is a slash. `when typing "hug [x: visible]"` is another way to write `def in command: hug (x: visible)`.
+A word in a pattern can have alternatives, with slashes between them, as in `one/a`; `\/` is a slash. An equals sign between spaces ends the pattern, so one that is part of it is written `\=`. `when typing "hug [x: visible]"` is another way to write `def in command: hug (x: visible)`.
 
 A `def` can also go inside a block, and then it takes effect when the block runs, in the compiler or during play. It is `@define(group, pattern, body)`, with the level and the test after those if it has them, and `when typing` is an ordinary pattern for the same opcode. Its body is a closure, so it can use what `let` made around it. Three things differ from a `def` at the top level:
 
@@ -296,7 +296,7 @@ A path is found by the VM (`path.rs`), with Dijkstra's algorithm. What a link co
 
 `X is a direction` makes X a many-to-one relation between rooms, kept under the direction itself, so two directions can lead to one room. A door is a value carried by those links, both ways round. It has no location: `everything visible` adds the doors of the room the player is in. `the path` between rooms with no `by` is by every direction, and `the route` is the same as directions.
 
-`let` names something for the rest of the block it is in. It can be changed as a variable can, with `is` and `+=`. Each time through a loop, and each call, has its own. It is a pattern like any other: a hole of the kind `local` makes the name, and what the body gives is its first value. It works only as a line of a block.
+`let` names something for the rest of the block it is in. It can be changed as a variable can, with `is`, `=` and `+=`. Each time through a loop, and each call, has its own. It is a pattern like any other: a hole of the kind `local` makes the name, and what the body gives is its first value. It works only as a line of a block.
 
 A closure or template that uses a `let` can outlive the block, and still finds it. The value is part of the world, so undo and saving include it.
 

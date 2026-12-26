@@ -45,9 +45,11 @@ Some can only be expressions, because it isn't clear what would make them true: 
 
 Some can only be statements, because they do something and have no value: `say "Hello"`, `move the lamp to the den`. In an `if`, these are errors too.
 
+`gold = 5` is one of those. It does what `gold is 5` does as a statement, for those used to it, and goes with `gold += 1` and `gold -= 1`. A test is always `is`.
+
 An action can be both. As a statement, `the guard takes the lamp` makes the guard do it. In `if the guard takes the lamp`, it is true if that is happening now.
 
-`is` comes before `and`. To store the value of a longer condition, put it in brackets:
+`is` comes before `and`. To store the value of a longer condition, put it in brackets, or use `=`, which comes after `and`:
 
 ```cas
 gold is 5
@@ -220,7 +222,7 @@ say Tripod's legs
 
 A property is looked for on the object, then on its class, then on that class's parent. Nothing is copied when an object is made, so changing the class changes everything that hasn't a value of its own. A property nobody has set is `nothing`.
 
-`Rex.legs` is another way to write `Rex's legs`, and `Tom.wild` is true if Tom is wild. If the word is also an action, it is the action: `box.open` makes the box open something, so to test whether it is open, write `if the box is open`.
+`the legs of Rex` and `Rex.legs` are other ways to write `Rex's legs`. The first gives way to a routine with the same words, such as `count of`, and is only for a property that something else has declared. `Rex's legs is 4` declares one, but `the legs of Rex is 4` would make a variable. As for the dot, `Tom.wild` is true if Tom is wild. If the word is also an action, it is the action: `box.open` makes the box open something, so to test whether it is open, write `if the box is open`.
 
 A class has one parent, or none if it `is a class`. For something that cuts across classes, use an adjective, which any object can have.
 
