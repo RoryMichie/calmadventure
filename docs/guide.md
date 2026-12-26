@@ -423,7 +423,9 @@ bone
 2
 ```
 
-Without a name, each is `it`. `every` means the same as `each`, and `all` returns the objects as a list.
+Without a name, each is `it`. `every` means the same as `each`.
+
+As a value, `all dogs`, `each dog` and `every dog` are the same list. `some dogs` is too, except that it's a mistake if there are none. `a random dog` is one of them. Any of these can have any condition: `some dogs in the kennel`, `each dog that is asleep`, `a random dog in the kennel whose age > 3 and asleep`. The condition comes first, so that last one is picked from the dogs that fit.
 
 If what follows `for each` isn't a class, it is a new name, and you get everything in the list. An object after `in` stands for what is in it.
 
@@ -736,7 +738,7 @@ if the lamp is a lit item, say 4
 4
 ```
 
-`random` picks one, which can be used in a statement: `someone random takes a random treasure`.
+`random` picks one, which can be used in a statement: `someone random takes a random treasure`. It's a mistake if nothing fits.
 
 What can follow the class: an adjective, `that is ...`, `which is ...` or `who is ...`, `whose worth > 5`, `in the den`, `other than Bob`, and `(called x)`, which names what was found.
 

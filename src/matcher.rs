@@ -905,8 +905,16 @@ impl Matcher {
                 // Where a value is wanted, `taking` is the action, and not
                 // whether it is going on
                 let value = matches!(kind, Kind::Group { unrun: false, question: false, .. }) && !respelled && &**group == "phrase";
-                let named = |end: usize| found.iter().any(|r| r.end == end && matches!(*r.node, Node::Object(_)));
-                let wanted = |r: &Reading| !value || matches!(*r.node, Node::Object(_)) || !named(r.end);
+                // "Some lamps" is several of them, and not the class. "Some
+                // milk" can still be the name of a thing
+                let some = value && self.past_article(pos, &["some"]).is_some();
+                let is_named = |r: &Reading| match *r.node {
+                    Node::Object(id) if some && vm.world.plurals.values().any(|class| *class == id) => !found.iter().any(|other| other.end == r.end && !matches!(*other.node, Node::Object(_))),
+                    Node::Object(_) => true,
+                    _ => false,
+                };
+                let named = |end: usize| found.iter().any(|r| r.end == end && is_named(r));
+                let wanted = |r: &Reading| !value || is_named(r) || (!named(r.end) && !matches!(*r.node, Node::Object(_)));
                 // The words of a relation's verb count as names, as those of
                 // an action do. Otherwise "looks up to Bob" would be looking
                 let is_verb = RELATING.contains(&&**group);

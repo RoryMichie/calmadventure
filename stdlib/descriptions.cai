@@ -78,8 +78,22 @@ def in each-of: (what: closure described) (joined: that-is) (test: closure test 
 // This one is by itself so that it takes fewer patterns than the trait that begins with
 // "whose". One comparison could be read as either, and means the same.
 def in each-of: (what: closure described) whose (test: closure test question) = whatever fits (what and @with-it(@item(), test))
+// The same two, for what is only for a list with a condition. Each-of doesn't
+// use this, as that would be another pattern.
+def in narrowed: (what: closure described) (joined: that-is) (test: closure test question) = whatever fits (what and @with-it(@item(), test))
+def in narrowed: (what: closure described) whose (test: closure test question) = whatever fits (what and @with-it(@item(), test))
 
-def at call: all (what: each-of question) = what
+// "Each lamp is lit" is about the lamps and not the list, as no list is lit.
+// "Some" is one or more, so it's a mistake if there are none.
+def at call: all/each/every (what: each-of question) = what
+def at call: some (what: each-of question) = at least one of what
+def at least one of (items) {
+  if items is empty, @panic("there is nothing here that fits, and some means at least one")
+  items
+}
+
+// One picked from those that are left. One without a condition is below.
+def at call: a/an/some/any random (what: narrowed question) = one of what
 
 // After one of these there is no need for "all": count of ships in the den. A
 // class there could only mean everything of that class. Without these, the

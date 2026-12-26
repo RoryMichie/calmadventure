@@ -275,8 +275,14 @@ impl Vm {
             }
         };
         match node {
-            Node::Line(_, inner) | Node::Named(_, inner) => self.needs(inner, params, takes),
-            Node::Block(nodes) => nodes.first().into_iter().for_each(|first| self.needs(first, params, takes)),
+            Node::Line(_, inner) | Node::Named(_, inner) | Node::Let(_, inner) => self.needs(inner, params, takes),
+            // As far as the first that isn't a "let", as that could be the last
+            // that is reached
+            Node::Block(nodes) => {
+                let is_let = |node: &Node| matches!(node, Node::Let(..)) || matches!(node, Node::Line(_, inner) if matches!(**inner, Node::Let(..)));
+                let lets = nodes.iter().take_while(|node| is_let(node)).count();
+                nodes.iter().take(lets + 1).for_each(|node| self.needs(node, params, takes));
+            }
             Node::Host { name: Fact | Deed | BeginFrom | Run | Not | And | Or | If, args } => args.first().into_iter().for_each(|first| self.needs(first, params, takes)),
             Node::Host { name, args } => {
                 match (name, &args[..]) {

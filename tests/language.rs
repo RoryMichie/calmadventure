@@ -2259,6 +2259,64 @@ fn it_is_still_the_outer_one_inside_a_description() {
     assert_eq!(play(&source, 1, &["lamps", "take tin lamp", "take brass lamp", "lamps"]), ["= den and attic", "Taken.\nStill lit somewhere.", "Taken.", "= attic"]);
 }
 
+/// Each way of asking for some of a class, with each condition, wherever it
+/// can go. A gap in this grid is a gap in the grammar.
+#[test]
+fn every_way_of_asking_takes_every_condition() {
+    let start = "The den is a room\nplay begins here\nThe attic is a room\nThe attic is up of the den\nlit is an adjective\nworth is a property of items\nan item's worth is 1\n\
+        lamp is a subclass of item\nThe brass lamp is a lamp in the den\nThe tin lamp is a lamp in the den\nThe old lamp is a lamp in the attic\n\
+        the brass lamp is lit\nthe brass lamp's worth is 5\n";
+    let (all, den, one) = ("brass lamp, tin lamp, and old lamp", "brass lamp and tin lamp", "brass lamp");
+    let conditions = [
+        ("", "", all),
+        ("lit ", "", one),
+        ("", " in the den", den),
+        ("", " whose worth > 3", one),
+        ("", " whose worth > 3 and lit", one),
+        ("", " in the den whose worth > 3", one),
+        ("", " where lit", one),
+        ("", " in the den where lit", one),
+        ("", " that is lit", one),
+        ("", " in the den that is lit", one),
+        ("", " whose name contains \"a\"", all),
+        ("", " in the den whose name contains \"a\"", den),
+    ];
+    let mut source = start.to_string();
+    let mut wanted = String::new();
+    for (before, after, items) in conditions {
+        for (words, takes_list) in [("all # lamps", true), ("each # lamp", true), ("every # lamp", true), ("some # lamps", true), ("first of # lamps", false), ("count of # lamps", false)] {
+            let code = words.replace("# ", before) + after;
+            let answer = match (words, takes_list) {
+                (_, true) => items.to_string(),
+                ("first of # lamps", _) => one.to_string(),
+                _ => if items == all { "3" } else if items == den { "2" } else { "1" }.to_string(),
+            };
+            source += &format!("compile {{\n  let x be {code}\n  say \"{} = [x]\"\n}}\nsay \"= [{code}]\"\n", code.replace('"', "'"));
+            wanted += &format!("{} = {answer}\n= {answer}\n", code.replace('"', "'"));
+        }
+        // Whichever is picked, it is one of those that fit
+        for words in ["a random # lamp", "some random # lamp", "random item of # lamps"] {
+            let code = words.replace("# ", before) + after;
+            source += &format!("compile {{\n  let x be {code}\n  let fits be all {before}lamps{after}\n  if fits contains x {{say \"{}: yes\"}} else {{say \"no, [x]\"}}\n}}\n", code.replace('"', "'"));
+            wanted += &format!("{}: yes\n", code.replace('"', "'"));
+        }
+    }
+    let said = says(&source);
+    for (said, wanted) in said.lines().zip(wanted.lines()) {
+        assert_eq!(said, wanted);
+    }
+    assert_eq!(said.lines().count(), wanted.lines().count());
+    // About each of them, and not about a list
+    for (test, holds) in [("each lamp in the den is lit", false), ("every lamp whose worth > 3 is lit", true), ("some lamp in the den is lit", true), ("some lamps in the attic are lit", false), ("there are some lamps", true)] {
+        assert_eq!(says(&format!("{start}if {test} {{say \"yes\"}} else {{say \"no\"}}")), if holds { "yes\n" } else { "no\n" }, "{test}");
+    }
+    // "Some" is one or more, but asking if there are any is fine
+    assert!(error(&format!("{start}say \"[some lamps whose worth > 9]\"")).contains("some means at least one"));
+    assert_eq!(says(&format!("{start}if some lamp whose worth > 9 is lit {{say \"yes\"}} else {{say \"no\"}}")), "no\n");
+    // A thing's name can begin with "some"
+    assert_eq!(says(&format!("{start}Some milk is an item in the den\nsay \"= [some milk]\"")), "= milk\n");
+}
+
 #[test]
 fn one_thing_a_list_and_a_truth_are_told_apart() {
     let start = format!(

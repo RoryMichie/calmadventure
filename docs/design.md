@@ -336,6 +336,8 @@ if L contains x    if L contains a card whose worth is 1
 
 What follows `for each` is a class, with adjectives before it and conditions after, or else a new name. Only what the source has said is a class counts as one. `every` is the same as `each`. `in` takes a list, or an object, which stands for its contents.
 
+As values, `all`, `each` and `every` are one pattern, and `some` is that with an error if the list is empty. `random` picks from the list once every condition has been applied. `each lamp is lit` is still about each lamp and not about a list, since no list can be lit. `there are some` and `if some lamp is lit` only ask, so they are false and not an error if there are none. The test `every_way_of_asking_takes_every_condition` has all of these with each kind of condition, and anything new of either sort should be added to it.
+
 `some`, `every`, `each`, `all`, `no`, `random`, `for each` and `where` all look for objects in the same way. One part of the condition gives a list to begin from, and each object in it is tested with the whole condition. A part can give one with `@begin-from`, which has the test, the object that is tested, a rank and the list:
 
 ```
