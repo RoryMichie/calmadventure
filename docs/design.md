@@ -103,6 +103,7 @@ A hole is `(name)`, or `(name: kind)`. The kinds:
 * none: a value. The code there is run before the body is.
 * `list` and `object`: a value that has to be a list, or has to be an object. This is only needed where what the pattern means doesn't show it: see "Which reading wins".
 * `closure`: code, handed over as a closure and not run first. `closure <group>` is the same for any group.
+* `about <group>`: only what has something to do with `it`, or with a name from the hole after `using`. A routine that uses `it` counts, as `depends.rs` looks through those. This is how an `and` knows whether it is still in a condition.
 * `question`: code that takes in as much as it can, `and` included.
 * a group's name: anything matching that group. `many <group>` is a list of them.
 * a scope's name: one of the objects in that scope.
@@ -169,7 +170,7 @@ A list is narrowed the same way, as in `everything in the den where edible`. Wha
 
 ## Which reading wins
 
-The reading with the most literal characters; then the one with fewer objects in its scope holes, so that a command written out in full goes before one that could take the same words as an object; then the one with more objects named in full; then the one that passed more guards; then the one using fewer patterns. So a command for `[n: even]` goes before one for `[n: number]`, which can say what was wrong with the rest. A tie after that is an error in source that shows each reading. In play, the reading that uses the newest pattern goes first, so a story's command goes before a library's that fits as well. If what is left is a choice between objects, the player is asked. `replace def` keeps the place of what it replaces.
+The reading with the most literal characters; then the one with fewer objects in its scope holes, so that a command written out in full goes before one that could take the same words as an object; then the one with more objects named in full; then the one that passed more guards; then the one with fewer objects as a side of an `and` or an `or`; then the one using fewer patterns. So a command for `[n: even]` goes before one for `[n: number]`, which can say what was wrong with the rest. A tie after that is an error in source that shows each reading. In play, the reading that uses the newest pattern goes first, so a story's command goes before a library's that fits as well. If what is left is a choice between objects, the player is asked. `replace def` keeps the place of what it replaces.
 
 Where a phrase or declaration has `is`, `was` or `has`, the source can say `are`, `were` or `have`: `(x) is heavy` reads `the guards are heavy`. It counts as the singular would, which is fewer characters, so a pattern that does say `are` goes first. `becomes` can be `become`. Nothing checks which of the two suits a name. A class is one object, so `coins are lit` gives every coin a property when it is asserted, but is only about the class when it is evaluated.
 
@@ -330,6 +331,9 @@ total of L    highest of L    lowest of L
 L sorted    L reversed    L without x    shuffled L    L joined to M
 L where lit    L that are not lit    L whose worth > 3    L where it > 3
 all lit lamps    lamps that are lit    each of L as x, ...
+all lamps and vases in the den    gates for which the player holds the key
+lamps with worth 5    all lamps with the highest worth    the lamp in the attic
+all of L    some of L    a random item of L where it > 3
 every worth of L    total worth of L    highest worth of L    L sorted by worth
 if L contains x    if L contains a card whose worth is 1
 ```
@@ -337,6 +341,14 @@ if L contains x    if L contains a card whose worth is 1
 What follows `for each` is a class, with adjectives before it and conditions after, or else a new name. Only what the source has said is a class counts as one. `every` is the same as `each`. `in` takes a list, or an object, which stands for its contents.
 
 As values, `all`, `each` and `every` are one pattern, and `some` is that with an error if the list is empty. `random` picks from the list once every condition has been applied. `each lamp is lit` is still about each lamp and not about a list, since no list can be lit. `there are some` and `if some lamp is lit` only ask, so they are false and not an error if there are none. The test `every_way_of_asking_takes_every_condition` has all of these with each kind of condition, and anything new of either sort should be added to it.
+
+The words before a condition are one group, `whereby`: `where`, `whose`, `for which`, `that is` and `that are`. They all mean the same, so anything that takes one takes them all. `whose worth > 3` with nothing joined to it is read by a shorter pattern, `closure whose phrase`, which is also what lets a fact come after it: `every lamp whose worth > 3 is lit`.
+
+A condition can have an `and` or an `or` in it, as long as what is after that is about the item too. In `there is a lamp whose worth > 3 and Bob is asleep`, Bob is no part of the lamp's condition. This is the same whatever the list is for. `gates where it is shut and the player holds the key` is all one condition if `holds the key` is defined with `its` or `it`. In round brackets, anything can be in a condition.
+
+Kinds can be joined too, in the group `sorts-of`. `lit lamps and vases in the den` has the lit lamps and all of the vases, as an adjective is part of its own kind, and only what is in the den, as that comes after them all. `and` and `or` are the same there, since nothing is both a lamp and a vase.
+
+`the` with a description is the one object that fits, and it is an error if there are more or none. An object of that name goes first, as does a class: `the lamp` alone is the class.
 
 `some`, `every`, `each`, `all`, `no`, `random`, `for each` and `where` all look for objects in the same way. One part of the condition gives a list to begin from, and each object in it is tested with the whole condition. A part can give one with `@begin-from`, which has the test, the object that is tested, a rank and the list:
 
@@ -353,7 +365,7 @@ The lowest rank is used, and with two of the same rank, the first written:
 
 The rank is not the level of the pattern. A level is how tightly a pattern groups, and `a dog` and `big` are both `primary`, though only one of them gives a list. Nor does the list used depend on which is shorter, since the objects are found in the order of the list, and that order shouldn't change because something was dropped in the kennel. An order that matters can be asked for with `sorted by`.
 
-What is being tested is `@item()`, and is only `it` inside a condition that says so: one after `where`, `whose`, or `that are` in a list. Anything else in a description leaves `it` as it was. So in `rooms where there is a lamp in it`, `it` is the room, though each lamp is being tested. A new pattern for descriptions, such as one in the group `trait`, has to say `@item()` and not `it`.
+What is being tested is `@item()`, and is only `it` inside a condition that says so: one after a `whereby`. Anything else in a description leaves `it` as it was. So in `rooms where there is a lamp in it`, `it` is the room, though each lamp is being tested. A new pattern for descriptions, such as one in the group `trait`, has to say `@item()` and not `it`.
 
 Only `and` is looked into. `in the kennel or big`, `not in the kennel` and `whose owner is Bob` go through every dog, in the order they were made. For the last, write `in Bob's belongings`. A list that is narrowed always keeps its own order.
 

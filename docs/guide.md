@@ -373,7 +373,31 @@ ten
 5 and 9
 ```
 
-A class there means everything of that class. `that are` and `whose` do the same as `where`; use whichever reads best. `it` is the item, for when there is nothing else to call it, as with numbers.
+A class there means everything of that class. `that are`, `whose` and `for which` do the same as `where`; use whichever reads best. `it` is the item, for when there is nothing else to call it, as with numbers.
+
+`for which` is the one for a condition that begins with something else, such as a routine of your own that is about `it`:
+
+```cas
+gate is a subclass of item
+matching is a property of gates
+The iron key is an item in the den
+The bone key is an item in the attic
+The attic is a room
+The north gate is a gate in the den
+The south gate is a gate in the den
+north gate's matching is the iron key
+south gate's matching is the bone key
+def at comparison: (x) holds the key = its matching is in x
+
+say all gates for which the den holds the key
+if there is a gate for which the attic holds the key and the den is a room, say "There is."
+```
+```says
+north gate
+There is.
+```
+
+An `and` goes on with the condition if what comes after it is about the item too. The den being a room has nothing to do with any gate, so that is a second thing for the `if` to test. To put something like that in a condition all the same, put the whole condition in brackets.
 
 After `count of`, `first of`, `last of`, `random item of`, and the likes of `total worth of`, a class can be described without `all`: `count of flipped cards`, `total worth of cards in the den`. What comes after is done to the result, so `count of flipped cards + 1` is one more than there are. The first four can also have any list there with a condition: `count of L where it > 3`.
 
@@ -426,6 +450,48 @@ bone
 Without a name, each is `it`. `every` means the same as `each`.
 
 As a value, `all dogs`, `each dog` and `every dog` are the same list. `some dogs` is too, except that it's a mistake if there are none. `a random dog` is one of them. Any of these can have any condition: `some dogs in the kennel`, `each dog that is asleep`, `a random dog in the kennel whose age > 3 and asleep`. The condition comes first, so that last one is picked from the dogs that fit.
+
+There are a few more ways to say which:
+
+```cas
+lamp is a subclass of item
+vase is a subclass of item
+lit is an adjective
+worth is a property of items
+The attic is a room
+The brass lamp is a lamp in the den
+The tin lamp is a lamp in the den
+The old lamp is a lamp in the attic
+The blue vase is a vase in the den
+brass lamp is lit
+brass lamp's worth is 5
+tin lamp's worth is 2
+old lamp's worth is 3
+blue vase's worth is 10
+L is a list
+L is [3, 1, 2]
+
+say all lamps and vases in the den
+say all lit lamps and vases
+say all lamps with worth 5
+say all items in the den with the highest worth
+say the lamp in the attic
+if there are lit lamps, say "There are."
+say all of L where it > 1
+```
+```says
+brass lamp, tin lamp, and blue vase
+brass lamp and blue vase
+brass lamp
+blue vase
+old lamp
+There are.
+3 and 2
+```
+
+An adjective is only about the word it is with, so `lit lamps and vases` has every vase. What comes after them is about them all. `the lamp in the attic` means that there is only one, so it's a mistake if there are more, or none.
+
+To do something to what you've described, such as with `'s` or a dot, put it in brackets: `(the lamp in the attic)'s worth`, `(a random gate for which Bob holds the key).open = true`.
 
 If what follows `for each` isn't a class, it is a new name, and you get everything in the list. An object after `in` stands for what is in it.
 
@@ -740,7 +806,7 @@ if the lamp is a lit item, say 4
 
 `random` picks one, which can be used in a statement: `someone random takes a random treasure`. It's a mistake if nothing fits.
 
-What can follow the class: an adjective, `that is ...`, `which is ...` or `who is ...`, `whose worth > 5`, `in the den`, `other than Bob`, and `(called x)`, which names what was found.
+What can follow the class: an adjective, `that is ...`, `which is ...` or `who is ...`, `whose worth > 5`, `for which` and any condition, `with worth 5`, `in the den`, `other than Bob`, and `(called x)`, which names what was found.
 
 These are how a rule says what it is about. A routine with `is` in its name is a condition you can use here too:
 

@@ -257,20 +257,27 @@ def at call: each of (items) as (item: fresh) (body: tail using item) = @map(ite
 // one test is inside another.
 // "List" is so that this isn't for one thing. In "a random lamp where lit",
 // it is the lamps that are narrowed, and then one of them is picked.
-def at narrowing: (items: list) where (test: closure test question) = chosen items by test
+def at narrowing: (items: list) (by: whereby) (test: closure test question) = chosen items by test
+// All that can come before a condition. They mean the same.
+def in whereby: where/whose
+def in whereby: for which
+def in whereby: that is/are
 def chosen (items) by (test: closure) = @filter(items, test)
 // "Count of L where it > 3" counts what is left. These are at call, so that
 // they can be used wherever a routine can, and that is tighter than "where".
 // So each needs a pattern that has it. One of a story's own that is at
 // gathering doesn't: def at gathering: average of (items)
-def at narrowing: count of (items: phrase up to infix) where/whose (test: closure test question) = count of (chosen items by test)
-def at narrowing: first of (items: phrase up to infix) where/whose (test: closure test question) = first of (chosen items by test)
-def at narrowing: last of (items: phrase up to infix) where/whose (test: closure test question) = last of (chosen items by test)
-def at narrowing: random item of (items: phrase up to infix) where/whose (test: closure test question) = random item of (chosen items by test)
-def at narrowing: count of (items: phrase up to infix) that are (test: closure test question) = count of (chosen items by test)
-def at narrowing: first of (items: phrase up to infix) that are (test: closure test question) = first of (chosen items by test)
-def at narrowing: last of (items: phrase up to infix) that are (test: closure test question) = last of (chosen items by test)
-def at narrowing: random item of (items: phrase up to infix) that are (test: closure test question) = random item of (chosen items by test)
+def at narrowing: count of (items: phrase up to infix) (by: whereby) (test: closure test question) = count of (chosen items by test)
+def at narrowing: first of (items: phrase up to infix) (by: whereby) (test: closure test question) = first of (chosen items by test)
+def at narrowing: last of (items: phrase up to infix) (by: whereby) (test: closure test question) = last of (chosen items by test)
+def at narrowing: random item of (items: phrase up to infix) (by: whereby) (test: closure test question) = random item of (chosen items by test)
+// All of L is L, for when that reads better: some of the letters
+def at call: all/each/every of (items) = members of items
+def at call: some of (items) = at least one of members of items
+def at least one of (items) {
+  if items is empty, @panic("there is nothing here that fits, and some means at least one")
+  items
+}
 // What a word stands for as a list. Objects.cai has all those of a class, and
 // world.cai has what is in an object.
 def members of (items) = items
@@ -279,8 +286,11 @@ def those in (items) = members of items
 // What a list is narrowed by: any expressions, joined up. This is a group of
 // its own so that objects.cai can add what is short for a test of "it":
 // flipped, or worth > 3.
-def in test at and: (x: closure test) and (y: closure test using x) = @and(x, y)
-def in test at or: (x: closure private test) or (y: closure private test) = @or(x, y)
+// What comes after "and" has to be about "it" as well, even if only a routine
+// that it uses says so. "There is a lamp whose worth > 3 and Bob is asleep" is
+// two conditions, and only the first is the lamp's. In brackets, anything goes.
+def in test at and: (x: closure test) and (y: closure about test using x) = @and(x, y)
+def in test at or: (x: closure private test) or (y: closure private about test) = @or(x, y)
 def in test at not: not (x: closure private test) = @not(x)
 def in test at comparison: (fact: closure plain-test) = @run(fact)
 def in plain-test at comparison: (fact: closure phrase up to comparison) = @run(fact)

@@ -5,7 +5,8 @@
 //! a reading could end, with the best reading for each. Better is: more
 //! literal characters; then fewer objects from scopes, so that a command
 //! written out in full goes before one with a hole; then things named in
-//! full; then more guards passed; then fewer patterns used. Readings equal
+//! full; then more guards passed; then fewer objects used as conditions;
+//! then fewer patterns used. Readings equal
 //! in all become a `Node::Choice`. That is an error in source. In play the
 //! newest pattern is used (see `settled`), and if that leaves several
 //! objects it is "Which do you mean".
@@ -31,6 +32,9 @@ pub struct Score {
     scoped: u32,
     exact: u32,
     guards: u32,
+    /// How many things are where they make no sense, but can be read: see
+    /// `Vm::doubts`.
+    doubts: u32,
     patterns: u32,
 }
 
@@ -41,6 +45,7 @@ impl Score {
             scoped: self.scoped + other.scoped,
             exact: self.exact + other.exact,
             guards: self.guards + other.guards,
+            doubts: self.doubts + other.doubts,
             patterns: self.patterns + other.patterns,
         }
     }
@@ -49,8 +54,8 @@ impl Score {
         Score { literal: count as u32, ..Score::default() }
     }
 
-    pub fn rank(self) -> (u32, std::cmp::Reverse<u32>, u32, u32, std::cmp::Reverse<u32>) {
-        (self.literal, std::cmp::Reverse(self.scoped), self.exact, self.guards, std::cmp::Reverse(self.patterns))
+    pub fn rank(self) -> (u32, std::cmp::Reverse<u32>, u32, u32, std::cmp::Reverse<(u32, u32)>) {
+        (self.literal, std::cmp::Reverse(self.scoped), self.exact, self.guards, std::cmp::Reverse((self.doubts, self.patterns)))
     }
 
     /// Why something else was the better reading, or nothing if it wasn't.
@@ -66,6 +71,8 @@ impl Score {
             more("objects named in full", best.exact, self.exact)
         } else if best.guards != self.guards {
             more("conditions met", best.guards, self.guards)
+        } else if best.doubts != self.doubts {
+            Some("this one has an object as a condition".into())
         } else {
             Some(format!("the other takes fewer patterns, {} to {}", best.patterns, self.patterns))
         }
@@ -663,8 +670,9 @@ impl Matcher {
                     return;
                 }
             }
+            let doubts = if group == phrase() { vm.doubts(index, args) } else { 0 };
             let Some(args) = self.guarded(vm, def.1, args, start, pos) else { return };
-            let score = score.plus(Score { patterns: 1, guards: def.1.guard.is_some() as u32, ..Score::default() });
+            let score = score.plus(Score { patterns: 1, guards: def.1.guard.is_some() as u32, doubts, ..Score::default() });
             let node = Rc::new(Node::Call { def: index, args });
             add(out, start, Reading { end: pos, level: def.1.level, score, node, verb: self.verb });
             return;
@@ -873,7 +881,10 @@ impl Matcher {
                 if *past && self.literal(pos, &chars("not")) && !self.joined(pos + 3) {
                     return Vec::new();
                 }
-                let found = if respelled { self.respelled(vm, group, pos, locals, before, *becoming, *denied) } else { self.group(vm, pos, group, locals) };
+                let mut found = if respelled { self.respelled(vm, group, pos, locals, before, *becoming, *denied) } else { self.group(vm, pos, group, locals) };
+                if matches!(kind, Kind::Group { wants: Wants::AboutIt, .. }) {
+                    found = Rc::new(found.iter().filter(|r| vm.is_about_it(&r.node, &named)).cloned().collect());
+                }
                 if vm.world.scopes.contains_key(group) {
                     if found.is_empty() {
                         self.note(pos, || format!("something in {group}"), Some(group));
@@ -1639,7 +1650,7 @@ impl Matcher {
                 }
                 // Without the spaces, as they aren't counted in a pattern
                 let letters = words.chars().filter(|c| *c != ' ').count() as u32;
-                let score = Score { literal: letters, scoped: 1, exact: names.contains(&words) as u32, patterns: 1, guards: 0 };
+                let score = Score { literal: letters, scoped: 1, exact: names.contains(&words) as u32, patterns: 1, ..Score::default() };
                 add(&mut found, pos, Reading { end, level: PRIMARY, score, node: Rc::new(Node::Object(id)), verb: pos });
             }
         }

@@ -233,6 +233,9 @@ pub enum Wants {
     Anything,
     List,
     Object,
+    /// A condition about `it`, or about what an earlier hole has named. See
+    /// `depends`.
+    AboutIt,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

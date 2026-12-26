@@ -235,7 +235,8 @@ fn a_fact_can_be_about_each_of_several() {
     assert_eq!(so(&["the ruby and the opal are lit", "opal and ruby are lit", "ruby and opal are not lit", "ruby and opal and pearl are in the den", "ruby and opal are in the den"]), "00001");
     assert_eq!(so(&["flag is false and ruby and opal are in the den", "flag and ruby is lit", "ruby is lit and opal is lit"]), "100");
     assert_eq!(so(&["ruby and opal and pearl are in the attic", "ruby and ruby and opal and opal are in the den", "ruby and ruby and ruby and opal are lit"]), "010");
-    assert!(error(&format!("{gems}if ruby and ruby and ruby and ruby and opal are lit, say 1")).contains("could mean more than one thing"));
+    // However many there are
+    assert_eq!(so(&["ruby and ruby and ruby and ruby and opal are lit", "ruby and ruby and ruby and ruby and ruby are lit", "opal and ruby and ruby and ruby and ruby and ruby are lit"]), "010");
     // Of a class, without an article
     assert_eq!(so(&["all gems are entities", "all gems are items", "all gems are not items", "ruby and opal are gems", "ruby and the den are gems", "ruby and opal are not rooms"]), "101101");
     // A list is still one
@@ -2304,6 +2305,11 @@ fn every_way_of_asking_takes_every_condition() {
         ("", " in the den that is lit", one),
         ("", " whose name contains \"a\"", all),
         ("", " in the den whose name contains \"a\"", den),
+        ("", " for which it is lit", one),
+        ("", " in the den for which worth > 3", one),
+        ("", " for which worth > 3 and in the den", one),
+        ("", " with worth 5", one),
+        ("", " with worth 5 in the den", one),
     ];
     let mut source = start.to_string();
     let mut wanted = String::new();
@@ -2339,6 +2345,137 @@ fn every_way_of_asking_takes_every_condition() {
     assert_eq!(says(&format!("{start}if some lamp whose worth > 9 is lit {{say \"yes\"}} else {{say \"no\"}}")), "no\n");
     // A thing's name can begin with "some"
     assert_eq!(says(&format!("{start}Some milk is an item in the den\nsay \"= [some milk]\"")), "= milk\n");
+}
+
+/// Lamps and vases in two rooms, and two gates that each have a key. The
+/// player has the north gate's.
+const LISTS: &str = "The den is a room\nplay begins here\nThe attic is a room\nThe attic is up of the den\nlit is an adjective\ntrapped is an adjective\n\
+    worth is a property of items\nan item's worth is 1\nlamp is a subclass of item\nvase is a subclass of item\ngate is a subclass of item\n\
+    The brass lamp is a lamp in the den\nThe tin lamp is a lamp in the den\nThe old lamp is a lamp in the attic\nThe blue vase is a vase in the den\n\
+    The glass vase is a vase in the attic\nthe brass lamp is lit\nthe brass lamp's worth is 5\nthe old lamp's worth is 3\nthe blue vase's worth is 10\n\
+    matching is a property of gates\nThe iron key is an item in the den\nThe bone key is an item in the attic\nThe north gate is a gate in the den\n\
+    The south gate is a gate in the den\nthe north gate's matching is the iron key\nthe south gate's matching is the bone key\nthe iron key is in player\n\
+    def at comparison: (x) holds the key = its matching is in x\nBob is a person in the den\nAnn is a person in the attic\nAnn is lit\nL is a list\nL is [3, 1, 2]\n";
+
+/// What each piece of code comes to, all in one story of `LISTS`.
+fn each_is(cases: &[(&str, &str)]) {
+    let lines: String = cases.iter().map(|(code, _)| format!("say \"= [{code}]\"\n")).collect();
+    let said = says(&format!("{LISTS}{lines}"));
+    for (said, (code, wanted)) in said.lines().zip(cases) {
+        assert_eq!(said, format!("= {wanted}"), "{code}");
+    }
+    assert_eq!(said.lines().count(), cases.len());
+}
+
+/// The same for conditions.
+fn each_holds(cases: &[(&str, bool)]) {
+    let lines: String = cases.iter().map(|(code, _)| format!("if {code} {{say \"yes\"}} else {{say \"no\"}}\n")).collect();
+    let said = says(&format!("{LISTS}{lines}"));
+    for (said, (code, wanted)) in said.lines().zip(cases) {
+        assert_eq!(said == "yes", *wanted, "{code}");
+    }
+    assert_eq!(said.lines().count(), cases.len());
+}
+
+#[test]
+fn for_which_takes_any_condition() {
+    each_is(&[
+        ("all gates for which the player holds the key", "north gate"),
+        // These mean the same, odd as some of them sound
+        ("all gates whose the player holds the key", "north gate"),
+        ("all gates where the player holds the key", "north gate"),
+        ("some random gate for which the player holds the key", "north gate"),
+        ("a random gate for which Bob holds the key or the player holds the key", "north gate"),
+        ("lamps for which it is lit", "brass lamp"),
+        ("L for which it > 1", "3 and 2"),
+        ("all rooms for which there is a lit lamp in it", "den"),
+    ]);
+    each_holds(&[
+        ("there is a gate for which the player holds the key", true),
+        ("there is a gate for which Bob holds the key", false),
+        ("there is no gate for which Bob holds the key", true),
+        ("every gate for which the player holds the key is trapped", false),
+        ("the brass lamp is a lamp for which worth > 3", true),
+        ("the tin lamp is a lamp for which worth > 3", false),
+    ]);
+    // It ends where the fact about each of them begins
+    for statement in ["each gate for which the player holds the key is trapped", "(some random gate for which the player holds the key).trapped = true"] {
+        assert_eq!(says(&format!("{LISTS}{statement}\nsay all trapped gates")), "north gate\n", "{statement}");
+    }
+}
+
+#[test]
+fn a_condition_goes_on_only_about_the_same_thing() {
+    each_holds(&[
+        // Bob isn't lit, Ann is, and neither is anything to do with a lamp
+        ("there is a lamp whose worth > 3 and Bob is lit", false),
+        ("there is a lamp whose worth > 3 and Ann is lit", true),
+        ("there is a lamp whose worth > 9 and Ann is lit", false),
+        ("there is a lamp whose worth > 9 or Ann is lit", true),
+        ("count of lamps whose worth > 2 is 2 and Ann is lit", true),
+        ("there are lamps and Bob is lit", false),
+        // These are about the lamp
+        ("there is a lamp whose worth > 3 and lit", true),
+        ("there is a lamp whose worth < 3 and lit", false),
+        ("there is a lamp whose worth < 3 and worth > 3", false),
+        ("there is a lamp whose worth > 2 and in the attic", true),
+        ("there is a lamp that is lit and in the attic", false),
+    ]);
+    each_is(&[
+        ("all lamps where it is lit and someone is in its location", "brass lamp"),
+        ("all lamps where worth > 2 and its location is the attic", "old lamp"),
+        ("all lamps where lit or in the attic", "brass lamp and old lamp"),
+        // Even if only a routine it uses says so
+        ("all gates where it is in the den and the player holds the key", "north gate"),
+        ("all lamps where it is in a room (called r) and r is the attic", "old lamp"),
+        // In brackets, anything can
+        ("all lamps where (lit and Bob is lit)", "nothing"),
+    ]);
+}
+
+#[test]
+fn several_kinds_can_be_in_one_list() {
+    each_is(&[
+        ("all lamps and vases", "brass lamp, tin lamp, old lamp, blue vase, and glass vase"),
+        ("all lamps or vases", "brass lamp, tin lamp, old lamp, blue vase, and glass vase"),
+        ("count of lamps and vases in the den", "3"),
+        // An adjective is for its own word, and what comes after is for all
+        ("all lit lamps and vases in the den", "brass lamp and blue vase"),
+        ("all lamps and vases whose worth > 3", "brass lamp and blue vase"),
+        ("all lamps, vases and gates in the den", "brass lamp, tin lamp, blue vase, north gate, and south gate"),
+        ("all lamps, vases, and gates in the den", "brass lamp, tin lamp, blue vase, north gate, and south gate"),
+        ("a random lamp or vase whose worth > 9", "blue vase"),
+    ]);
+    assert_eq!(says(&format!("{LISTS}for each lamp and vase in the attic, say it")), "old lamp\nglass vase\n");
+}
+
+#[test]
+fn a_list_can_be_asked_for_by_what_is_in_it() {
+    each_holds(&[
+        ("there are lamps", true),
+        ("there are lit lamps", true),
+        ("there are lit lamps in the attic", false),
+        ("there are no lamps in the attic", false),
+        ("there is a lamp with worth 3", true),
+        ("there is a lamp with worth 4", false),
+        ("the lamp in the attic is lit", false),
+    ]);
+    each_is(&[
+        ("(the lamp in the attic)'s worth", "3"),
+        ("the lamp with the highest worth", "brass lamp"),
+        ("the lamp in the den with the lowest worth", "tin lamp"),
+        ("all items in the den with the highest worth", "blue vase"),
+        ("all of L", "3, 1, and 2"),
+        ("some of L", "3, 1, and 2"),
+        ("each of L where it > 1", "3 and 2"),
+        ("a random item of L where it > 2", "3"),
+    ]);
+    assert_eq!(says(&format!("{LISTS}the lamp in the attic is lit\nsay all lit lamps")), "brass lamp and old lamp\n");
+    assert_eq!(says(&format!("{LISTS}compile {{\n  let k be lamp\n  say all of k\n}}")), "brass lamp, tin lamp, and old lamp\n");
+    // There has to be one, and no more
+    assert!(error(&format!("{LISTS}say the lamp in the den")).contains("these all fit: brass lamp and tin lamp"));
+    assert!(error(&format!("{LISTS}say the trapped lamp")).contains("the means there is one"));
+    assert!(error(&format!("{LISTS}L is []\nsay some of L")).contains("some means at least one"));
 }
 
 #[test]

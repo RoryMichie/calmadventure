@@ -134,8 +134,8 @@ pub fn parse_kind(text: &str, levels: &Levels) -> Result<Kind, String> {
     let denied = take("denied");
     let many = take("many");
     let each = take("each");
+    let mut wants = if take("about") { Wants::AboutIt } else { Wants::Anything };
     let mut question = false;
-    let mut wants = Wants::Anything;
     let group = match words[..] {
         [] => "phrase",
         ["list"] => {

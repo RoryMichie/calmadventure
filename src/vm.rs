@@ -3,6 +3,7 @@
 //! patterns the standard library makes from the host calls. `run` is how
 //! code is run, and `host` is what the host calls do.
 
+use crate::depends::Depends;
 use crate::english;
 use crate::gives::{Gives, Takes};
 use crate::host::{Args, HostCall};
@@ -126,6 +127,8 @@ pub struct Vm {
     /// `gives`.
     pub(crate) gives: HashMap<(usize, Vec<Gives>), Gives>,
     pub(crate) takes: HashMap<usize, Takes>,
+    /// What they depend on, by what their holes do. See `depends`.
+    pub(crate) depends: HashMap<(usize, Vec<Depends>), Depends>,
     /// Those that is being worked out for, and those being compiled.
     pub(crate) weighing: Vec<usize>,
     pub(crate) compiling: Vec<usize>,
@@ -194,6 +197,7 @@ impl Vm {
             ordered: HashMap::new(),
             gives: HashMap::new(),
             takes: HashMap::new(),
+            depends: HashMap::new(),
             weighing: Vec::new(),
             compiling: Vec::new(),
             unsure: false,

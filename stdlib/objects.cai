@@ -236,8 +236,6 @@ def all instances of (class) = @instances(class) where it is not abstract
 replace def members of (items) = if items is an object and items is a class {all instances of items} else {items}
 def in test at primary: (quality: property) = @peek(@property-address(it, quality))
 def in test at comparison: (fact: closure whose phrase) = @run(fact)
-def at narrowing: (items: list) that are (test: closure test question) = chosen items by test
-def at narrowing: (items: list) whose (test: closure test question) = chosen items by test
 // A list keeps its own order.
 replace def chosen (items) by (test: closure) {
   if items is an object and items is a class {

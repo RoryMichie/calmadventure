@@ -89,6 +89,8 @@ impl Unsuited {
 pub struct Takes {
     pub holes: Rc<[Gives]>,
     pub equal: Option<(usize, usize)>,
+    /// Those that are a side of an "and" or an "or".
+    pub sides: Rc<[usize]>,
 }
 
 /// How far into what a pattern means to look.
@@ -101,12 +103,13 @@ impl Vm {
     pub(crate) fn forget_gives(&mut self) {
         self.gives.clear();
         self.takes.clear();
+        self.depends.clear();
     }
 
     /// What a pattern means, if that is known or can be without going round
     /// in a circle. Whatever is being guarded can't be used while it is, so
     /// nothing should be read then that doesn't have to be.
-    fn meaning(&mut self, def: usize) -> Option<Rc<Node>> {
+    pub(crate) fn meaning(&mut self, def: usize) -> Option<Rc<Node>> {
         let known = self.world.defs[def].compiled.borrow().clone();
         if known.is_some() {
             return known;
@@ -240,7 +243,7 @@ impl Vm {
             Kind::Group { wants: Wants::Object, .. } => Gives::OBJECT,
             _ => Gives::ANYTHING,
         };
-        let mut takes = Takes { holes: kinds.iter().map(said).collect(), equal: None };
+        let mut takes = Takes { holes: kinds.iter().map(said).collect(), equal: None, sides: Rc::new([]) };
         let outer = std::mem::replace(&mut self.unsure, false);
         if self.weighing.contains(&index) || self.weighing.len() > DEEPEST {
             self.unsure = true;
@@ -254,7 +257,7 @@ impl Vm {
                 }
                 node => self.needs(node, &def.params, &mut needs),
             }
-            takes = Takes { holes: needs.into(), equal: equal_holes(&node, &def.params) };
+            takes = Takes { holes: needs.into(), equal: equal_holes(&node, &def.params), sides: sides(&node, &def.params) };
             self.weighing.pop();
         }
         if !self.unsure {
@@ -289,7 +292,13 @@ impl Vm {
                     (PropertyAddress, [object, ..]) => need(object, Gives::OBJECT),
                     (LinkAddress, [from, _, to]) => [from, to].into_iter().for_each(|end| need(end, Gives::OBJECT)),
                     // A list is of no class, so it is never one of anything
-                    (IsInstance, [object, _]) => need(object, Gives::ONE),
+                    (IsInstance, [object, class]) => {
+                        need(object, Gives::ONE);
+                        need(class, Gives::OBJECT);
+                    }
+                    // Nor is a list what a description fits: some lamp in
+                    // the den is a treasure
+                    (WithItem, [item, _]) => need(item, Gives::ONE.or(Gives::TRUTH)),
                     (Less | Add | Subtract | Multiply | Divide | Remainder, _) => args.iter().for_each(|number| need(number, Gives::PLAIN)),
                     (Contains, [items, _]) => need(items, Gives::ONE.or(Gives::LIST)),
                     (Map | Filter | Find | FindItem | FilterItems | Count | Nth | SliceFrom | Without | Shuffle | Sort | Reverse | Flatten | EnglishList, [items, ..]) => need(items, Gives::LIST),
@@ -336,7 +345,36 @@ impl Vm {
         // Either side could be what's wrong, so this says it of the second
         let (a, b) = takes.equal?;
         let (first, second) = (given(self, a), given(self, b));
+        // Only an object is lit. That something true is lit would otherwise
+        // pass for two truths: every lamp for which it is new is lit
+        let is_adjective = matches!(args.get(b), Some((_, Arg::Run(node) | Arg::Unrun(node))) if matches!(&**node, Node::Literal(Value::Property(id)) if self.world.adjectives.contains(id)));
+        if is_adjective && first == Gives::TRUTH {
+            return Some(Unsuited { hole: args.get(a)?.0, given: first, wanted: Gives::OBJECT });
+        }
         if first.compares(second) { None } else { Some(Unsuited { hole: args.get(b)?.0, given: second, wanted: first }) }
+    }
+}
+
+impl Vm {
+    /// How many sides of an "and" or an "or" are an object, which is never a
+    /// condition. It can still be read, as there is a better message for it
+    /// than that it can't be, but anything else that fits is meant instead:
+    /// a random lamp or vase whose worth > 3.
+    pub fn doubts(&mut self, index: usize, args: &[(Name, Arg)]) -> u32 {
+        let sides = self.def_takes(index).sides;
+        let is_object = |vm: &mut Vm, i: &usize| args.get(*i).is_some_and(|(_, Arg::Run(node) | Arg::Unrun(node))| vm.code_gives(node) == Gives::OBJECT);
+        sides.iter().filter(|i| is_object(self, i)).count() as u32
+    }
+}
+
+/// The holes that are a side of the "and" or the "or" that a pattern is.
+fn sides(node: &Node, params: &[Name]) -> Rc<[usize]> {
+    match node {
+        Node::Line(_, inner) => sides(inner, params),
+        Node::Host { name: HostCall::And | HostCall::Or, args } => {
+            args.iter().filter_map(|arg| if let Node::Local(name) = &**arg { params.iter().position(|p| p == name) } else { None }).collect()
+        }
+        _ => Rc::new([]),
     }
 }
 
