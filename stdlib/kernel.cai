@@ -89,7 +89,11 @@ def in order: [in random order] = "in random order" // all before any again
 def in order: [then at random] = "then at random" // each in turn, and then any
 def in order: [sticky random] = "sticky random" // any, and then always that
 
-// What ends a run of text, where it would otherwise be read as code
+// What ends a run of text, where it would otherwise be read as code. A mistake
+// lists the first few of these.
+def in text-part-end: [end if]
+def in text-part-end: [else]
+def in text-part-end: [else if (test: closure question)]
 def in text-part-end: [or]
 def in text-part-end: [only]
 def in text-part-end: (order: order)
@@ -97,6 +101,13 @@ def in choices: (parts: many text-part) = @list(@template(parts))
 def in choices: (parts: many text-part)[or](rest: choices) = @concat-lists(@list(@template(parts)), rest)
 def in text-part: [one of](memory: memory)(choices: choices)(order: order) = {chosen from choices, order, memory}
 def in text-part: [first time](memory: memory)(parts: many text-part)[only] = {if nothing said by memory, @template(parts)}
+
+// Text that depends on something: "[if gold > 3]Rich[else if gold > 0]Getting
+// by[else]Broke[end if]." It is tested each time the text is said.
+def in text-part: [if (test: closure question)](parts: many text-part)(other: otherwise) = {if test {@template(parts)} else {other}}
+def in otherwise: [end if] = ""
+def in otherwise: [else](parts: many text-part)[end if] = @template(parts)
+def in otherwise: [else if (test: closure question)](parts: many text-part)(other: otherwise) = {if test {@template(parts)} else {other}}
 
 // What is remembered is a list. The first in it is which was said last, and
 // the rest is for the order to use.

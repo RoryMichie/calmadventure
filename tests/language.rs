@@ -2259,6 +2259,30 @@ fn it_is_still_the_outer_one_inside_a_description() {
     assert_eq!(play(&source, 1, &["lamps", "take tin lamp", "take brass lamp", "lamps"]), ["= den and attic", "Taken.\nStill lit somewhere.", "Taken.", "= attic"]);
 }
 
+#[test]
+fn text_can_depend_on_something() {
+    let start = "The den is a room\nplay begins here\ngold is 0\nlit is an adjective\nlamp is a subclass of item\nThe brass lamp is a lamp in the den\n";
+    let wealth = "\"[if gold > 3]Rich[else if gold > 0]Getting by[else]Broke[end if].\"";
+    // It is tested when it is said, and not when it is written
+    assert_eq!(says(&format!("{start}wealth is {wealth}\nsay wealth\ngold is 2\nsay wealth\ngold is 5\nsay wealth")), "Broke.\nGetting by.\nRich.\n");
+    for (text, wanted) in [
+        ("a[if gold > 3]b[end if]c", "ac"),
+        ("a[if gold is 0]b[end if]c", "abc"),
+        ("= [if the brass lamp is lit]lit[else]dark[end if]", "= dark"),
+        ("= [if there are some lit lamps]some[else]none[end if]", "= none"),
+        ("= [if gold is 0 and the brass lamp is not lit]both[end if]", "= both"),
+        // One inside another, and with the rest of what can be in text
+        ("= [if gold is 0][if the brass lamp is lit]x[else][gold], [one of]sadly[or]still[stopping][end if][else]y[end if]!", "= 0, sadly!"),
+        ("[one of]= [if gold is 0]a[else]b[end if][or]c[stopping]", "= a"),
+    ] {
+        assert_eq!(says(&format!("{start}say \"{text}\"")), format!("{wanted}\n"), "{text}");
+    }
+    let source = format!("{start}the brass lamp's description is \"It is [if it is lit]shining[else]dull[end if].\"\nwhen typing \"light\" {{\n  the brass lamp is lit\n  say \"Lit.\"\n}}");
+    assert_eq!(play(&source, 1, &["x brass lamp", "light", "x brass lamp"]), ["It is dull.", "Lit.", "It is shining."]);
+    assert!(error(&format!("{start}say \"[if gold is 0]yes\"")).contains("Expected [end, or [else]"));
+    assert!(error(&format!("{start}say \"yes[end if]\"")).contains("can't read this from \"[end if]"));
+}
+
 /// Each way of asking for some of a class, with each condition, wherever it
 /// can go. A gap in this grid is a gap in the grammar.
 #[test]

@@ -904,6 +904,26 @@ What goes at the end says how to choose:
 
 Each `[one of]` in your source keeps its own place, and there can be more brackets inside the choices.
 
+`[if]` is for text that depends on something. It takes any condition that `if` does, and has to have an `[end if]`. There can be any number of `[else if]`s, and an `[else]`:
+
+```cas
+gold is 5
+purse is "You are [if gold > 3]rich[else if gold > 0]getting by[else]broke[end if]."
+
+say purse
+gold is 2
+say purse
+gold is 0
+say purse
+```
+```says
+You are rich.
+You are getting by.
+You are broke.
+```
+
+The condition is tested each time the text is said. In a description, `it` is what is being described: `"The lamp is [if it is lit]shining[else]dull[end if]."`
+
 ### Text as a value
 
 A quote with brackets in it is a template. The code in the brackets runs each time it is said, and not when you write it, store it or pass it to a routine. `text of` runs it now, and gives text that won't change.
