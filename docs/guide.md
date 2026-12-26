@@ -30,7 +30,7 @@ It's on.
 It's off.
 ```
 
-There is only one `is`, and only one `is lit`. Where you write it decides which it does.
+There is only one `is`, and only one `is lit`. Where you write it decides which it does. For a value, `=` is another way to write `is`: `gold = 5` sets it as a statement, and tests it after `if`.
 
 At the top level, `gold is 5` also declares `gold` if nothing else has that name. Inside code, a name you haven't declared is an error.
 
@@ -44,12 +44,9 @@ These can be both statements and expressions:
 Some can only be expressions, because it isn't clear what would make them true: `gold > 5`, `gold is 1 or gold is 2`, `the lamp is visible`. On a line of their own, these are errors.
 
 Some can only be statements, because they do something and have no value: `say "Hello"`, `move the lamp to the den`. In an `if`, these are errors too.
-
-`gold = 5` is one of those. It does what `gold is 5` does as a statement, for those used to it, and goes with `gold += 1` and `gold -= 1`. A test is always `is`.
-
 An action can be both. As a statement, `the guard takes the lamp` makes the guard do it. In `if the guard takes the lamp`, it is true if that is happening now.
 
-`is` comes before `and`. To store the value of a longer condition, put it in brackets, or use `=`, which comes after `and`:
+`is` comes before `and`. To store the value of a longer condition, put it in brackets:
 
 ```cas
 gold is 5

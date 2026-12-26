@@ -253,7 +253,7 @@ Every pattern has a precedence, called its level, which settles questions of thi
 * `clause`: phrases that add to what comes before them, such as `with`
 * `comparison`: facts, such as `x is 5` and `x > 5`
 * `not`, `and` and `or`: one level each, in that order
-* `assignment`: `=`, `+=` and `-=`
+* `assignment`: `+=` and `-=`
 * `statement`: whole statements, such as `say` and `if`
 
 A pattern with a tight level claims the words next to it before a pattern with a looser one does. If a definition does not give a level, CAVM chooses one. A pattern with the word `is` or `are` in it goes at `comparison`, as it is probably a fact, and for any other pattern the choice depends on the position of the holes. Since the pattern `say (value)` begins with a word, it was put at `call`, and since `(x) * (y)` begins with a hole, it was put at `infix`, which is looser. So `say` claimed the 2 first.
@@ -384,17 +384,7 @@ this can be tested, but not made true
 ```
 The `if` is correct, and the error is in the last line.
 
-The equals sign is the opposite case. It can make something true, but can't be used to test it. It is also at a looser level than `is`, which makes a difference when the value is itself a condition:
-```cas
-use kernel.cai
-water is 30
-tepid = water > 20 and water < 40
-if tepid, say "It is lukewarm."
-```
-```says
-It is lukewarm.
-```
-The variable `tepid` is set to whether both comparisons are true. With `is`, the third line would have needed brackets around everything after it, because `is` claims the words next to it before `and` does.
+The kernel defines `=` in the same way as `is`, so `water = 30` is also a fact, and can be made true or tested.
 
 *** Changing the kernel
 Nothing in the kernel is protected. A definition that begins with `replace def` takes the place of an existing one, and everything that relied on the old definition uses the new one instead. A game set entirely in a thunderstorm might begin:

@@ -89,6 +89,39 @@ pub(crate) struct Written {
     pub how: How,
 }
 
+/// Past what is at `at`: one character, or all of a quote or of brackets.
+fn past_brackets(input: &[Sym], at: usize, line_end: usize) -> usize {
+    let mut depth = 0;
+    let mut quoted = false;
+    for (p, sym) in input.iter().enumerate().take(line_end).skip(at) {
+        match char_of(*sym) {
+            Some('"') => quoted = !quoted,
+            Some('(' | '{' | '[') if !quoted => depth += 1,
+            Some(')' | '}' | ']') if !quoted => depth -= 1,
+            _ => {}
+        }
+        if depth <= 0 && !quoted {
+            return p + 1;
+        }
+    }
+    line_end
+}
+
+/// Whether there is an equals sign before the end of the line that isn't in
+/// brackets, a quote or a comment.
+fn equals_outside(input: &[Sym], mut at: usize, line_end: usize) -> bool {
+    while at < line_end {
+        if input[at..].starts_with(&chars("//")) {
+            return false;
+        }
+        if input[at..].starts_with(&chars(" = ")) {
+            return true;
+        }
+        at = past_brackets(input, at, line_end);
+    }
+    false
+}
+
 /// Whether every hole of a pattern takes any value, as those of one with
 /// versions have to: which to run is chosen by value.
 pub(crate) fn takes_values(elems: &[Elem], has_versions: bool) -> Result<bool, String> {
@@ -572,9 +605,16 @@ impl Vm {
             if p >= line_end {
                 return Err("a def needs = and what it means, or a block".into());
             }
+            let is_testing = test.is_some_and(|(t, word): (usize, &str)| t + word.len() <= p);
             if let Some((_, _, end)) = hole_at(&input, p, '(', ')') {
                 p = end;
+            } else if is_testing && input[p] == '(' as Sym {
+                p = past_brackets(&input, p, line_end);
             } else if input[p..].starts_with(&chars(" = ")) {
+                // "When n = 5 = 6" could end its test at either
+                if is_testing && equals_outside(&input, p + 3, line_end) {
+                    return Err("this could mean two things, as there is an = in the test or in what comes after it. Write \"is\" there, or put it in round brackets".into());
+                }
                 break (p, Some((p + 3, false)));
             } else if input[p] == '{' as Sym && hole_at(&input, p + 1, '(', ')').is_none() && p > at {
                 break (p, Some((p, true)));

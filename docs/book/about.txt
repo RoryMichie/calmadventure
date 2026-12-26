@@ -79,7 +79,7 @@ Many languages have one operator for assignment and another for comparison. CA u
 
 Something that can be true or false, such as the stake being 0, is called a fact. The same rule applies to the others: a fact written as a statement is made true, and a fact written as a condition is tested. "The lamp is in the kitchen" would move the lamp there, and "if the lamp is in the kitchen" would find out whether it was there already.
 
-If you are used to an equals sign, you can also write `stake = n`. That is only ever a statement. A line such as `if stake = 0` is an error, so an assignment can't be mistaken for a test.
+For a value, an equals sign means the same as `is`. The line `stake = n` sets the stake, and `if stake = 0` tests it.
 
 *** Commands
 The words `when typing` add a command that the player can type. The command for betting begins:

@@ -2403,15 +2403,21 @@ fn a_class_can_be_named_by_its_plural() {
 }
 
 #[test]
-fn an_equals_sign_only_changes_things() {
-    let source = "gold = 5\nThe lamp is an item\nthe lamp's weight = gold + 1\nsay the lamp's weight\nready = gold > 4 and gold < 6\nsay ready\n\
-        def bump {\n  let n be gold\n  n = n * 2\n  n\n}\nsay bump";
-    assert_eq!(says(source), "6\ntrue\n10\n");
-    for test in ["gold is 5\nif gold = 5, say 1", "gold is 5\nsay gold = 5"] {
-        let wrong = error(test);
-        assert!(wrong.contains("test.cas:2") || wrong.contains("test.cas:3"), "{wrong}");
-        assert!(wrong.contains("can't be a test"), "{wrong}");
+fn an_equals_sign_means_is() {
+    let source = "gold=5\nThe lamp is an item\nthe lamp's weight = gold + 1\nsay the lamp's weight\nready = (gold = 5 and gold < 6)\nsay ready\n\
+        if gold=5, say \"five\"\nif not gold = 6, say \"not six\"\nsay gold = 6\nsay gold\n\
+        def bump {\n  let n be gold\n  n = n * 2\n  n\n}\nsay bump\n\
+        def size of (n) = \"some\"\ndef size of (n) when (n = 5) = \"five\"\nsay size of gold\nsay count of [4, 5, 5] where it = 5";
+    assert_eq!(says(source), "6\ntrue\nfive\nnot six\nfalse\n5\n10\nfive\n2\n");
+    let rule = |is: &str| error(&format!("gold is 4\nwhen gold {is} 5, say \"Rich.\""));
+    assert!(rule("=").contains("say becomes"));
+    assert_eq!(rule("="), rule("is"));
+    // Which = ends the test of a version has to be plain
+    for test in ["when n = 5 = 6", "when n is 5 = gold = 6"] {
+        assert!(error(&format!("gold is 1\ndef size of (n) {test}")).contains("this could mean two things"));
     }
+    assert_eq!(says("def size of (n) when n is 5 = \"a = b\" // a = b\nsay size of 5"), "a = b\n");
+    assert!(error("def size of (n) when n = 5 {\n  6\n}").contains("test.cas:"));
     // A variable's name is still not made of what only looks like one
     assert!(error("glod + 1 = 5").contains("glod"));
 }

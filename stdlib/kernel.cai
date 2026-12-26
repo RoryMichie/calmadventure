@@ -19,9 +19,9 @@
 //   multiplicative  * / mod
 //   additive        + -
 //   clause          what is added to what is before it: with, in the den
-//   comparison      facts: is, <, contains, the guard takes the lamp
+//   comparison      facts: is, =, <, contains, the guard takes the lamp
 //   not, and, or
-//   assignment      =, += and -=
+//   assignment      += and the like
 //   statement       say, if and the like
 //
 // If a pattern for code doesn't say, it is comparison if it has "is" or "are"
@@ -170,6 +170,9 @@ def the dice are fixed = @fix-random-seed()
 // Without either of the last two, using it in that way is an error.
 
 def at comparison: (where: closure) is (value) = @fact(@equal(where, value), @poke(@address-of(where), value))
+// "Gold = 5" is "gold is 5", as a statement and as a test. The backslash is
+// since a plain = would end the pattern.
+def at comparison: (where: closure) \= (value) = @fact(@equal(where, value), @poke(@address-of(where), value))
 def at comparison: (x) < (y) = @less(x, y)
 def at comparison: (x) > (y) = @less(y, x)
 def at comparison: (x) <= (y) = @not(@less(y, x))
@@ -304,11 +307,6 @@ def at comparison: (name: variable) is a (type: value-type) = @fact(@contains(ty
 
 // Changing what a variable or a property is
 
-// "Gold = 5" is what "gold is 5" is as a statement, and is never a test, so
-// "if gold = 5" is an error. It is looser than "and", so "ready = lit and open"
-// keeps whether both are true. The backslash is since a plain = would end the
-// pattern.
-def at assignment: (where: closure) \= (value) = @fact(@panic("= changes something, and can't be a test. To ask whether two things are equal, use is"), @poke(@address-of(where), value))
 def at assignment: (where: closure) += (amount) = @poke(@address-of(where), @add(where, amount))
 def at assignment: (where: closure) -= (amount) = @poke(@address-of(where), @subtract(where, amount))
 def at statement: put (value) at the front of (where: closure) = @prepend(@address-of(where), value)
