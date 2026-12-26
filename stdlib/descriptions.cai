@@ -28,6 +28,7 @@ def in trait at postfix: which (fact: its phrase) = fact
 def in trait at postfix: whose (fact: closure whose phrase) = @with-it(@item(), fact)
 // A lamp with worth 5, a lamp with worth > 3
 def in trait at postfix: with (which: property) (value: phrase up to postfix) = @equal(@peek(@property-address(@item(), which)), value)
+def in trait at postfix: with (which: property) (any: any-of) = @contains(any, @peek(@property-address(@item(), which)))
 def in trait at postfix: with (fact: closure whose phrase) = @with-it(@item(), fact)
 def in trait at postfix: other than (x: phrase up to postfix) = not (@item() suits x)
 def in trait at postfix: except (x: phrase up to postfix) = not (@item() suits x)
@@ -117,6 +118,9 @@ def those of (items) at (amount) by (which) = @filter(items, {@equal(@peek(@prop
 def at call: all/each/every (what: each-of question) = what
 def at call: some (what: each-of question) = at least one of what
 def at call: a/an/some/any random (what: extreme) = one of what
+// Several of them, all different: 2 random lamps in the den
+def at call: (n: phrase up to postfix) random (what: each-of question) = (n) picked from what
+def at call: (n: phrase up to postfix) random items of (what: each-of question) = (n) picked from what
 
 // The one that there is: the lamp in the attic. It's a mistake if there isn't
 // one, or if there are more. Something of that name goes before this.
@@ -224,6 +228,17 @@ def at comparison: (who: several) are not (kind: class) = (not @item() is a kind
 def at comparison: there is (what: closure once indefinite) = there is one that fits what
 def at comparison: there are (what: closure once described) = there is one that fits what
 def at comparison: there is no (what: closure once described) = there is none that fits what
+// How many there are: there are 3 lamps, there are at least 2 lit lamps. A
+// number alone is exactly that many. Each is the fewest and the most there
+// can be, if there is a most.
+def at comparison: there is (range: how-many) (what: closure once described) = count of (whatever fits what) falls in range
+def in how-many: (n: phrase up to postfix) = @list(n, n)
+def in how-many: exactly (n: phrase up to postfix) = @list(n, n)
+def in how-many: at least (n: phrase up to postfix) = @list(n)
+def in how-many: at most (n: phrase up to postfix) = @list(0, n)
+def in how-many: more than (n: phrase up to postfix) = @list(n + 1)
+def in how-many: fewer/less than (n: phrase up to postfix) = @list(0, n - 1)
+def at comparison: (n) falls in (range) = n >= @nth(range, 1) and (@count(range) is 1 or n <= @nth(range, 2))
 def at comparison: (x) exists = @is-instance(x, entity)
 def at comparison: (x) is (what: closure indefinite) = @fact(@with-item(x, what))
 def at comparison: (items) contains (what: closure indefinite) = there is one of items where @closure(what)

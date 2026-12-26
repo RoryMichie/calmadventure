@@ -115,7 +115,7 @@ fn everything_is_in_the_tree() {
         assert_eq!(game.line(&round), "up, object, attic");
         // and so is a pattern
         let pile = ["pattern pile", "phrase", "(x) + (y)", "x, hole, phrase", "(x) * (y)", "y, hole, phrase", "if (test: question) (body: tail using test),"];
-        assert!(game.line(&pile).ends_with(", kernel.cai line 214"));
+        assert!(game.line(&pile).ends_with(", kernel.cai line 222"));
         let things = game.at(&["pattern pile", "command", "examine", "item, hole, visible"]);
         assert_eq!(game.texts(&things), ["player", "lamp", "box", "Bob"]);
     });
@@ -366,6 +366,15 @@ fn a_line_of_source_can_be_tried() {
         assert_eq!(game.0.turn("hum"), "Hmm.\n");
         // All at once, and in any order, as source can be
         assert_eq!(game.execute(source, "say tripled 5\ndef tripled (x) = x * 3").1, "15\n");
+
+        // Something new is set up as the rest were when play began, once,
+        // and a class isn't
+        assert_eq!(game.execute(source, "weight is a property\ngem is a subclass of item\ngem's weight is 0\ndef initialize (x) when x is a gem = its weight += 7\nThe opal is a gem in the den"), ("object, opal".into(), String::new()));
+        assert_eq!(game.execute(source, "opal's weight").0, "number, 7");
+        assert_eq!(game.execute(source, "gem's weight").0, "number, 0");
+        assert_eq!(game.execute(source, "(a new gem)'s weight").0, "number, 7");
+        assert_eq!(game.execute(source, "The ruby is a gem in the den\nThe agate is a gem in the den\nits weight is 1").0, "");
+        assert_eq!(game.execute(source, "[ruby's weight, agate's weight, opal's weight]").0, "list, 7, 8, 7");
 
         // Undo takes back a pattern, and a version of one
         assert_eq!(game.execute(source, "replace def doubled (x) = x * 20"), nothing());

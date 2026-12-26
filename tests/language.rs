@@ -2540,6 +2540,85 @@ fn conditions_and_places_can_be_joined_any_way() {
 }
 
 #[test]
+fn something_can_be_any_of_several() {
+    each_holds(&[
+        ("the brass lamp's worth is 5 or 3", true),
+        // This was always true, as 3 is
+        ("the tin lamp's worth is 5 or 3", false),
+        ("the tin lamp's worth = 5 or 3", false),
+        ("4 is 1 or 2 or 4", true),
+        ("4 is 1 or 2 or 3 or 5", false),
+        ("\"b\" is \"a\" or \"b\"", true),
+        ("the tin lamp's worth is not 5 or 3", true),
+        ("the brass lamp's worth is not 5 or 3", false),
+        ("Bob's location is the attic or the den", true),
+        ("the brass lamp is in the attic or the den", true),
+        ("Bob is in the attic or the player", false),
+        ("the brass lamp's worth is 5 or 3 and Ann is lit", true),
+        ("the brass lamp's worth is 5 or 3 and Bob is lit", false),
+        // Each side of these is a condition
+        ("the tin lamp's worth is 5 or the brass lamp is lit", true),
+        ("the tin lamp's worth is 5 or the tin lamp is lit", false),
+        ("the tin lamp's worth is 5 or true", true),
+        ("the brass lamp is lit or trapped", true),
+    ]);
+    each_is(&[
+        ("all lamps whose worth is 5 or 3", "brass lamp and old lamp"),
+        ("all lamps for which worth is not 5 or 3", "tin lamp"),
+        ("all lamps with worth 5 or 3", "brass lamp and old lamp"),
+        ("all lamps for which worth is 5 or 3 and lit", "brass lamp"),
+        ("all lamps for which worth is 5 or lit", "brass lamp"),
+        ("L where it is 1 or 3", "3 and 1"),
+    ]);
+    // A comma ends the "if", so this is a mistake and not a wrong answer
+    assert!(error("if 4 is 1, 2 or 3, say \"yes\"").contains("can't read this"));
+    assert_eq!(says("flag is true\nif 1 is 2 or flag, say \"yes\"\nfor each x in [1 to 5], if x is 2 or 4, say x"), "yes\n2\n4\n");
+}
+
+#[test]
+fn several_can_be_picked_counted_and_moved() {
+    each_is(&[
+        ("count of 2 random lamps", "2"),
+        ("3 random lamps sorted by worth", "tin lamp, old lamp, and brass lamp"),
+        ("1 random lit lamp", "brass lamp"),
+        ("count of 0 random lamps", "0"),
+        ("(3 random items of L) sorted", "1, 2, and 3"),
+        ("2 random lamps in the den sorted by worth", "tin lamp and brass lamp"),
+        ("all rooms for which there are 2 lamps in it", "den"),
+    ]);
+    each_holds(&[
+        ("there are 3 lamps", true),
+        ("there are 2 lamps", false),
+        ("there are not 2 lamps", true),
+        ("there is 1 lit lamp", true),
+        ("there are 0 trapped lamps", true),
+        ("there are 2 lamps in the den and Bob is in the den", true),
+        ("there are exactly 2 lamps in the den", true),
+        ("there are at least 3 lamps", true),
+        ("there are at least 4 lamps", false),
+        ("there are at most 2 lamps", false),
+        ("there are at most 3 lamps", true),
+        ("there are more than 3 lamps", false),
+        ("there are more than 2 lamps", true),
+        ("there are fewer than 3 lamps", false),
+        ("there are fewer than 4 lamps", true),
+    ]);
+    let wrong = error(&format!("{LISTS}say 4 random lamps\n"));
+    assert!(wrong.contains("this needs 4 to pick at random, and there are only 3 that fit"), "{wrong}");
+    for (code, wanted) in [
+        ("move all lamps to the attic", "brass lamp, tin lamp, and old lamp"),
+        ("move [brass lamp, tin lamp] to the attic", "brass lamp, tin lamp, and old lamp"),
+        ("move the brass lamp to the attic", "brass lamp and old lamp"),
+        ("move all trapped lamps to the attic", "old lamp"),
+        ("remove all lamps in the attic from play", "nothing"),
+        ("compile {\nlet n be 2\nmove n random lamps in the den to the attic\nif there are n lamps, say \"no\"\n}", "brass lamp, tin lamp, and old lamp"),
+    ] {
+        let said = says(&format!("{LISTS}{code}\nsay \"[all lamps in the attic]\""));
+        assert_eq!(said.trim_start().to_lowercase(), format!("{wanted}\n"), "{code}");
+    }
+}
+
+#[test]
 fn return_ends_the_routine_it_is_written_in() {
     let routines = "def first over (n) in (items) {\n  for each x in items {\n    if x > n, return x\n  }\n  \"none\"\n}\n\
         def size of (n) {\n  if n < 3 {\n    return \"small\"\n  } else if n < 6 {\n    return \"middling\"\n  }\n  \"big\"\n}\n\

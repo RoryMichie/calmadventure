@@ -369,6 +369,7 @@ impl Vm {
     /// what it stopped for is given back, and the first mistake ends it.
     fn read_through(&mut self, input: Rc<Vec<Sym>>, file: &str, in_play: bool) -> Outcome {
         let already = self.errors.len();
+        let before = self.world.objects.len();
         let mut last = Value::Nothing;
         let breaks: Vec<usize> = (0..input.len()).filter(|p| input[*p] == '\n' as Sym).collect();
         let line_of = |pos: usize| 1 + breaks.partition_point(|b| *b < pos);
@@ -415,6 +416,8 @@ impl Vm {
             pos = Matcher::new(input.clone(), Vec::new()).statement_end(self, pos, None);
         }
         self.declare_set(&input, perhaps);
+        // Those that statements make, as "a new coin" does, are set up by that
+        let declared = before..self.world.objects.len();
         let breaks = Rc::new(breaks.clone());
         for start in statements {
             if in_play && !self.errors.is_empty() {
@@ -443,7 +446,33 @@ impl Vm {
                 (unfit.0, unfit.1) = (file.into(), line_of(start));
             }
         }
+        if in_play && self.errors.is_empty() {
+            self.set_up(declared)?;
+        }
         Ok(last)
+    }
+
+    /// Do for things declared in play what the library does for all the rest
+    /// as play begins. A story without the library has nothing to do.
+    fn set_up(&mut self, declared: std::ops::Range<usize>) -> Result<(), Signal> {
+        if declared.is_empty() {
+            return Ok(());
+        }
+        let input = Rc::new(chars("if it is not abstract {set up it}\n"));
+        let mut matcher = Matcher::new(input.clone(), Vec::new());
+        matcher.only(self, 0);
+        let Ok(code) = self.whole(&mut matcher, 0, &"phrase".into(), 0, "", 1) else { return Ok(()) };
+        for id in declared {
+            let outer = self.world.it.replace(Value::Object(id as u32));
+            let result = self.eval(&code, Mode::Assert);
+            self.world.it = outer;
+            match result {
+                Err(signal @ (Signal::Stop | Signal::Host(_))) => return Err(signal),
+                Err(signal) => self.report("", 1, signal),
+                Ok(_) => {}
+            }
+        }
+        Ok(())
     }
 
     /// Whether a declaration is only `@declare-if-set`.

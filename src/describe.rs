@@ -301,9 +301,10 @@ impl<'a> Describer<'a> {
             Wants::List => words.push("list".into()),
             Wants::Object => words.push("object".into()),
             Wants::AboutIt => words.push("about".into()),
+            Wants::Value => words.push("value".into()),
         }
         let is_phrase = &**group == "phrase";
-        if matches!(wants, Wants::List | Wants::Object) {
+        if matches!(wants, Wants::List | Wants::Object | Wants::Value) {
             // That is the last word of it
         } else if !is_phrase || words.is_empty() && !question || words.last().is_some_and(|w| w != "closure") && !question {
             words.push(group.to_string());

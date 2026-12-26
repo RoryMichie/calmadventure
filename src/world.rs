@@ -236,6 +236,8 @@ pub enum Wants {
     /// A condition about `it`, or about what an earlier hole has named. See
     /// `depends`.
     AboutIt,
+    /// Something that is sure not to be a condition, as 3 isn't.
+    Value,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -12,6 +12,7 @@ def contents of (holder) = holder's contents
 def at comparison: (x)'s location is (holder) = @begin-from(@fact(@equal(@peek(@property-address(x, location)), holder), move x to holder), x, 1, holder's contents)
 def at comparison: (x) is in (holder) = x's location is holder
 def at comparison: (x) is on (holder) = x's location is holder
+def at comparison: (x) is in (any: any-of) = @contains(any, x's location)
 def at comparison: (x) has (y) = y's location is x
 def at comparison: (x) is (article: a-or-an) (class) in (holder) = @fact(@is-instance(x, class) and x is in holder, {
   @set-class(x, class)
@@ -19,7 +20,14 @@ def at comparison: (x) is (article: a-or-an) (class) in (holder) = @fact(@is-ins
   move x to holder
   @set-it(x)
 })
-def move (object) to (holder) = @fact(no value, @poke(@property-address(object, location), holder))
+// Or several at once: move all lamps in the den to the attic
+def move (object) to (holder) = @fact(no value, {
+  if @equal(@type(object), "list") {
+    each of only objects of object as one, move one to holder
+  } else {
+    @poke(@property-address(object, location), holder)
+  }
+})
 def no value = @panic("this does something, and returns no value")
 def remove (object) from play = move object to nothing
 

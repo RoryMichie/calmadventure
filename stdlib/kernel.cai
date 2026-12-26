@@ -186,6 +186,14 @@ def at comparison: (where: closure) is (value) = @fact(@equal(where, value), @po
 // "Gold = 5" is "gold is 5", as a statement and as a test. The backslash is
 // since a plain = would end the pattern.
 def at comparison: (where: closure) \= (value) = @fact(@equal(where, value), @poke(@address-of(where), value))
+// Any of several: gold is 5 or 3, Bob's location is the den or the attic. Each
+// has to be sure not to be a condition, as "gold is 5 or the lamp is lit" and
+// "gold is 5 or flag" are two of those. It can be asked but not made true.
+def at comparison: (x) is (any: any-of) = @contains(any, x)
+def at comparison: (x) \= (any: any-of) = @contains(any, x)
+def in any-of: (x: value up to infix) or (y: value up to infix) = @list(x, y)
+def in any-of: (x: value up to infix) or (more: any-of) = @concat-lists(@list(x), more)
+// There can't be a comma, as that is nearly always where an "if" ends.
 def at comparison: (x) < (y) = @less(x, y)
 def at comparison: (x) > (y) = @less(y, x)
 def at comparison: (x) <= (y) = @not(@less(y, x))
@@ -287,6 +295,12 @@ def at call: some of (items) = at least one of members of items
 def at least one of (items) {
   if items is empty, @panic("there is nothing here that fits, and some means at least one")
   items
+}
+// Several, none of them twice: 2 random items of L
+def at call: (n: phrase up to postfix) random items of (items) = (n) picked from items
+def (n) picked from (items) {
+  if n > @count(items), @panic("this needs [n] to pick at random, and there are only [@count(items)] that fit")
+  @slice-from(@shuffle(items), @count(items) - n + 1)
 }
 // What a word stands for as a list. Objects.cai has all those of a class, and
 // world.cai has what is in an object.

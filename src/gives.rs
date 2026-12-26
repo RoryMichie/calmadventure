@@ -128,6 +128,14 @@ impl Vm {
         self.node_gives(node, &[], 0)
     }
 
+    /// Whether what some code gives is sure not to be true or false, so that
+    /// it can't be a condition: the 3 in "gold is 5 or 3". What could be
+    /// anything could be one.
+    pub fn is_never_true(&mut self, node: &Node) -> bool {
+        let gives = self.code_gives(node);
+        gives != Gives::NEVER && gives.and(Gives::TRUTH) == Gives::NEVER
+    }
+
     fn node_gives(&mut self, node: &Node, holes: Holes, depth: usize) -> Gives {
         match node {
             Node::Literal(value) => self.value_gives(value),
@@ -366,10 +374,11 @@ impl Vm {
 }
 
 impl Vm {
-    /// How many sides of an "and" or an "or" are an object, which is never a
-    /// condition. It can still be read, as there is a better message for it
-    /// than that it can't be, but anything else that fits is meant instead:
-    /// a random lamp or vase whose worth > 3.
+    /// How many sides of an "and" or an "or" are never a condition, such as an
+    /// object or a number. It can still be read, as there is a better message
+    /// for an object than that it can't be, and a number can be tested. But
+    /// anything else that fits is meant instead: a random lamp or vase whose
+    /// worth > 3, gold is 5 or 3.
     ///
     /// Nor is some code in braces ever equal to what isn't code. In a
     /// condition that means what comes of it: {a random number from 1 to 6}
@@ -381,8 +390,8 @@ impl Vm {
             return (is_code(a) != is_code(b)) as u32;
         }
         let sides = takes.sides;
-        let is_object = |vm: &mut Vm, i: &usize| args.get(*i).is_some_and(|(_, Arg::Run(node) | Arg::Unrun(node))| vm.code_gives(node) == Gives::OBJECT);
-        sides.iter().filter(|i| is_object(self, i)).count() as u32
+        let is_value = |vm: &mut Vm, i: &usize| args.get(*i).is_some_and(|(_, Arg::Run(node) | Arg::Unrun(node))| vm.is_never_true(node));
+        sides.iter().filter(|i| is_value(self, i)).count() as u32
     }
 
     /// The same for some code in braces that is only tested, and so is

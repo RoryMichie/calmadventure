@@ -339,6 +339,8 @@ As a statement, `every`, `each`, `all` and joined names make the fact true of ea
 
 An object by itself isn't true or false, so testing one is an error. `if the ruby or the opal is lit` is one, as its first half is only `the ruby`. Write `if the ruby is lit or the opal is lit`. To test whether a variable holds an object, write `if keeper exists`.
 
+After `is`, there can be several values to choose from: `if gold is 5 or 3`, `if Bob's location is the den or the attic`, `if gold is not 1 or 2 or 3`. There can't be commas between them, as a comma is where an `if` ends. Each has to be plainly a value: a number, some text, an object or a list. A variable could hold true or false, so `gold is 5 or silver` is two conditions, `gold is 5` and `silver`. Write `gold is 5 or gold is silver` for that.
+
 People are items, and so is the player. `every item in the den is lit` lights them as well, if they are there.
 
 ### Choosing from a list
@@ -492,6 +494,8 @@ There are.
 ```
 
 There can be more than one place, or something else after it: `all lamps in the den or the attic`, `all lamps in the den and lit`. To leave some out, use `except the brass lamp` or `not in the den`. `the first lamp in the den` and `the last lamp` are what they sound like, and `each lamp's worth is 3` is about the worth of every lamp.
+
+A number says how many: `2 random lamps` are two different ones, and it's a mistake if there aren't that many. `there are 3 lamps` is true if there are exactly three, and `at least`, `at most`, `more than` and `fewer than` can go before the number. `move all lamps in the den to the attic` moves each of them.
 
 An adjective is only about the word it is with, so `lit lamps and vases` has every vase. What comes after them is about them all. `the lamp in the attic` means that there is only one, so it's a mistake if there are more, or none.
 
@@ -1504,7 +1508,7 @@ The library is made of routines too, and your game can have its own in place of 
 def status line = "Score: 0"
 ```
 ```fails
-"status line" is already defined at world.cai:216; write "replace def" to take its place
+"status line" is already defined at world.cai:224; write "replace def" to take its place
 ```
 
 `replace def` says that you mean to. The old routine is gone, and everything that called it calls yours, the library included. It is like overriding a method, except that there is no calling the old one. The heading has to be the same as the old one's, and if there is no such routine, that is an error too.
@@ -1580,6 +1584,7 @@ What a hole can take:
 
 * nothing: any value, worked out first
 * `list`, `object`: only a list, or only an object. Usually there is no need to say, as it can be told from what the pattern does
+* `value`: only what is sure not to be true or false, as the 3 in `gold is 5 or 3`
 * `closure`: any code, not run until it is named
 * `question`: a condition, as after `if`. `closure question` is not evaluated until it is named.
 * `tail`: a closure, written as a comma and some code, or braces

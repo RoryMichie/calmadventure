@@ -681,6 +681,15 @@ impl Matcher {
                     return;
                 }
             }
+            // Not until the rest of it has been found, as most of what could
+            // be there has no "or" after it
+            let values = elems.iter().filter_map(|e| if let Elem::Hole { name, kind: Kind::Group { wants: Wants::Value, .. } } = e { Some(*name) } else { None });
+            for value in values {
+                let given = args.iter().find(|(name, _)| *name == value);
+                if given.is_some_and(|(_, Arg::Run(node) | Arg::Unrun(node))| !vm.is_never_true(node)) {
+                    return;
+                }
+            }
             let wants = |e: &Elem| matches!(e, Elem::Hole { kind: Kind::Group { wants: Wants::List | Wants::Object, .. }, .. });
             if group == phrase() || elems.iter().any(wants) {
                 if let Some(wrong) = vm.unsuited(index, args) {

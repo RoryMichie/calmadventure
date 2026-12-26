@@ -148,6 +148,10 @@ pub fn parse_kind(text: &str, levels: &Levels) -> Result<Kind, String> {
             wants = Wants::Object;
             "phrase"
         }
+        ["value"] => {
+            wants = Wants::Value;
+            "phrase"
+        }
         // As in `private closure`
         ["closure"] => {
             unrun = true;
