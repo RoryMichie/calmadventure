@@ -103,6 +103,10 @@ pub struct Vm {
     pub(crate) depth: usize,
     /// What `@bind-name` last named, until it is taken up by what knows it.
     pub(crate) named: BTreeMap<Name, Value>,
+    /// What a description is being tested of, while that isn't `it`. In
+    /// `rooms where there is a lamp in it`, this is each lamp, and `it` is
+    /// still the room.
+    pub(crate) item: Option<Value>,
     /// Whether what `@search-history` last found is what is being done now.
     pub(crate) struck: bool,
     /// Whether `@search-history` need only look at what is being done now.
@@ -167,6 +171,7 @@ impl Vm {
             scoping: Vec::new(),
             depth: 0,
             named: BTreeMap::new(),
+            item: None,
             struck: false,
             only_current: false,
             reads: None,
@@ -504,10 +509,23 @@ impl Vm {
 
     /// Run a packet with something else as `it`.
     pub(crate) fn run_about(&mut self, it: Value, packet: Value, mode: Mode) -> Outcome {
-        let outer = self.world.it.replace(it);
+        let outer = (self.world.it.replace(it), self.item.take());
         let result = self.run_in(packet, mode);
-        self.world.it = outer;
+        (self.world.it, self.item) = outer;
         result
+    }
+
+    /// Run a test of something, which leaves `it` as whatever it was.
+    pub(crate) fn run_of(&mut self, item: Value, packet: Value, mode: Mode) -> Outcome {
+        let outer = self.item.replace(item);
+        let result = self.run_in(packet, mode);
+        self.item = outer;
+        result
+    }
+
+    /// What is being tested, which is `it` unless something has said.
+    pub(crate) fn tested_item(&self) -> Value {
+        self.item.as_ref().or(self.world.it.as_ref()).cloned().unwrap_or(Value::Nothing)
     }
 
     pub fn scope_things(&mut self, scope: &str) -> Result<Vec<u32>, Signal> {
@@ -727,9 +745,9 @@ impl Vm {
             Value::Quote { parts, it } => {
                 // One can have itself in it
                 self.deeper()?;
-                let outer = self.world.it.clone();
+                let outer = (self.world.it.clone(), self.item.clone());
                 if let Some(it) = it {
-                    self.world.it = Some(Value::Object(*it));
+                    (self.world.it, self.item) = (Some(Value::Object(*it)), None);
                     // A description's `they` is the thing it is of
                     self.mention(*it);
                 }
@@ -741,7 +759,7 @@ impl Vm {
                     let from = out.len();
                     let result = self.render_into(part, out, saying);
                     if result.is_err() {
-                        self.world.it = outer;
+                        (self.world.it, self.item) = outer;
                         self.depth -= 1;
                         return result;
                     }
@@ -754,7 +772,7 @@ impl Vm {
                         out.push_str(&capital);
                     }
                 }
-                self.world.it = outer;
+                (self.world.it, self.item) = outer;
                 self.depth -= 1;
             }
         }
@@ -806,9 +824,7 @@ impl Vm {
                 self.looked_up(object, Some(property));
                 match self.world.property(object, property) {
                     Some(code @ Value::Code(_)) => {
-                        let outer = self.world.it.replace(Value::Object(object));
-                        let result = self.run_in(code, mode);
-                        self.world.it = outer;
+                        let result = self.run_about(Value::Object(object), code, mode);
                         // It is said later, but is still about this
                         match result {
                             Ok(Value::Quote { parts, it: None }) => Ok(Value::Quote { parts, it: Some(object) }),

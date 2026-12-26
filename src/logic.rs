@@ -85,6 +85,8 @@ impl Scope {
 struct Unfolder<'a> {
     vm: &'a mut Vm,
     it: Rc<Term>,
+    /// What a description is a test of, where that isn't `it`.
+    item: Option<Rc<Term>>,
     /// What `called` has named so far.
     named: BTreeMap<Name, Held>,
     depth: usize,
@@ -215,6 +217,7 @@ impl Unfolder<'_> {
             ("false", []) => Held::Term(truth(false)),
             ("nothing", []) => Held::Fixed(Value::Nothing),
             ("it", []) => Held::Term(self.it.clone()),
+            ("item", []) => Held::Term(self.item.as_ref().unwrap_or(&self.it).clone()),
             // What it is to ask it comes first
             ("run" | "just-happened" | "fact" | "deed" | "begin-from", [what, ..]) => {
                 let held = self.unfold(what, scope);
@@ -244,16 +247,26 @@ impl Unfolder<'_> {
                 let value = self.unfold(value, scope);
                 let value = self.term(value);
                 let packet = self.given(Some(call), args, 1, scope);
-                let outer = std::mem::replace(&mut self.it, value);
+                let outer = (std::mem::replace(&mut self.it, value), self.item.take());
                 let held = self.run(packet);
-                self.it = outer;
+                (self.it, self.item) = outer;
+                held
+            }
+            ("with-item", [value, _]) => {
+                let value = self.unfold(value, scope);
+                let value = self.term(value);
+                let packet = self.given(Some(call), args, 1, scope);
+                let outer = self.item.replace(value);
+                let held = self.run(packet);
+                self.item = outer;
                 held
             }
             ("bind-name", [called]) => {
                 let called = self.unfold(called, scope);
                 if let Known(Value::Text(text)) = &*self.term(called) {
                     let name = crate::matcher::plain_name(text);
-                    self.named.insert(name.as_str().into(), Held::Term(self.it.clone()));
+                    let item = self.item.as_ref().unwrap_or(&self.it).clone();
+                    self.named.insert(name.as_str().into(), Held::Term(item));
                 }
                 Held::Term(truth(true))
             }
@@ -297,7 +310,9 @@ impl Unfolder<'_> {
         let mut args = Vec::with_capacity(nodes.len());
         for index in 0..nodes.len() {
             let held = self.given(call, nodes, index, scope);
-            args.push(self.term(held));
+            // These run a test of each item, and leave `it` as it was
+            let tests = index == 1 && matches!(call, Some(HostCall::FilterItems | HostCall::FindItem));
+            args.push(if tests { self.closure(held, false) } else { self.term(held) });
         }
         // Numbers and plain quotes, as they are written
         let fixed = |t: &Rc<Term>| if let Known(Value::Text(text)) = &**t { Some(text.to_string()) } else { None };
@@ -338,15 +353,23 @@ impl Unfolder<'_> {
                 Rc::new(Known(Value::Text(text.into())))
             }
             Held::Fixed(value) if !matches!(value, Value::Code(_)) => Rc::new(Known(value)),
-            code => {
-                // Whatever runs it says what `it` will be
-                let outer = std::mem::replace(&mut self.it, Rc::new(Host("it".into(), Vec::new())));
-                let held = self.run(code);
-                let inside = self.term(held);
-                self.it = outer;
-                Rc::new(Host("closure".into(), vec![inside]))
-            }
+            code => self.closure(code, true),
         }
+    }
+
+    /// Code that something else will run, which says what the item will be,
+    /// and what `it` will unless it leaves that alone.
+    fn closure(&mut self, code: Held, sets_it: bool) -> Rc<Term> {
+        let outer = (self.it.clone(), self.item.clone());
+        if sets_it {
+            (self.it, self.item) = (Rc::new(Host("it".into(), Vec::new())), None);
+        } else {
+            self.item = Some(Rc::new(Host("item".into(), Vec::new())));
+        }
+        let held = self.run(code);
+        let inside = self.term(held);
+        (self.it, self.item) = outer;
+        Rc::new(Host("closure".into(), vec![inside]))
     }
 }
 
@@ -494,7 +517,7 @@ impl Vm {
             return term.clone();
         }
         let node = code.read(Some(&self.world));
-        let mut unfolder = Unfolder { vm: self, it: Rc::new(Host("it".into(), Vec::new())), named: BTreeMap::new(), depth: 0 };
+        let mut unfolder = Unfolder { vm: self, it: Rc::new(Host("it".into(), Vec::new())), item: None, named: BTreeMap::new(), depth: 0 };
         let held = unfolder.unfold(&node, &Scope::Made(code.env.clone()));
         let held = unfolder.run(held);
         let term = unfolder.term(held);
@@ -517,7 +540,7 @@ impl Vm {
         };
         let hole = |i: usize| Held::Term(Rc::new(Host("hole".into(), vec![Rc::new(Known(Value::Number(i as i64)))])));
         let holes = def.params.iter().enumerate().map(|(i, name)| (*name, hole(i))).collect();
-        let mut unfolder = Unfolder { vm: self, it: Rc::new(Host("it".into(), Vec::new())), named: BTreeMap::new(), depth: 0 };
+        let mut unfolder = Unfolder { vm: self, it: Rc::new(Host("it".into(), Vec::new())), item: None, named: BTreeMap::new(), depth: 0 };
         unfolder.part(&node, &Scope::Holes(Rc::new(holes), Rc::new(Scope::Made(env))))
     }
 

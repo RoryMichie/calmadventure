@@ -82,6 +82,8 @@ host_calls! {
     CommandObjects "command-objects",
     // Asking about text
     StartsWith "starts-with", EndsWith "ends-with", IsEmpty "is-empty",
+    // What a description is a test of, which leaves `it` alone
+    Item "item", WithItem "with-item", FilterItems "filter-items", FindItem "find-item",
 }
 
 use HostCall::*;
@@ -137,9 +139,10 @@ impl HostCall {
             // These only answer, so there is nothing to tell them
             Mode::Assert => !matches!(
                 self,
-                Less | Equal | Contains | IsInstance | Or | SearchHistory | WasTrueSince | JustHappened | Find | Beginning | StartsWith | EndsWith | IsEmpty
+                Less | Equal | Contains | IsInstance | Or | SearchHistory | WasTrueSince | JustHappened | Find | FindItem | Beginning | StartsWith | EndsWith
+                    | IsEmpty
             ),
-            Mode::Retract => matches!(self, WithIt | Peek | Map | BeginFrom),
+            Mode::Retract => matches!(self, WithIt | WithItem | Peek | Map | BeginFrom),
         }
     }
 }
@@ -149,7 +152,7 @@ impl HostCall {
 pub fn takes_code(call: HostCall, index: usize, count: usize) -> bool {
     match call {
         Map | Filter => index + 1 == count,
-        Poke | WithIt | Find => index == 1,
+        Poke | WithIt | WithItem | Find | FindItem | FilterItems => index == 1,
         Define => index == 2 || index == 5,
         Type | FindTriggers | FindPastTriggers | JustHappened | SplitCommand | CommandObjects | Beginning => index == 0,
         Watch | WatchEach => true,
@@ -830,22 +833,42 @@ impl Vm {
                 let (it, packet) = (args.next()?, args.next()?);
                 self.run_about(it, packet, mode)
             }
-            // Give `it` a name, for whatever is `using` this
+            WithItem => {
+                let (item, packet) = (args.next()?, args.next()?);
+                self.run_of(item, packet, mode)
+            }
+            Item => Ok(self.tested_item()),
+            // Give what is being tested a name, for whatever is `using` this
             BindName => {
                 let name = plain_name(&args.text(self)?);
-                let it = self.world.it.clone().unwrap_or(Value::Nothing);
-                self.named.insert(name.into(), it);
+                let item = self.tested_item();
+                self.named.insert(name.into(), item);
                 truth(true)
             }
-            Find => {
+            Find | FindItem => {
                 let (items, test) = (args.list()?, args.next()?);
                 for item in items.iter() {
-                    let result = self.run_about(item.clone(), test.clone(), Mode::Evaluate)?;
+                    let result = if call == Find {
+                        self.run_about(item.clone(), test.clone(), Mode::Evaluate)?
+                    } else {
+                        self.run_of(item.clone(), test.clone(), Mode::Evaluate)?
+                    };
                     if self.tested(&result)? {
                         return Ok(item.clone());
                     }
                 }
                 Ok(Value::Nothing)
+            }
+            FilterItems => {
+                let (items, test) = (args.list()?, args.next()?);
+                let mut out = Vec::new();
+                for item in items.iter() {
+                    let result = self.run_of(item.clone(), test.clone(), Mode::Evaluate)?;
+                    if self.tested(&result)? {
+                        out.push(item.clone());
+                    }
+                }
+                list(out)
             }
             Beginning => {
                 let test = args.code()?;

@@ -25,8 +25,8 @@ def remove (object) from play = move object to nothing
 
 // Descriptions with a place in them: someone in the den, a coin on the table
 
-def in trait at clause: on (place: phrase up to postfix) = it is among place
-def in trait at clause: within (place: phrase up to postfix) = it is somewhere in place
+def in trait at clause: on (place: phrase up to postfix) = @item() is among place
+def in trait at clause: within (place: phrase up to postfix) = @item() is somewhere in place
 def in test at primary: on (place: phrase up to call) = it is among place
 def in test at primary: within (place: phrase up to call) = it is somewhere in place
 // An object stands for what is in it: all dogs in the kennel
@@ -47,8 +47,8 @@ def (x) is under (place) {
   }
 }
 def at comparison: (x) has (what: closure indefinite) = there is one of x's contents where @closure(what)
-def at comparison: (x) is in (what: closure indefinite) = @fact(@with-it(x's location, what))
-def at comparison: (x) is on (what: closure indefinite) = @fact(@with-it(x's location, what))
+def at comparison: (x) is in (what: closure indefinite) = @fact(@with-item(x's location, what))
+def at comparison: (x) is on (what: closure indefinite) = @fact(@with-item(x's location, what))
 // This can only be tested, as there could be several places in there to put it
 def at comparison: (x) is within (place) = @fact(x is somewhere in place, which place within)
 def at comparison: (x) is within (what: closure indefinite) = @fact(there is one of (all instances of entity where x is somewhere in it) where @closure(what), which place within)

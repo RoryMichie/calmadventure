@@ -2228,6 +2228,38 @@ fn a_list_begins_where_its_place_is() {
 }
 
 #[test]
+fn it_is_still_the_outer_one_inside_a_description() {
+    let start = "The attic is a room\nThe attic is up of the den\nThe cell is a room\nThe cell is down of the den\n\
+        lit is an adjective\nlamp is a subclass of item\nThe brass lamp is a lamp in the den\nThe tin lamp is a lamp in the den\n\
+        The old lamp is a lamp in the attic\nthe brass lamp is lit\nAda is a person in the attic\nBob is a person in the den\n\
+        The red box is a container in the den\nThe iron key is a door-key in Bob\nthe red box's matching key is the iron key\n\
+        The blue box is a container in the den\n";
+    for (code, wanted) in [
+        ("all rooms where there is a lamp in it", "den and attic"),
+        ("all rooms where a lamp is in it", "den and attic"),
+        ("all rooms where there is a lit lamp in it", "den"),
+        ("all rooms where there is no lamp in it", "cell"),
+        ("all rooms where every lamp in it is lit", "cell"),
+        ("all rooms where someone in it has something", "den"),
+        ("all rooms where count of (all lamps in it) > 1", "den"),
+        // "Whose" makes "it" the lamp, as "where" does the room
+        ("all rooms where there is a lamp whose location is it", "nothing"),
+        ("rooms where there is a lamp in it", "den and attic"),
+        ("all rooms where there is someone in it and there is a lit lamp in it", "den"),
+        ("all containers where Bob has its matching key", "red box"),
+        ("all rooms where there is someone in it who has something", "den"),
+        // One inside another inside another: Bob and the player, for each room
+        ("all rooms where count of (all people where there is a lit lamp in its location) is 2", "den, attic, and cell"),
+    ] {
+        assert_eq!(says(&format!("{ROOM}{start}say \"= [{code}]\"")), format!("= {wanted}\n"), "{code}");
+    }
+    // The same in play, and in a rule about something being done
+    let source = format!("{start}when typing \"lamps\", say \"= [all rooms where there is a lamp in it]\"\n\
+        when the player has taken a lamp and count of (all rooms where there is a lit lamp in it) > 0, say \"Still lit somewhere.\"");
+    assert_eq!(play(&source, 1, &["lamps", "take tin lamp", "take brass lamp", "lamps"]), ["= den and attic", "Taken.\nStill lit somewhere.", "Taken.", "= attic"]);
+}
+
+#[test]
 fn lists_are_narrowed_without_it() {
     let start = "card is a subclass of item
 flipped is an adjective of cards

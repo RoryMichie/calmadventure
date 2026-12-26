@@ -120,7 +120,7 @@ A `many` hole matches its group over and over, each straight after the last, unt
 
 `up to <level>` after a group limits it to patterns of that level or tighter, and `after <level>` to looser ones. In `(place: phrase up to postfix)`, `lamp's location` needs no brackets and `x + 1` does.
 
-Some holes read their words as if they were others, so that a fact is only written once. `its` puts `it` first, `whose` puts `its`, and `past` puts `it is`. `becoming` reads `becomes` as `is`, and `denied` leaves out the `not` of `is not`, `was not` or `has not`, or of their plurals. They take one fact, without any `and`.
+Some holes read their words as if they were others, so that a fact is only written once. `its` puts `@item()` first, `whose` puts `its`, and `past` puts `@item() is`. `becoming` reads `becomes` as `is`, and `denied` leaves out the `not` of `is not`, `was not` or `has not`, or of their plurals. They take one fact, without any `and`.
 
 A `kept` hole holds the number of a memory of its fact, for `@was-true-since`. Names introduced in a `private` hole can't be used outside it. `using <hole>` after a group puts the names introduced in an earlier hole in scope in this one, which is how the body of `when typing "take [item: held]"` can say `item`.
 
@@ -347,6 +347,8 @@ The lowest rank is used, and with two of the same rank, the first written:
 3. Every object, if no part gives a list.
 
 The rank is not the level of the pattern. A level is how tightly a pattern groups, and `a dog` and `big` are both `primary`, though only one of them gives a list. Nor does the list used depend on which is shorter, since the objects are found in the order of the list, and that order shouldn't change because something was dropped in the kennel. An order that matters can be asked for with `sorted by`.
+
+What is being tested is `@item()`, and is only `it` inside a condition that says so: one after `where`, `whose`, or `that are` in a list. Anything else in a description leaves `it` as it was. So in `rooms where there is a lamp in it`, `it` is the room, though each lamp is being tested. A new pattern for descriptions, such as one in the group `trait`, has to say `@item()` and not `it`.
 
 Only `and` is looked into. `in the kennel or big`, `not in the kennel` and `whose owner is Bob` go through every dog, in the order they were made. For the last, write `in Bob's belongings`. A list that is narrowed always keeps its own order.
 

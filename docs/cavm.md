@@ -50,8 +50,8 @@ The main loop:
 | | |
 | --- | --- |
 | Core opcodes | 23 (0 to 22) |
-| Host calls | 126 (32 to 157) |
-| Unassigned | 23 to 31, 158 to 255 |
+| Host calls | 130 (32 to 161) |
+| Unassigned | 23 to 31, 162 to 255 |
 | Mean instruction length | 2.2 bytes, immediates included |
 | Deepest expression in the sample stories | 15 |
 
@@ -161,7 +161,7 @@ The others were not benchmarked. Their entries come from their specifications, e
 | --- | --- | --- | --- | --- | --- |
 | Architecture | expression tree | stack and variables | stack and memory | stack | registers, unification |
 | Word | typed values, 64-bit integers | 16-bit | 32-bit | typed values, 32-bit integers | 16-bit tagged |
-| Opcodes | 149 | 121 over all versions | 150 | 157 | not counted |
+| Opcodes | 153 | 121 over all versions | 150 | 157 | not counted |
 | Addressable memory | no | yes | yes | no | partly |
 | Maximum story | none set | 128, 256 or 512 KB by version | 4 GB | 32-bit offsets | not checked |
 | Memory management | reference counting | manual | manual, with `malloc` | garbage collection | heaps reset on backtracking |
@@ -339,6 +339,8 @@ A property key of `2^30 + n` denotes object `n`. Such a key can be `ends[0]` of 
 ### 5.4 `it`
 
 A dynamically scoped register. These set it for the duration of a call and then restore it: property lookup, template rendering, `with-it`, `find`, `watch-each`, and `map` and `filter` when no parameter name is given.
+
+The **item** is a second register, for what a description is being tested of. `with-item`, `filter-items` and `find-item` set it for the duration of a call and leave `it` alone. Whatever sets `it` in this way clears the item until it is done, and while the item is clear, reading it gives `it`. So in `rooms where there is a lamp in it`, the item is each lamp in turn and `it` is still the room. The item isn't part of the state.
 
 ### 5.5 Random numbers
 
@@ -590,7 +592,7 @@ Cloning copies only references. Objects and tables are copied when first written
 
 Story files (`.cax`) and saves are the same:
 
-1. The bytes `CalmAdventure 22`, then a newline. The number is the format. Readers must reject any other.
+1. The bytes `CalmAdventure 23`, then a newline. The number is the format. Readers must reject any other.
 2. A Brotli stream.
 
 The decompressed data is a [postcard](https://postcard.jamesmunns.com/wire-format) tuple:
@@ -2578,7 +2580,7 @@ say @with-it(4, {@it() + 1})
 116  bind-name  name:text -> (bool)
 ```
 
-Stores the current value of `it` under a name, for the `using` opcode to bind. Always returns true, so it can be placed in a condition without affecting the result. `someone (called thief)` compiles to a test that `it` is a person, joined by `and` to `bind-name("thief")`.
+Stores the item (5.4) under a name, for the `using` opcode to bind. Always returns true, so it can be placed in a condition without affecting the result. `someone (called thief)` compiles to a test that the item is a person, joined by `and` to `bind-name("thief")`.
 
 ```cas
 def at comparison: it is called (name: naming) = @bind-name(name)
@@ -3259,9 +3261,10 @@ Runs `test` in the current mode and returns its value. The other operands are ne
 
 Finds a list that contains every object for which `test` could be true, without testing any. Returns nothing if `test` doesn't give one.
 
-`it` is set to a value that is equal to nothing else, and the code of `test` is searched:
+The item (5.4) is set to a value that is equal to nothing else, and the code of `test` is searched:
 
 * `begin-from`: if `subject` evaluates to that value, this gives `list` and `rank`. Otherwise it gives nothing.
+* `with-it`: if its value is that one, its closure, with `it` set to it. Otherwise nothing.
 * `and`: the operand with the lower rank, or the first if they are equal.
 * `run`, `fact`, `deed`: the first operand.
 * A call is searched in the body of its production, with its operands evaluated as usual. A routine with several versions gives nothing.
@@ -3271,9 +3274,9 @@ Finds a list that contains every object for which `test` could be true, without 
 ```cas
 def (x) is even = @begin-from(x mod 2 is 0, x, 2, [2, 4, 6, 8])
 def (x) is small = @begin-from(x < 4, x, 1, [1, 2, 3])
-say @beginning({it is even})
-say @beginning({it is even and it is small})
-say @type(@beginning({it is even or it is small}))
+say @beginning({@item() is even})
+say @beginning({@item() is even and @item() is small})
+say @type(@beginning({@item() is even or @item() is small}))
 say @type(@beginning({5 is small}))
 ```
 ```says
@@ -3345,4 +3348,44 @@ say [@is-empty("[blank]"), @is-empty("[blank].")]
 ```says
 true and false
 true and false
+```
+
+### 12.19 What is being tested
+
+These are for descriptions, which are tests that have code of the author's in them. See 5.4.
+
+### item, with-item
+
+```
+158  item -> (any)
+159  with-item  value code -> (any)  [retract]
+```
+
+`item` reads the item, or `it` if there is none. `with-item` calls `code` with the item set to the value, in the current mode, then restores it. `it` stays as it was.
+
+```cas
+say @with-it(4, {@with-item(5, {[@it(), @item()]})})
+say @with-item(5, {@with-it(4, {[@it(), @item()]})})
+```
+```says
+4 and 5
+4 and 4
+```
+
+### filter-items, find-item
+
+```
+160  filter-items  items:list test -> (list)
+161  find-item  items:list test -> (any)  [eval only]
+```
+
+The same as `filter` and `find`, except that they set the item and leave `it` as it was.
+
+```cas
+say @with-it(4, {@filter-items([1, 5, 9], {@item() > @it()})})
+say @with-it(4, {@find-item([1, 5, 9], {@item() > @it()})})
+```
+```says
+5 and 9
+5
 ```

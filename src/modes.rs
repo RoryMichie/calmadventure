@@ -317,8 +317,8 @@ impl Checker {
             }
             let usage = match (call.name(), index) {
                 ("define", 5) => Some(EVALUATE),
-                ("map" | "with-it", _) => Some(usage),
-                ("filter" | "find" | "path", _) | ("watch" | "watch-each", 0) => Some(EVALUATE),
+                ("map" | "with-it" | "with-item", _) => Some(usage),
+                ("filter" | "find" | "filter-items" | "find-item" | "path", _) | ("watch" | "watch-each", 0) => Some(EVALUATE),
                 ("watch" | "watch-each", 1) | ("define", 2) => Some(ASSERT),
                 _ => None,
             };

@@ -80,7 +80,7 @@ fn is_plain(node: &Node) -> bool {
                 | Indefinite | EnglishList | Possessive | SingularVerb | PluralVerb | Mentioned | ReadOnly | DeclareObject | Instantiate
                 | IsInstance | Instances | Name | Proper | Random | Turn | SearchHistory | JustHappened | WasTrueSince | PrintLine | Print | Poke
                 | While | CatchStop | AddressOf | Input | Characters | Join | Uppercase | Lowercase
-                | StartsWith | EndsWith | IsEmpty
+                | StartsWith | EndsWith | IsEmpty | FilterItems
         ),
         Node::Once(inner) => is_plain(inner),
         _ => false,
@@ -375,7 +375,7 @@ fn is_quiet_call(call: HostCall) -> bool {
         || matches!(
             call,
             Range | Without | Sort | Reverse | Flatten | Possessive | SingularVerb | PluralVerb | Mentioned | ReadOnly | IsInstance | Instances
-                | VariableAddress | PropertyAddress | Peek | It | Name | Proper | Turn | AddressOf | LinkAddress | LinkValues
+                | VariableAddress | PropertyAddress | Peek | It | Item | Name | Proper | Turn | AddressOf | LinkAddress | LinkValues
         )
 }
 

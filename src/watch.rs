@@ -89,12 +89,12 @@ impl Vm {
             Source::Memory(index) => self.world.memories[index].test.clone(),
         };
         let outer_reads = self.reads.replace(BTreeSet::new());
-        let outer_it = self.world.it.clone();
+        let outer = (self.world.it.clone(), self.item.take());
         if let Some(object) = key.1 {
             self.world.it = Some(Value::Object(object));
         }
         let result = self.look_at(test);
-        self.world.it = outer_it;
+        (self.world.it, self.item) = outer;
         let reads = std::mem::replace(&mut self.reads, outer_reads).unwrap_or_default();
         let truth = match result.and_then(|value| self.tested(&value)) {
             Ok(truth) => truth,
@@ -171,13 +171,13 @@ impl Vm {
         }
         for (index, object, named) in risen {
             let body = self.world.watches[index].body.clone();
-            let outer = self.world.it.clone();
+            let outer = (self.world.it.clone(), self.item.take());
             if let Some(object) = object {
                 self.world.it = Some(Value::Object(object));
             }
             self.put_named(named);
             let result = self.run_in(body, Mode::Assert);
-            self.world.it = outer;
+            (self.world.it, self.item) = outer;
             result?;
         }
         Ok(())

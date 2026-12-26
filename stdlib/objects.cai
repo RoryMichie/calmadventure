@@ -241,7 +241,7 @@ def at narrowing: (items) whose (test: closure test question) = chosen items by 
 // A list keeps its own order.
 replace def chosen (items) by (test: closure) {
   if items is an object and items is a class {
-    whatever fits (it is one of items and test)
+    whatever fits (@item() is one of items and @with-it(@item(), test))
   } else {
     @filter(items, test)
   }
@@ -250,7 +250,7 @@ replace def chosen (items) by (test: closure) {
 // Where to look for what fits a test. Going through every object there is
 // would do, but a test can say where to begin, with @begin-from. It is given
 // the test, which object the test is of, a rank, and a list that has every
-// object that could pass. @beginning looks for these in a test of "it", in
+// object that could pass. @beginning looks for these in a test of @item(), in
 // both sides of "and" but not in "or" or "not", and returns the list with the
 // lowest rank, or of those the first that was written. The rest are only
 // tested, so which it is makes no difference to what is found, but it is the
@@ -270,7 +270,7 @@ def where to look for (test: closure) {
 // Names.cai replaces this, since it has the class that everything is of. All
 // that this file looks for is of a class, so it never comes to this.
 def everything there is = []
-def whatever fits (test: closure) = @filter(where to look for test, test)
+def whatever fits (test: closure) = @filter-items(where to look for test, test)
 def (x) is one of (class) = @begin-from(@is-instance(x, class), x, 2, [class] joined to @instances(class))
 def only objects of (items) {
   unless items is empty or first of items is an object {

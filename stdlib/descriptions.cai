@@ -1,30 +1,35 @@
 // Descriptions: someone, a treasure, some visible person other than the
 // player. One is a pattern for objects, as a hole is for words, and its value
-// is a test of "it". An expression tests objects with it. A statement needs a
-// particular object, so there one has to be picked, with "random".
+// is a test of @item(). An expression tests objects with it. A statement needs
+// a particular object, so there one has to be picked, with "random".
+//
+// @item() is what is being tested, and isn't always "it". In "rooms where
+// there is a lamp in it", it is the room, while each lamp is tested. Only a
+// condition of its own, after "where" or "whose", makes them the same. So
+// nothing in a description here should say "it".
 
 def in some: a/an/some/any
 
 // What can come before the class: a visible lit lamp. A quality is anything
 // that a def says something can be, as "(x) is heavy" does.
 
-def in qualified at primary: (class: phrase up to primary) = @fact(it is one of class, class)
-def in qualified at primary: (quality: property) (rest: closure qualified) = rest and @peek(@property-address(it, quality))
+def in qualified at primary: (class: phrase up to primary) = @fact(@item() is one of class, class)
+def in qualified at primary: (quality: property) (rest: closure qualified) = rest and @peek(@property-address(@item(), quality))
 def in qualified at primary: (quality: quality) (rest: closure qualified) = rest and quality
 
 // And what can come after: someone asleep in the den other than Bob. What
-// follows "who", "that" and "which" is read as if it began with "it", and what
-// follows "whose" as if it began with "its". World.cai adds other places.
+// follows "who", "that" and "which" is read as if it began with @item(), and
+// what follows "whose" as if it began with "its". World.cai adds other places.
 
-def in trait at postfix: (quality: property) = @peek(@property-address(it, quality))
+def in trait at postfix: (quality: property) = @peek(@property-address(@item(), quality))
 def in trait at postfix: (quality: quality) = quality
 def in trait at postfix: who (fact: its phrase) = fact
 def in trait at postfix: that (fact: its phrase) = fact
 def in trait at postfix: which (fact: its phrase) = fact
-def in trait at postfix: whose (fact: whose phrase) = fact
-def in trait at postfix: other than (x: phrase up to postfix) = not (it suits x)
+def in trait at postfix: whose (fact: closure whose phrase) = @with-it(@item(), fact)
+def in trait at postfix: other than (x: phrase up to postfix) = not (@item() suits x)
 def in trait at postfix: (called (name: naming)) = @bind-name(name)
-def in trait at clause: in (place: phrase up to postfix) = it is among place
+def in trait at clause: in (place: phrase up to postfix) = @item() is among place
 
 // The same as conditions on a list: cards that are visible, cards in the deck
 
@@ -38,11 +43,11 @@ def (x) is among (place) = @begin-from(@contains(those in place, x), x, 1, those
 // second noun. Each way of adding a trait is written so that there is only
 // one way to read several of them.
 
-def in indefinite at primary: someone = it is one of person
-def in indefinite at primary: somebody = it is one of person
-def in indefinite at primary: anyone = it is one of person
-def in indefinite at primary: something = it is one of entity
-def in indefinite at primary: anything = it is one of entity
+def in indefinite at primary: someone = @item() is one of person
+def in indefinite at primary: somebody = @item() is one of person
+def in indefinite at primary: anyone = @item() is one of person
+def in indefinite at primary: something = @item() is one of entity
+def in indefinite at primary: anything = @item() is one of entity
 def in indefinite at primary: (article: some) (what: closure qualified) = @run(what)
 def in indefinite at primary: ((what: indefinite after postfix)) = what
 def in indefinite at postfix: (what: closure indefinite up to postfix) (more: closure trait up to postfix) = @and(what, more)
@@ -53,8 +58,8 @@ def in indefinite at clause: (what: closure indefinite after postfix) (more: clo
 // two things. It has to have a word that source has said is a class, as any
 // other word after "for each" is a new name. And there is no article.
 
-def in sort-of: (class: class) = it is one of class
-def in sort-of: (quality: property) (rest: closure sort-of) = rest and @peek(@property-address(it, quality))
+def in sort-of: (class: class) = @item() is one of class
+def in sort-of: (quality: property) (rest: closure sort-of) = rest and @peek(@property-address(@item(), quality))
 def in sort-of: (quality: quality) (rest: closure sort-of) = rest and quality
 def in described at primary: (what: closure sort-of) = @run(what)
 def in described at postfix: (what: closure described up to postfix) (more: closure trait up to postfix) = @and(what, more)
@@ -69,10 +74,10 @@ def in that-is: that is
 def in that-is: that are
 
 def in each-of: (what: closure described) = whatever fits what
-def in each-of: (what: closure described) (joined: that-is) (test: closure test question) = whatever fits (what and test)
+def in each-of: (what: closure described) (joined: that-is) (test: closure test question) = whatever fits (what and @with-it(@item(), test))
 // This one is by itself so that it takes fewer patterns than the trait that begins with
 // "whose". One comparison could be read as either, and means the same.
-def in each-of: (what: closure described) whose (test: closure test question) = whatever fits (what and test)
+def in each-of: (what: closure described) whose (test: closure test question) = whatever fits (what and @with-it(@item(), test))
 
 def at call: all (what: each-of question) = what
 
@@ -94,8 +99,8 @@ def at statement: for each/every (what: each-of) ((name: fresh)) (body: tail usi
 
 // One object picked with one: someone random in the den, a random lit lamp
 
-def in chosen at primary: someone random = it is one of person
-def in chosen at primary: something random = it is one of entity
+def in chosen at primary: someone random = @item() is one of person
+def in chosen at primary: something random = @item() is one of entity
 def in chosen at primary: (article: some) random (what: qualified) = what
 def in chosen at postfix: (what: closure chosen up to postfix) (more: closure trait up to postfix) = @and(what, more)
 def in chosen at clause: (what: closure chosen) (more: closure trait after postfix) = @and(what, more)
@@ -108,10 +113,10 @@ def one of (items) {
 }
 
 // Either those or a particular object. A class stands for all of it.
-// Evaluated, a description is a test of "it". Asserted, it is the object.
+// Evaluated, a description is a test of @item(). Asserted, it is the object.
 
 def at comparison: (x) suits (wanted) = @or(@is-instance(x, wanted), @equal(x, wanted))
-def in description at primary: (one: phrase up to postfix) = @fact(it suits one, one)
+def in description at primary: (one: phrase up to postfix) = @fact(@item() suits one, one)
 def in description at postfix: (what: closure indefinite up to postfix) = @fact(what, no telling which)
 def in description at clause: (what: closure indefinite after postfix) = @fact(what, no telling which)
 def in description at clause: (what: closure chosen after postfix) = @fact(what, one of (whatever fits what))
@@ -124,7 +129,7 @@ def no telling which = @panic("this could be about any of several objects, and a
 
 def at comparison: (what: closure indefinite) (fact: closure its phrase using what) = @fact(there is one that fits (what and fact), {
   let meant be @assert(what)
-  @with-it(meant, fact)
+  @with-item(meant, fact)
   @set-it(meant)
 })
 
@@ -135,10 +140,10 @@ def at comparison: (what: closure indefinite) (fact: closure its phrase using wh
 def at comparison: every/each (what: closure described) (fact: closure its phrase) = fact is so of (whatever fits what)
 def at comparison: all (what: closure described) are (fact: closure past phrase) = fact is so of (whatever fits what)
 def at comparison: all (what: closure described) are not (fact: closure past phrase) = (not fact) is so of (whatever fits what)
-def at comparison: all (what: closure described) are (kind: class) = (it is a kind) is so of (whatever fits what)
-def at comparison: all (what: closure described) are not (kind: class) = (not it is a kind) is so of (whatever fits what)
+def at comparison: all (what: closure described) are (kind: class) = (@item() is a kind) is so of (whatever fits what)
+def at comparison: all (what: closure described) are not (kind: class) = (not @item() is a kind) is so of (whatever fits what)
 def at comparison: no (what: closure described) (fact: closure its phrase) = there is none that fits (what and fact)
-def at comparison: (fact: closure) is so of (items) = @fact(@equal(@find(items, {not fact}), nothing), @map(items, fact))
+def at comparison: (fact: closure) is so of (items) = @fact(@equal(@find-item(items, {not fact}), nothing), each of items as one, @with-item(one, fact))
 
 // Or of those that are named: the torch and the lamp are lit. It has to be
 // "are", since "flag and the lamp is lit" is two conditions. There can't be a
@@ -153,19 +158,19 @@ def in several: (x: phrase up to postfix) and (more: several) = [x] joined to mo
 def at comparison: (who: several) are (fact: closure past phrase) = fact is so of only objects of who
 def at comparison: (who: several) are not (fact: closure past phrase) = (not fact) is so of only objects of who
 // The torch and the lamp are items, where one alone would be "an item"
-def at comparison: (who: several) are (kind: class) = (it is a kind) is so of only objects of who
-def at comparison: (who: several) are not (kind: class) = (not it is a kind) is so of only objects of who
+def at comparison: (who: several) are (kind: class) = (@item() is a kind) is so of only objects of who
+def at comparison: (who: several) are not (kind: class) = (not @item() is a kind) is so of only objects of who
 
 def at comparison: there is (what: closure indefinite) = there is one that fits what
 def at comparison: there is no (what: closure described) = there is none that fits what
 def at comparison: (x) exists = @is-instance(x, entity)
-def at comparison: (x) is (what: closure indefinite) = @fact(@with-it(x, what))
+def at comparison: (x) is (what: closure indefinite) = @fact(@with-item(x, what))
 def at comparison: (items) contains (what: closure indefinite) = there is one of items where @closure(what)
 // With a verb for a relation: if Bob uses something red
 def at comparison: (x) (how: relating) (what: closure indefinite) = there is one of (linked to x by how) where @closure(what)
 def at comparison: (x) (how: unrelating) (what: closure indefinite) = not (there is one of (linked to x by how) where @closure(what))
 // Not with @not, or the mistake in a statement would be that it can't be made
 // false, when what was written was that it's true.
-def there is one of (items) where (test) = @equal(@equal(@find(items, test), nothing), false)
-def there is one that fits (test: closure) = @equal(@equal(@find(where to look for test, test), nothing), false)
-def there is none that fits (test: closure) = @equal(@find(where to look for test, test), nothing)
+def there is one of (items) where (test) = @equal(@equal(@find-item(items, test), nothing), false)
+def there is one that fits (test: closure) = @equal(@equal(@find-item(where to look for test, test), nothing), false)
+def there is none that fits (test: closure) = @equal(@find-item(where to look for test, test), nothing)

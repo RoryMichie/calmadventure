@@ -855,7 +855,10 @@ impl Matcher {
                     None => (locals, Vec::new()),
                 };
                 let respelled = *its || *past || *becoming || *whose || *denied;
-                let before = if *past { "it is " } else if *its { "it " } else if *whose { "its " } else { "" };
+                // What it is about isn't written, so it isn't `it`, which
+                // could be about something else: rooms where someone in it
+                // is asleep
+                let before = if *past { "@item() is " } else if *its { "@item() " } else if *whose { "its " } else { "" };
                 // "Was not lit" denies that it was lit, and doesn't ask
                 // whether it was ever otherwise
                 if *past && self.literal(pos, &chars("not")) && !self.joined(pos + 3) {
@@ -945,7 +948,7 @@ impl Matcher {
                         };
                     }
                     let Some(end) = end.filter(|end| !self.joined(*end)) else { continue };
-                    let it = Rc::new(Node::Host { name: HostCall::It, args: Vec::new() });
+                    let it = Rc::new(Node::Host { name: HostCall::Item, args: Vec::new() });
                     let it = if *unrun { Arg::Unrun(it) } else { Arg::Run(it) };
                     let node = Rc::new(Node::Call { def: *index, args: vec![(name.clone(), it)] });
                     // Not asked until it is known to be the right kind of
@@ -1222,8 +1225,8 @@ impl Matcher {
         None
     }
 
-    /// Match a group as if some of the words were others: with `it` or `it
-    /// is` before it, or with the first `becomes` as `is`, or without its
+    /// Match a group as if some of the words were others: with `@item()` or
+    /// `@item() is` or `its` before it, or with the first `becomes` as `is`, or without its
     /// `not`. The rest of the line is copied with those written in.
     #[allow(clippy::too_many_arguments)]
     fn respelled(&mut self, vm: &mut Vm, group: &Name, pos: usize, locals: usize, before: &str, becoming: bool, denied: bool) -> Rc<Vec<Reading>> {
@@ -1282,12 +1285,15 @@ impl Matcher {
         for reading in &mut found {
             reading.end = back(reading.end);
             if added > 0 {
-                // Nobody wrote the `it`. The extra pattern lets "someone
-                // takes the lamp" be about the taking, and not about
-                // whether there is someone who does
-                let written = before.chars().filter(|c| *c != ' ').count() as u32;
+                // Nobody wrote the `@item()`. The extra pattern lets
+                // "someone takes the lamp" be about the taking, and not
+                // about whether there is someone who does. A host call has
+                // its last bracket left out of its score, and isn't a
+                // pattern, as a word for the item would be
+                let is_call = before.starts_with('@') as u32;
+                let written = before.chars().filter(|c| *c != ' ').count() as u32 - is_call;
                 reading.score.literal = reading.score.literal.saturating_sub(written);
-                reading.score.patterns += 1;
+                reading.score.patterns += 1 + is_call;
             }
             if find_choice(&reading.node).is_some() {
                 reading.node = moved(&reading.node, &back);

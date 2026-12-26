@@ -67,9 +67,9 @@ replaced is a bool // whether a rule did it instead of the usual ones
 
 def in preposition: to/with/in/on/into/onto/from/about
 
-def in objects: (what: closure description up to postfix) = @fact(@with-it(done to, what), @list(@assert(what), nothing))
-def in objects: (between: preposition) (other: closure description up to postfix) = @fact(@with-it(done with, other), @list(nothing, @assert(other)))
-def in objects: (what: closure description up to postfix) (between: preposition) (other: closure description up to postfix using what) = @fact(@and(@with-it(done to, what), @with-it(done with, other)), @list(@assert(what), @assert(other)))
+def in objects: (what: closure description up to postfix) = @fact(@with-item(done to, what), @list(@assert(what), nothing))
+def in objects: (between: preposition) (other: closure description up to postfix) = @fact(@with-item(done with, other), @list(nothing, @assert(other)))
+def in objects: (what: closure description up to postfix) (between: preposition) (other: closure description up to postfix using what) = @fact(@and(@with-item(done to, what), @with-item(done with, other)), @list(@assert(what), @assert(other)))
 
 def in doing-it: (act: doing) = @equal(happening, act)
 def in doing-it: (act: doing) (objects: closure objects) = @and(@equal(happening, act), objects)
@@ -82,7 +82,7 @@ def in done-it: (act: done) (objects: closure objects) = @and(@equal(happening, 
 
 // Performing it, and testing whether it is being performed
 
-def at call: test of (who: closure) for (what: closure) = @and(@with-it(doer, who), what)
+def at call: test of (who: closure) for (what: closure) = @and(@with-item(doer, who), what)
 def at call: trying test of (who: closure) for (what: closure) = @and(@trigger-tag("trying"), test of who for what)
 def at call: failing test of (who: closure) for (what: closure) = @and(@trigger-tag("failing"), @and(@equal(stage, "failing"), test of who for what))
 
@@ -90,14 +90,14 @@ def at comparison: (who: closure description) (what: closure does-it using who) 
 def at postfix: (who).(what: closure do-it) = perform @assert(what) by who
 // This is looser than "is", so that "taking is an action" is about the
 // action
-def at not: (what: closure doing-it) = test of (it is player) for what
+def at not: (what: closure doing-it) = test of (@item() is player) for what
 def at comparison: (who: closure description) is (what: closure doing-it using who) = test of who for what
 
-def at comparison: trying to (what: closure do-it) = trying test of (it is player) for what
+def at comparison: trying to (what: closure do-it) = trying test of (@item() is player) for what
 def at comparison: (who: closure description) is trying to (what: closure do-it using who) = trying test of who for what
 def at comparison: (who: closure description) tries/try to (what: closure do-it using who) = trying test of who for what
 
-def at comparison: failing to (what: closure do-it) = failing test of (it is player) for what
+def at comparison: failing to (what: closure do-it) = failing test of (@item() is player) for what
 def at comparison: (who: closure description) is failing to (what: closure do-it using who) = failing test of who for what
 def at comparison: (who: closure description) fails/fail to (what: closure do-it using who) = failing test of who for what
 

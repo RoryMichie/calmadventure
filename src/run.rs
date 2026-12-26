@@ -398,23 +398,23 @@ impl Vm {
         }
     }
 
-    /// The list that whatever passes a test of `it` has to be in, if the
-    /// test says so with `@begin-from`: the lowest rank, and of those the
+    /// The list that whatever passes a test of `@item()` has to be in, if
+    /// the test says so with `@begin-from`: the lowest rank, and of those the
     /// first written. It is found without testing anything, so while this
-    /// looks, `it` is something that no code could have made.
+    /// looks, the item is something that no code could have made.
     pub(crate) fn beginning(&mut self, test: &Code) -> Outcome {
         const ANYTHING: Value = Value::Place(Place::Cell(u64::MAX));
-        let outer = self.world.it.replace(ANYTHING);
+        let outer = self.item.replace(ANYTHING);
         self.matching += 1;
         let env = if test.knowing.is_empty() { test.env.clone() } else { self.knowing(&test.knowing, test.env.clone()) };
         let found = self.begins(&test.chunk, test.at as usize, &env, &ANYTHING);
         self.matching -= 1;
-        self.world.it = outer;
+        self.item = outer;
         Ok(found?.map_or(Value::Nothing, |(_, list)| list))
     }
 
     /// Where the part of a test at a place begins, and its rank. What can't
-    /// be worked out without knowing what `it` is doesn't say.
+    /// be worked out without knowing what the item is doesn't say.
     fn begins(&mut self, chunk: &ChunkRef, at: usize, env: &Env, it: &Value) -> Result<Option<(i64, Value)>, Signal> {
         self.deeper()?;
         let depth = self.depth;
@@ -473,6 +473,19 @@ impl Vm {
             }
             op if op >= HOST => {
                 let call = HostCall::ALL[(op - HOST) as usize];
+                // The condition after `where` calls the item `it` as well
+                if call == HostCall::WithIt {
+                    let given = self.all(chunk, at, env)?;
+                    let [about, Value::Code(code)] = &given[..] else { return Ok(None) };
+                    if about != it {
+                        return Ok(None);
+                    }
+                    let outer = (self.world.it.replace(it.clone()), self.item.take());
+                    let env = if code.knowing.is_empty() { code.env.clone() } else { self.knowing(&code.knowing, code.env.clone()) };
+                    let found = self.begins(&code.chunk, code.at as usize, &env, it);
+                    (self.world.it, self.item) = outer;
+                    return found;
+                }
                 if !matches!(call, HostCall::Run | HostCall::Fact | HostCall::Deed | HostCall::And | HostCall::BeginFrom) {
                     return Ok(None);
                 }
