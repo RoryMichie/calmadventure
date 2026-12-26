@@ -956,6 +956,31 @@ La la la. *hic*
 
 Setting a variable to a template that has the same variable in it, as in `sign is "[sign]!"`, makes one that contains itself, and saying it is an error. Use `sign is text of "[sign]!"`.
 
+### Asking about a text
+
+These are conditions about what a text says. A template is rendered first.
+
+```cas
+gold is 6
+receipt is "You have [gold] coins."
+if receipt is "You have 6 coins.", say "The same."
+if receipt contains "6 coin", say "Six."
+if receipt starts with "You" and receipt ends with ".", say "A sentence."
+if receipt is not empty, say "Something."
+unless receipt contains "you", say "No small you."
+if lowercase receipt contains "you", say "But a you of some size."
+```
+```says
+The same.
+Six.
+A sentence.
+Something.
+No small you.
+But a you of some size.
+```
+
+Capitals matter in all of these. To ignore them, use `lowercase`, and write the other text in small letters. To ask whether a template comes to nothing, use `is empty`: `if receipt` by itself is true of any template.
+
 ### Changing what a text says
 
 `characters of` takes a text apart into a list, and `joined by` puts a list together with something between each. In the middle, it is a list like any other. There are also `uppercase` and `lowercase`.

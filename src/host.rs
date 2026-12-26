@@ -80,6 +80,8 @@ host_calls! {
     BeginFrom "begin-from", Beginning "beginning",
     // What the player named
     CommandObjects "command-objects",
+    // Asking about text
+    StartsWith "starts-with", EndsWith "ends-with", IsEmpty "is-empty",
 }
 
 use HostCall::*;
@@ -119,6 +121,7 @@ impl HostCall {
             Nothing | True | False | ParseNumber | Template | CharFromCode | Render | ConcatText | List | Add | Subtract | Multiply
                 | Divide | Remainder | Less | Equal | Not | Type | If | Run | ConcatLists | Count | Nth | Contains | SliceFrom
                 | Indefinite | EnglishList | And | Or | Characters | Join | Uppercase | Lowercase
+                | StartsWith | EndsWith | IsEmpty
         )
     }
 
@@ -132,7 +135,10 @@ impl HostCall {
         match mode {
             Mode::Evaluate => true,
             // These only answer, so there is nothing to tell them
-            Mode::Assert => !matches!(self, Less | Equal | Contains | IsInstance | Or | SearchHistory | WasTrueSince | JustHappened | Find | Beginning),
+            Mode::Assert => !matches!(
+                self,
+                Less | Equal | Contains | IsInstance | Or | SearchHistory | WasTrueSince | JustHappened | Find | Beginning | StartsWith | EndsWith | IsEmpty
+            ),
             Mode::Retract => matches!(self, WithIt | Peek | Map | BeginFrom),
         }
     }
@@ -431,14 +437,38 @@ impl Vm {
                 list(items.iter().skip(index).cloned().collect())
             }
             Contains => {
-                let (items, wanted) = (args.list()?, args.next()?);
-                for item in items.iter() {
-                    if self.equal(item, &wanted)? {
-                        return truth(true);
+                let (within, wanted) = (args.next()?, args.next()?);
+                match &within {
+                    Value::Nothing => truth(false),
+                    Value::List(items) => {
+                        for item in items.iter() {
+                            if self.equal(item, &wanted)? {
+                                return truth(true);
+                            }
+                        }
+                        truth(false)
                     }
+                    Value::Text(_) | Value::Quote { .. } => {
+                        let text = self.render(&within)?;
+                        truth(text.contains(&*self.render(&wanted)?))
+                    }
+                    other => args.wrong("a list or text", other),
                 }
-                truth(false)
             }
+            StartsWith => {
+                let (text, start) = (args.text(self)?, args.text(self)?);
+                truth(text.starts_with(&start))
+            }
+            EndsWith => {
+                let (text, end) = (args.text(self)?, args.text(self)?);
+                truth(text.ends_with(&end))
+            }
+            IsEmpty => match args.next()? {
+                Value::Nothing => truth(true),
+                Value::List(items) => truth(items.len() == 0),
+                text @ (Value::Text(_) | Value::Quote { .. }) => truth(self.render(&text)?.is_empty()),
+                other => args.wrong("a list or text", &other),
+            },
 
             Indefinite => Ok(Value::Text(english::indefinite(&args.text(self)?).into())),
             EnglishList => {

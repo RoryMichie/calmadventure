@@ -177,8 +177,12 @@ def at comparison: (x) < (y) = @less(x, y)
 def at comparison: (x) > (y) = @less(y, x)
 def at comparison: (x) <= (y) = @not(@less(y, x))
 def at comparison: (x) >= (y) = @not(@less(x, y))
+// These two are for a list or a text. A text contains any run of characters
+// that is in it, and capitals matter, as they do to "is".
 def at comparison: (items) contains (x) = @contains(items, x)
-def (items) is empty = @equal(@count(items), 0)
+def (items) is empty = @is-empty(items)
+def at comparison: (text) starts with (start) = @starts-with(text, start)
+def at comparison: (text) ends with (end) = @ends-with(text, end)
 
 // Facts joined up. Asserting "and" asserts both, and asserting "not" retracts.
 // A fact can call something by a name, as in "someone (called thief)", for

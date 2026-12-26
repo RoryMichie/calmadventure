@@ -512,6 +512,31 @@ fn lists_can_be_made_and_changed() {
 }
 
 #[test]
+fn text_can_be_asked_about() {
+    let test = |test: &str| says(&format!("gold is 6\nblank is \"\"\nquote is \"[gold] coins[blank]\"\nif {test} {{\n  say 1\n}} else {{\n  say 0\n}}"));
+    for yes in [
+        "quote contains \"6 c\"", "\"hello\" contains \"ell\"", "\"[gold] coins\" contains gold", "\"Émile\" contains \"mile\"", "quote contains \"\"",
+        "quote starts with \"6\"", "quote starts with gold", "quote ends with \"coins\"", "quote ends with \"[gold] coins\"",
+        "not (quote starts with \"coins\")", "quote starts with \"6\" and quote ends with \"s\"", "lowercase \"HELLO\" starts with \"he\"",
+        "\"\" is empty", "\"[blank]\" is empty", "quote is not empty", "[] is empty", "nothing is empty", "[\"\"] is not empty",
+        // A list still has whole items
+        "[\"6 coins\"] contains quote",
+    ] {
+        assert_eq!(test(yes), "1\n", "{yes}");
+    }
+    for no in ["quote contains \"Coins\"", "quote starts with \"coins\"", "quote ends with \"6\"", "\"a\" starts with \"ab\"", "[\"hello\"] contains \"ell\"", "nothing contains \"\"", "\"[blank].\" is empty"] {
+        assert_eq!(test(no), "0\n", "{no}");
+    }
+    assert!(error("if 5 contains 5, say 1").contains("@contains needs a list or text and was given a number"));
+    assert!(error("if 5 is empty, say 1").contains("@is-empty needs a list or text and was given a number"));
+    assert!(error("\"ab\" starts with \"a\"").contains("made true"));
+
+    // In a guard and a rule, of what was typed
+    let source = "when typing \"say [words: rest]\", say reply to words\ndef reply to (words) = \"What?\"\ndef reply to (words) when words contains \"please\" = \"Certainly.\"\ndef reply to (words) when words ends with \"!\" = \"No need to shout.\"";
+    assert_eq!(play(source, 1, &["say hello", "say yes please now", "say hello!"]), ["What?", "Certainly.", "No need to shout."]);
+}
+
+#[test]
 fn shuffling_keeps_everything_and_goes_with_the_dice() {
     let source = "L is [1 to 20]\nwhen typing \"shuffle\" {\n  shuffle L\n  say L\n}\nwhen typing \"sort\", say L sorted";
     let answers = play(source, 1, &["sort", "shuffle", "sort", "undo", "undo", "shuffle"]);

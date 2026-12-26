@@ -236,7 +236,7 @@ The small half, in order:
 
 Code without braces runs where it stands. Code in braces is a closure. Naming a hole, variable or property that holds a closure runs it; `@closure(hole)` doesn't. A host call that takes code, such as `@filter`, `@with-it` or `@poke`, is handed what is in a hole and runs it itself, so `@closure` is only needed when putting one in a list. A comma after the head of a phrase like `if` or `while` makes a closure of the phrase after it.
 
-A quote is a template: text, and a closure for each hole. `say` renders it, and `text of` does so without saying it.
+A quote is a template: text, and a closure for each hole. `say` renders it, and `text of` does so without saying it. So do the tests of text, which are `is`, `contains`, `starts with`, `ends with` and `is empty`. Capitals matter in all of them.
 
 The top level of a story runs in the compiler, and the world it leaves is the story. `initialize` runs for each object when play begins, and for an object made in play when it is made. So a random number at the top level is the same for everyone, and one in `initialize` is new each game.
 

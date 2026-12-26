@@ -1,6 +1,6 @@
 # The CalmAdventure Virtual Machine
 
-Specification, format 21.
+Specification, format 22.
 
 1. Overview
 2. Statistics
@@ -50,8 +50,8 @@ The main loop:
 | | |
 | --- | --- |
 | Core opcodes | 23 (0 to 22) |
-| Host calls | 123 (32 to 154) |
-| Unassigned | 23 to 31, 152 to 255 |
+| Host calls | 126 (32 to 157) |
+| Unassigned | 23 to 31, 158 to 255 |
 | Mean instruction length | 2.2 bytes, immediates included |
 | Deepest expression in the sample stories | 15 |
 
@@ -161,7 +161,7 @@ The others were not benchmarked. Their entries come from their specifications, e
 | --- | --- | --- | --- | --- | --- |
 | Architecture | expression tree | stack and variables | stack and memory | stack | registers, unification |
 | Word | typed values, 64-bit integers | 16-bit | 32-bit | typed values, 32-bit integers | 16-bit tagged |
-| Opcodes | 142 | 121 over all versions | 150 | 157 | not counted |
+| Opcodes | 149 | 121 over all versions | 150 | 157 | not counted |
 | Addressable memory | no | yes | yes | no | partly |
 | Maximum story | none set | 128, 256 or 512 KB by version | 4 GB | 32-bit offsets | not checked |
 | Memory management | reference counting | manual | manual, with `malloc` | garbage collection | heaps reset on backtracking |
@@ -590,7 +590,7 @@ Cloning copies only references. Objects and tables are copied when first written
 
 Story files (`.cax`) and saves are the same:
 
-1. The bytes `CalmAdventure 21`, then a newline. The number is the format. Readers must reject any other.
+1. The bytes `CalmAdventure 22`, then a newline. The number is the format. Readers must reject any other.
 2. A Brotli stream.
 
 The decompressed data is a [postcard](https://postcard.jamesmunns.com/wire-format) tuple:
@@ -1906,15 +1906,18 @@ nothing
 ### contains
 
 ```
-77  contains  items:list value -> (bool)  [eval only]
+77  contains  items:list|text value -> (bool)  [eval only]
 ```
 
-Tests whether any item equals the value. O(n).
+* Of a list: tests whether any item equals the value. O(n).
+* Of a text or template: renders both operands, and tests whether the second is anywhere in the first. Case matters. The empty text is in every text.
 
 ```cas
 say [@contains([5, 6], 6), @contains([5, 6], 7)]
+say [@contains("a [5 + 5]", "10"), @contains("parrot", "Parr")]
 ```
 ```says
+true and false
 true and false
 ```
 
@@ -3302,4 +3305,44 @@ replace def obey (line) = say @command-objects(line)
 ```play
 >rub coin on the lamp
 coin and lamp
+```
+
+### 12.18 Tests of text
+
+See also `equal` and `contains`.
+
+### starts-with, ends-with
+
+```
+155  starts-with  text start:text -> (bool)  [eval only]
+156  ends-with  text end:text -> (bool)  [eval only]
+```
+
+Renders both operands, and tests whether the first begins or ends with the second. Case matters. Every text starts and ends with the empty text.
+
+```cas
+say [@starts-with("parrot", "par"), @starts-with("parrot", "Par")]
+say [@ends-with("[5 + 5] coins", "coins"), @ends-with("parrot", "par")]
+```
+```says
+true and false
+true and false
+```
+
+### is-empty
+
+```
+157  is-empty  items:list|text -> (bool)  [eval only]
+```
+
+Tests whether a list has no items, or whether a text or template renders as the empty text. Unlike the truth of a template (4.2), this renders it.
+
+```cas
+blank is ""
+say [@is-empty([]), @is-empty([1])]
+say [@is-empty("[blank]"), @is-empty("[blank].")]
+```
+```says
+true and false
+true and false
 ```

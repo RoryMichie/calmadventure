@@ -144,11 +144,11 @@ Press Enter on a line to change its value. The change is made in the same way as
 *** The Opcode Log: what did the last turn do?
 The Opcode Log has everything that the last turn did, as a tree of the patterns that were triggered. Inside each one is a line called "deployed", which has the patterns that it triggered itself. If you type "pressure -", the cursor will go to the line that lowered the pressure:
 ```
-pressure -= 1, kernel.cai line 311
+pressure -= 1, kernel.cai line 315
 ```
 Press Left Arrow to find out what that was part of, and keep pressing it to go further out. These are some of the lines on the way, with the innermost first:
 ```
-if true pressure -= 1, kernel.cai line 197
+if true pressure -= 1, kernel.cai line 201
 happen every turn, returned true, actions.cai line 317
 end of turn, returned true, actions.cai line 318
 take a turn to notice objects of gauge; gauge, returned true, commands.cai line 45
