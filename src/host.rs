@@ -548,6 +548,7 @@ impl Vm {
                 };
                 if let (true, Ok(Value::Property(id))) = (is_adjective, &made) {
                     Rc::make_mut(&mut self.world.adjectives).insert(*id);
+                    self.forget_gives();
                 }
                 made
             }

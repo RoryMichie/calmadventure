@@ -244,7 +244,9 @@ def (items) joined to (more) = @concat-lists(items, more)
 def at call: each of (items) as (item: fresh) (body: tail using item) = @map(items, item, body)
 // Each item is "it" to the test. The longer form gives it a name, for when
 // one test is inside another.
-def at narrowing: (items) where (test: closure test question) = chosen items by test
+// "List" is so that this isn't for one thing. In "a random lamp where lit",
+// it is the lamps that are narrowed, and then one of them is picked.
+def at narrowing: (items: list) where (test: closure test question) = chosen items by test
 def chosen (items) by (test: closure) = @filter(items, test)
 // "Count of L where it > 3" counts what is left. These are at call, so that
 // they can be used wherever a routine can, and that is tighter than "where".

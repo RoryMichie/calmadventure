@@ -1452,6 +1452,7 @@ say 2 * 3 to the power 2
 What a hole can take:
 
 * nothing: any value, worked out first
+* `list`, `object`: only a list, or only an object. Usually there is no need to say, as it can be told from what the pattern does
 * `closure`: any code, not run until it is named
 * `question`: a condition, as after `if`. `closure question` is not evaluated until it is named.
 * `tail`: a closure, written as a comma and some code, or braces

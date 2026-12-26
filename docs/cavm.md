@@ -592,7 +592,7 @@ Cloning copies only references. Objects and tables are copied when first written
 
 Story files (`.cax`) and saves are the same:
 
-1. The bytes `CalmAdventure 23`, then a newline. The number is the format. Readers must reject any other.
+1. The bytes `CalmAdventure 24`, then a newline. The number is the format. Readers must reject any other.
 2. A Brotli stream.
 
 The decompressed data is a [postcard](https://postcard.jamesmunns.com/wire-format) tuple:

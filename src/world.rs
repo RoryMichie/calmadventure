@@ -227,6 +227,14 @@ impl Binding {
     }
 }
 
+/// What kind of value a hole says it is for. See `gives`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum Wants {
+    Anything,
+    List,
+    Object,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Kind {
     /// Anything matching a group of patterns, or naming a thing in a scope.
@@ -254,6 +262,8 @@ pub enum Kind {
         question: bool,
         /// Takes several things from a scope, or all: see `Several`.
         each: bool,
+        /// What a value has to be, where what the pattern means doesn't say.
+        wants: Wants,
     },
     /// What can follow `it is` and ends there, as `heavy` can if there is
     /// an `(x) is heavy`.

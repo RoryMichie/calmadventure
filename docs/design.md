@@ -101,6 +101,7 @@ A `def` with `when` is a version of a routine, whatever its holes are called. It
 A hole is `(name)`, or `(name: kind)`. The kinds:
 
 * none: a value. The code there is run before the body is.
+* `list` and `object`: a value that has to be a list, or has to be an object. This is only needed where what the pattern means doesn't show it: see "Which reading wins".
 * `closure`: code, handed over as a closure and not run first. `closure <group>` is the same for any group.
 * `question`: code that takes in as much as it can, `and` included.
 * a group's name: anything matching that group. `many <group>` is a list of them.
@@ -174,7 +175,9 @@ Where a phrase or declaration has `is`, `was` or `has`, the source can say `are`
 
 A pattern's level is its precedence. From the tightest, they are `primary`, `postfix`, `call`, `infix`, `narrowing`, `gathering`, `multiplicative`, `additive`, `clause`, `comparison`, `not`, `and`, `or`, `assignment` and `statement`. The kernel adds `narrowing`, for `where` and its like, and `gathering`, for routines about a list that can end with one of those. The others are built in; the top of `kernel.cai` says what goes at each. A hole at the edge of a pattern, of the pattern's own group, takes only what binds at least as tightly. Operators are left associative. Without `at`, a pattern for code is `comparison` if it has `is` or `are` in it. If not, it is `primary` if it is closed at both ends, `call` if it only ends with a hole, and `infix` if it begins with one. In any other group, a pattern is `statement` if it is open at an edge, and `primary` if it isn't. So `count of things + 1` adds to the count, and `flag is a and b` is `(flag is a) and b`.
 
-An adjective is only true or false, so `lit > 0`, `lit is 1` and `lit is the lamp` are never readings. That is what lets the condition in `count of lamps where lit > 0` stop at `lit`. It has to have been declared as an adjective, and not as a property. The same goes for a comparison, so in `count of lamps where oil > 3 > 0` the condition stops at `3`.
+Code gives an object, a number or text, a list, or only true or false, and a hole may only have room for one of those. A reading that puts one where only another can go is no reading. So in `a random lamp whose worth > 3`, `whose` can't be about the lamp that is picked, as it narrows a list. An adjective is only true or false, so `lit > 0`, `lit is 1` and `lit is the lamp` are never readings either, which lets the condition in `count of lamps where lit > 0` stop at `lit`. It has to have been declared as an adjective, and not as a property. The same goes for a comparison, so in `count of lamps where oil > 3 > 0` the condition stops at `3`.
+
+Nobody has to say which a pattern gives or takes, as `gives.rs` works it out from what it means: `@filter` gives a list and has to be given one, `@less` gives a truth, and `@if` could give either of its branches. What can't be told could be anything, and is never refused. That includes the name of a class, which can stand for all of it. A hole can say `list` or `object` where the need for one is out of sight, such as inside an `@if`. Since the library is read with this too, replacing what one of its routines means has everything that uses it read again.
 
 A level only limits holes that take ordinary code. A `question`, a `tail`, or a hole for another group takes as much as it can, whatever the level. So a pattern that begins or ends with one of those should say `at statement`, as `if` does. If it doesn't, something like `halve 2 + 2` could be read in two ways, which is an error.
 

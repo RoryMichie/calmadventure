@@ -4,6 +4,7 @@
 //! code is run, and `host` is what the host calls do.
 
 use crate::english;
+use crate::gives::{Gives, Takes};
 use crate::host::{Args, HostCall};
 use crate::logic::Term;
 use crate::matcher::*;
@@ -121,6 +122,15 @@ pub struct Vm {
     pub(crate) heads: crate::heads::QuickMap<Name, Rc<crate::heads::Heads>>,
     /// The versions of a routine, the closest first.
     pub(crate) ordered: HashMap<usize, Rc<Vec<usize>>>,
+    /// What patterns give, by what their holes do, and what they take. See
+    /// `gives`.
+    pub(crate) gives: HashMap<(usize, Vec<Gives>), Gives>,
+    pub(crate) takes: HashMap<usize, Takes>,
+    /// Those that is being worked out for, and those being compiled.
+    pub(crate) weighing: Vec<usize>,
+    pub(crate) compiling: Vec<usize>,
+    /// Whether an answer was cut short, and so isn't to be kept.
+    pub(crate) unsure: bool,
     /// The next cell's number. It never goes back, even by undo.
     pub(crate) next_cell: u64,
     /// Cells whose block has ended, but which something could still ask
@@ -131,6 +141,9 @@ pub struct Vm {
     /// How often matching has asked a guard or looked in a scope, whose
     /// answers aren't only in the source.
     pub(crate) consulted: usize,
+    /// The bodies that did so when they were matched, or made something, so
+    /// that they can't be kept in an image.
+    pub(crate) unkept: BTreeSet<usize>,
     /// Whether nothing but what every story begins with has been read.
     pub(crate) fresh: bool,
     /// Read the library's source, and not its image.
@@ -179,10 +192,16 @@ impl Vm {
             unfolded: HashMap::new(),
             heads: Default::default(),
             ordered: HashMap::new(),
+            gives: HashMap::new(),
+            takes: HashMap::new(),
+            weighing: Vec::new(),
+            compiling: Vec::new(),
+            unsure: false,
             next_cell: 0,
             escaped: Vec::new(),
             sweep_at: 0,
             consulted: 0,
+            unkept: BTreeSet::new(),
             fresh: false,
             without_library: false,
             only_library: false,
@@ -198,6 +217,7 @@ impl Vm {
         // Those were cells of the other world
         self.escaped.clear();
         self.heads.clear();
+        self.forget_gives();
         std::mem::replace(&mut self.world, world)
     }
 
@@ -631,9 +651,9 @@ impl Vm {
             return self.whole(matcher, start, group, locals, file, line);
         }
         let Some(reading) = best(start, &whole) else {
-            let far = &matcher.far;
-            let at = if far.at > reached { far.at } else { reached };
-            let at = matcher.skip_blank(self, at);
+            let at = matcher.skip_blank(self, matcher.far.at.max(reached));
+            // What did get this far, but made no sense
+            let unsuited = matcher.far.unsuited.clone().filter(|(end, _)| matcher.skip_blank(self, *end) >= at);
             let mut wanted = if matcher.far.at >= at { matcher.far.wanted.clone() } else { vec!["the end of the line".into()] };
             wanted.truncate(8);
             let rest = |m: &Matcher, from: usize| {
@@ -651,7 +671,8 @@ impl Vm {
                     rest(matcher, start)
                 ));
             }
-            return Err(format!("{file}:{}: I can't read this {stuck}. Expected {}.\n  {}", line_at(matcher, at), wanted.join(", or "), rest(matcher, start)));
+            let why = unsuited.map_or_else(|| format!("Expected {}", wanted.join(", or ")), |(_, why)| why);
+            return Err(format!("{file}:{}: I can't read this {stuck}. {why}.\n  {}", line_at(matcher, at), rest(matcher, start)));
         };
         // In play the newest pattern goes first, as `execute` has it
         let node = if matcher.runs_now { settled(&self.world, &reading.node) } else { reading.node.clone() };

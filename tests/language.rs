@@ -2260,6 +2260,43 @@ fn it_is_still_the_outer_one_inside_a_description() {
 }
 
 #[test]
+fn one_thing_a_list_and_a_truth_are_told_apart() {
+    let start = format!(
+        "{ROOM}lit is an adjective\nworth is a property of items\nlamp is a subclass of item\nThe brass lamp is a lamp in the den\nThe tin lamp is a lamp in the den\n\
+        the brass lamp's worth is 5\nthe tin lamp's worth is 1\ndef twice (x: list) = x joined to x\ndef label (x: object) = \"<[x]>\"\n\
+        def the dearest = all lamps whose worth > 3\n"
+    );
+    for (code, wanted) in [
+        // The lamps are narrowed, and not the one that is picked
+        ("a random lamp whose worth > 3", "brass lamp"),
+        ("label a random lamp whose worth > 3", "<brass lamp>"),
+        ("some random lamp in the den whose name contains \"r\"", "brass lamp"),
+        ("a random lamp in the den whose worth > 3", "brass lamp"),
+        ("twice the dearest", "brass lamp and brass lamp"),
+        // What a routine gives is known from what it means
+        ("the dearest where lit", "nothing"),
+        ("count of the dearest + 1", "2"),
+    ] {
+        assert_eq!(says(&format!("{start}say \"= [{code}]\"")), format!("= {wanted}\n"), "{code}");
+    }
+    assert_eq!(says(&format!("{start}if a random lamp whose worth > 3 is lit {{say \"yes\"}} else {{say \"no\"}}")), "no\n");
+    assert_eq!(says(&format!("{start}a random lamp whose worth > 3 is lit\nsay \"= [all lit lamps]\"")), "= brass lamp\n");
+    // What could be anything is never refused
+    assert_eq!(says(&format!("{start}def same (x) = x\nsay \"= [twice (same all lamps)]\"")), "= brass lamp, tin lamp, brass lamp, and tin lamp\n");
+    for (code, wanted) in [
+        ("say twice (the brass lamp)", "twice (x: list) needs a list for \"x\", and that is an object"),
+        ("say label (all lamps)", "label (x: object) needs an object for \"x\", and that is a list"),
+        ("say (the brass lamp) where lit", "needs a list for \"items\", and that is an object"),
+        ("if the dearest > 3, say 1", "(x) > (y) needs a number or text for \"x\", and that is a list"),
+        ("if the brass lamp > 3, say 1", "(x) > (y) needs a number or text for \"x\", and that is an object"),
+        ("if the brass lamp's lit > 3, say 1", "(x) > (y) needs a number or text for \"x\", and that is something true or false"),
+    ] {
+        let told = error(&format!("{start}{code}"));
+        assert!(told.contains(wanted), "{code}: {told}");
+    }
+}
+
+#[test]
 fn lists_are_narrowed_without_it() {
     let start = "card is a subclass of item
 flipped is an adjective of cards

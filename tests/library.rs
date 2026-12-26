@@ -59,7 +59,7 @@ fn bigger_games_come_to_the_same() {
 
 #[test]
 fn patterns_can_change_the_library() {
-    changes(&["def at primary: holder's contents = 5", "def at call: perform what by player on nothing and nothing = 5"]);
+    changes(&["def at primary: holder's contents = [5]", "def at call: perform what by player on nothing and nothing = 5"]);
     // These make the library ambiguous, and so are found in its own files
     assert_eq!(same(&["def at call: location of (x) = x", "def at primary: player = 5"]), 2);
 }
@@ -67,6 +67,10 @@ fn patterns_can_change_the_library() {
 #[test]
 fn definitions_can_be_replaced() {
     assert_eq!(same(&["replace def no value = 5", "replace def say (text) = @print(text)"]), 0);
+    // What one gives is part of how others are read
+    assert_eq!(same(&["replace def first of (items) = 1 is 1", "replace def lowest of (items) = items"]), 0);
+    // The kernel asks if a count is more than something, as no list is
+    assert_eq!(same(&["replace def count of (items) = [1, 2]"]), 1);
 }
 
 #[test]

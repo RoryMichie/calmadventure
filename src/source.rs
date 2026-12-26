@@ -780,6 +780,7 @@ impl Vm {
         };
         self.unfolded.clear();
         self.heads.clear();
+        self.forget_gives();
         self.ordered.clear();
         let old = self.world.defs[index].clone();
         // Every version is read in the same way, so it groups as the first
@@ -833,6 +834,7 @@ impl Vm {
         // Conditions unfolded so far may have used what this replaces
         self.unfolded.clear();
         self.heads.clear();
+        self.forget_gives();
         self.ordered.clear();
         match self.known_def(&def) {
             Some(index) if how != How::New => {

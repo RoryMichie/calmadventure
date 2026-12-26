@@ -700,7 +700,15 @@ impl Vm {
                 let mut matcher = Matcher::new(text.clone(), holes(&def.elems).copied().collect()).from_line(*line, Rc::new(breaks));
                 let start = matcher.skip_lines(self, 0);
                 matcher.within(start, text.len());
-                self.whole(&mut matcher, start, group, 1, &def.file, *line)?
+                let made = |vm: &Vm| (vm.consulted, vm.world.variables.len(), vm.world.memories.len());
+                let before = made(self);
+                self.compiling.push(index);
+                let read = self.whole(&mut matcher, start, group, 1, &def.file, *line);
+                self.compiling.pop();
+                if made(self) != before {
+                    self.unkept.insert(index);
+                }
+                read?
             }
         };
         debug_assert!(find_choice(&node).is_none());

@@ -108,6 +108,9 @@ pub struct Far {
     pub scope: Option<Name>,
     /// Whether it was given `all` where only one thing can go.
     pub all: bool,
+    /// Where the longest reading ended that had something in it of a kind
+    /// that can't go there, and what was wrong with it. See `gives`.
+    pub unsuited: Option<(usize, String)>,
 }
 
 const ARTICLES: &[&str] = &["the", "a", "an", "some"];
@@ -318,7 +321,7 @@ impl Matcher {
 
     fn note(&mut self, pos: usize, wanted: impl FnOnce() -> String, scope: Option<&Name>) {
         if pos > self.far.at {
-            self.far = Far { at: pos, ..Far::default() };
+            self.far = Far { at: pos, unsuited: self.far.unsuited.take(), ..Far::default() };
         }
         if pos == self.far.at {
             let wanted = wanted();
@@ -651,8 +654,14 @@ impl Matcher {
             if matches!(elems.last(), Some(Elem::Literal(_) | Elem::Either(_))) && self.joined(pos) {
                 return;
             }
-            if def.1.level == COMPARISON && group == phrase() && compares_truth(&vm.world, elems, args) {
-                return;
+            // One thing where only a list can go, or the like: see `gives`
+            if group == phrase() {
+                if let Some(wrong) = vm.unsuited(index, args) {
+                    if self.far.unsuited.as_ref().is_none_or(|(end, _)| *end < pos) {
+                        self.far.unsuited = Some((pos, wrong.told(def.1)));
+                    }
+                    return;
+                }
             }
             let Some(args) = self.guarded(vm, def.1, args, start, pos) else { return };
             let score = score.plus(Score { patterns: 1, guards: def.1.guard.is_some() as u32, ..Score::default() });
@@ -1662,55 +1671,6 @@ pub fn best(start: usize, readings: &[Reading]) -> Option<Reading> {
         }
     }
     Some(best)
-}
-
-/// Whether this compares what is only true or false with a number, a quote or
-/// an object, or asks which is more. That is never what was meant: in `count
-/// of ships where lit > 0`, the condition is only `lit`. What is only true or
-/// false is an adjective, or a comparison: `hull > 3 > 0`.
-fn compares_truth(world: &World, elems: &[Elem], args: &[(Name, Arg)]) -> bool {
-    let [(_, Arg::Run(a) | Arg::Unrun(a)), (_, Arg::Run(b) | Arg::Unrun(b))] = args else { return false };
-    // "The lamp is lit" is for an adjective, and doesn't compare one
-    if elems.iter().any(|e| matches!(e, Elem::Hole { kind: Kind::Property, .. })) {
-        return false;
-    }
-    let says = |elem: &Elem, words: &[&str]| matches!(elem, Elem::Literal(text) if words.iter().any(|word| *text == chars(word)));
-    let compares = |elems: &[Elem]| {
-        let mut words = elems.iter().filter(|e| !matches!(e, Elem::Space | Elem::Hole { .. }));
-        words.next().is_some_and(|e| says(e, &["is", "contains", "<", ">", "<=", ">="])) && words.next().is_none()
-    };
-    // "The lamp was lit" is about a time, for one
-    if !compares(elems) {
-        return false;
-    }
-    let is_truth = |node: &Node| {
-        let property = match node {
-            Node::Call { def, args } => {
-                let def = &world.defs[*def];
-                if def.level == COMPARISON && args.len() == 2 {
-                    return compares(&def.elems);
-                }
-                // Something's: the lamp's lit, or its lit. Any other routine
-                // that is given an adjective can come to anything
-                match args.last() {
-                    Some((_, Arg::Run(last))) if def.elems.iter().any(|e| says(e, &["'s", ".", "its"])) => last,
-                    _ => return false,
-                }
-            }
-            node => node,
-        };
-        matches!(property, Node::Literal(Value::Property(id)) if world.adjectives.contains(id))
-    };
-    let is_constant = |node: &Node| {
-        let Node::Call { def, .. } = node else { return matches!(node, Node::Object(_)) };
-        match &world.defs[*def].elems[..] {
-            [Elem::Hole { kind: Kind::Digits, .. }] => true,
-            [Elem::Literal(quote), ..] => quote[..] == ['"' as Sym],
-            _ => false,
-        }
-    };
-    let orders = elems.iter().any(|e| says(e, &["<", ">", "<=", ">="]));
-    (is_truth(a) && (orders || is_constant(b))) || (is_truth(b) && (orders || is_constant(a)))
 }
 
 /// Whether any pattern of a group could begin with this symbol.

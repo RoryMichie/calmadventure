@@ -370,11 +370,10 @@ impl Vm {
     /// A definition is about to be another.
     pub(crate) fn replacing(&self, index: usize, new: &Def) {
         let Some(library) = &self.world.library else { return };
-        let old = &self.world.defs[index];
-        if old.elems != new.elems || old.level != new.level || old.guard != new.guard {
-            library.pattern(old);
-            library.pattern(new);
-        }
+        // Even if only what it means is different, as that says what it
+        // gives, which others are read by
+        library.pattern(&self.world.defs[index]);
+        library.pattern(new);
         if let Some(gone) = library.gone.borrow_mut().get_mut(index) {
             *gone = true;
             library.altered.set(true);
@@ -454,6 +453,7 @@ impl Vm {
         self.out.push_str(&state.out);
         self.unfit.get_or_insert_default().extend(state.unfit);
         self.heads.clear();
+        self.forget_gives();
         self.unfolded.clear();
         self.ordered.clear();
         true
@@ -503,14 +503,9 @@ fn make(vm: &mut Vm, file: &str) -> Result<Vec<u8>, String> {
         let statements = Shelf::piece(&vm.statements)?;
         let mut nodes: Vec<Vec<u8>> = Vec::new();
         for (index, is_early) in early.iter().copied().enumerate() {
-            let made = |vm: &Vm| (vm.consulted, vm.world.variables.len(), vm.world.memories.len());
-            let before = made(vm);
             let is_source = matches!(vm.world.defs[index].body, Body::Source { .. });
-            // One matched already while matching another may have done any
-            // of that then
-            let is_known = !is_early && vm.world.defs[index].compiled.borrow().is_some();
             let node = if is_source { Some(vm.compiled(index).ok()?) } else { None };
-            let is_kept = !is_known && (is_early || made(vm) == before);
+            let is_kept = is_early || !vm.unkept.contains(&index);
             nodes.push(match node {
                 Some(node) if is_kept => Shelf::piece(&node)?,
                 _ => Vec::new(),

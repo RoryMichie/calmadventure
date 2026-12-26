@@ -135,8 +135,17 @@ pub fn parse_kind(text: &str, levels: &Levels) -> Result<Kind, String> {
     let many = take("many");
     let each = take("each");
     let mut question = false;
+    let mut wants = Wants::Anything;
     let group = match words[..] {
         [] => "phrase",
+        ["list"] => {
+            wants = Wants::List;
+            "phrase"
+        }
+        ["object"] => {
+            wants = Wants::Object;
+            "phrase"
+        }
         // As in `private closure`
         ["closure"] => {
             unrun = true;
@@ -176,7 +185,7 @@ pub fn parse_kind(text: &str, levels: &Levels) -> Result<Kind, String> {
         "do" => Kind::Do,
         "done" => Kind::Done,
         "quality" => Kind::Quality,
-        _ => Kind::Group { group: group.into(), unrun, binding, many, knowing, private, its, becoming, past, whose, denied, kept, question, each },
+        _ => Kind::Group { group: group.into(), unrun, binding, many, knowing, private, its, becoming, past, whose, denied, kept, question, each, wants },
     })
 }
 

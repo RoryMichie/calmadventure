@@ -7,6 +7,7 @@ mod debug;
 mod describe;
 pub mod english;
 pub mod file;
+mod gives;
 pub mod glk;
 mod heads;
 pub mod host;

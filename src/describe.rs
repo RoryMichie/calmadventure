@@ -278,7 +278,7 @@ impl<'a> Describer<'a> {
 
     /// What a hole takes, as it is written.
     pub fn kind(&self, kind: &Kind) -> String {
-        let Kind::Group { group, unrun, binding, many, knowing, private, its, becoming, past, whose, denied, kept, question, each } = kind else {
+        let Kind::Group { group, unrun, binding, many, knowing, private, its, becoming, past, whose, denied, kept, question, each, wants } = kind else {
             return match kind {
                 Kind::RawExcept(except) => format!("raw except {}", show(self.world, except)),
                 kind => format!("{kind:?}").to_lowercase(),
@@ -293,8 +293,15 @@ impl<'a> Describer<'a> {
                 words.push(word.into());
             }
         }
+        match wants {
+            Wants::Anything => {}
+            Wants::List => words.push("list".into()),
+            Wants::Object => words.push("object".into()),
+        }
         let is_phrase = &**group == "phrase";
-        if !is_phrase || words.is_empty() && !question || words.last().is_some_and(|w| w != "closure") && !question {
+        if *wants != Wants::Anything {
+            // That is the last word of it
+        } else if !is_phrase || words.is_empty() && !question || words.last().is_some_and(|w| w != "closure") && !question {
             words.push(group.to_string());
         }
         if *question {
