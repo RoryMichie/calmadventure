@@ -5,8 +5,10 @@
 //! given. So it can't be that whatever is running ends. Instead, a body with
 //! a `return` in it is read as though it were
 //!
-//!     let (return) be nothing
-//!     @catch-return(where (return) is kept, { the body })
+//! ```text
+//! let (return) be nothing
+//! @catch-return(where (return) is kept, { the body })
+//! ```
 //!
 //! and `return x` is `@return(x, where (return) is kept)`. What `let` makes is
 //! new each time that a block is run, and code in the block can use it
