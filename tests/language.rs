@@ -2428,8 +2428,15 @@ fn a_condition_goes_on_only_about_the_same_thing() {
         // Even if only a routine it uses says so
         ("all gates where it is in the den and the player holds the key", "north gate"),
         ("all lamps where it is in a room (called r) and r is the attic", "old lamp"),
-        // In brackets, anything can
+        // In brackets, anything can, and what is short for something about
+        // the item still is
         ("all lamps where (lit and Bob is lit)", "nothing"),
+        ("all lamps where (lit and Ann is lit)", "brass lamp"),
+        ("all lamps where (Ann is lit and worth > 2)", "brass lamp and old lamp"),
+        ("all lamps where (lit or in the attic) and worth > 3", "brass lamp"),
+        ("all lamps where not (lit or in the attic)", "tin lamp"),
+        ("L where (it + 1) > 2", "3 and 2"),
+        ("all lamps where {worth > 3}", "brass lamp"),
     ]);
 }
 
@@ -2447,6 +2454,54 @@ fn several_kinds_can_be_in_one_list() {
         ("a random lamp or vase whose worth > 9", "blue vase"),
     ]);
     assert_eq!(says(&format!("{LISTS}for each lamp and vase in the attic, say it")), "old lamp\nglass vase\n");
+}
+
+#[test]
+fn what_is_random_in_a_condition_is_picked_once() {
+    let dice = "rolls is a number\ndef dice {\n  rolls += 1\n  a random number from 1 to 1000\n}\nN is a list\nN is [1 to 40]\n";
+    // How many times it is asked for
+    for (code, wanted) in [
+        ("let x be N where it > dice", 1),
+        ("let x be all lamps whose worth > dice", 1),
+        ("let x be the lamp whose worth is (dice + dice) and worth is 3 or worth is 3", 2),
+        ("let x be count of N where it > dice", 1),
+        ("let x be all lamps with worth 3 whose worth < dice", 1),
+        ("let x be all lamps for which there is a vase whose worth > dice", 1),
+        ("if there is a lamp whose worth > dice, say \"\"", 1),
+        ("if every lamp whose worth > dice is lit, say \"\"", 1),
+        ("if a lamp whose worth > dice is lit, say \"\"", 1),
+        ("if no lamp whose worth > dice is lit, say \"\"", 1),
+        // In braces it is for each of them
+        ("let x be N where it > {dice}", 40),
+        ("let x be all lamps whose worth > {dice}", 3),
+        ("let x be all lamps where worth > 0 and {dice} > 0", 3),
+        ("let x be all lamps where worth > 0 and {dice > 0}", 3),
+        ("let x be N where {dice > 0}", 40),
+        // As it is if it has to do with the item
+        ("def more than (n) = n + dice\nlet x be N where 50 > more than it", 40),
+    ] {
+        let (defs, code) = code.rsplit_once('\n').unwrap_or(("", code));
+        assert_eq!(says(&format!("{LISTS}{dice}{defs}\ncompile {{\n  {code}\n  say \"= [rolls]\"\n}}")).trim(), format!("= {wanted}"), "{code}");
+    }
+    // So all of them are in the same place
+    let places = "for each n in 1 to 20 {\n  let some lamps be all lamps in a random room\n  unless count of some lamps is 1 or count of some lamps is 2, say \"[some lamps]\"\n}";
+    assert_eq!(says(&format!("{LISTS}compile {{\n{places}\n}}")), "");
+    // And what is added to is what is changed
+    for (change, total) in [("a random lamp's worth += 7", 607), ("a random lamp's worth -= 7", 593), ("(a random lit lamp).worth += 1", 601)] {
+        let worths = "the tin lamp's worth is 100\nthe brass lamp's worth is 200\nthe old lamp's worth is 300";
+        assert_eq!(says(&format!("{LISTS}{worths}\n{change}\nsay total worth of lamps")), format!("{total}\n"), "{change}");
+    }
+}
+
+#[test]
+fn a_name_that_let_makes_goes_before_a_routine() {
+    assert_eq!(says("def roll = 4\nsay roll\ncompile {\n  let roll be 5\n  say roll\n}\nsay roll"), "4\n5\n4\n");
+    // The library has a "let roll" of its own
+    assert_eq!(says(&format!("{ROOM}def roll = 4\nsay roll")), "4\n");
+    // One that could be read in two ways says so, and not that the next
+    // line can't use it
+    let message = error("compile {\n  let n be 1\n  let x be if n is 0, if n is 1, 2 else 3\n  say x\n}");
+    assert!(message.contains("could mean more than one thing"), "{message}");
 }
 
 #[test]

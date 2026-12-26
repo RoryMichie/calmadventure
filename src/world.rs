@@ -261,6 +261,9 @@ pub enum Kind {
         denied: bool,
         /// Not handed over, but remembered: see `Memory`.
         kept: bool,
+        /// Whatever is picked at random in it is picked once, and before
+        /// the rest: see `Vm::picked_first`.
+        once: bool,
         /// Takes a phrase however late it groups, even at an edge.
         question: bool,
         /// Takes several things from a scope, or all: see `Several`.

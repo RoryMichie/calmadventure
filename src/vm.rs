@@ -129,6 +129,8 @@ pub struct Vm {
     pub(crate) takes: HashMap<usize, Takes>,
     /// What they depend on, by what their holes do. See `depends`.
     pub(crate) depends: HashMap<(usize, Vec<Depends>), Depends>,
+    /// The first in `weighing` that something being weighed comes back to.
+    pub(crate) back_to: usize,
     /// Those that is being worked out for, and those being compiled.
     pub(crate) weighing: Vec<usize>,
     pub(crate) compiling: Vec<usize>,
@@ -198,6 +200,7 @@ impl Vm {
             gives: HashMap::new(),
             takes: HashMap::new(),
             depends: HashMap::new(),
+            back_to: usize::MAX,
             weighing: Vec::new(),
             compiling: Vec::new(),
             unsure: false,

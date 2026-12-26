@@ -278,7 +278,7 @@ impl<'a> Describer<'a> {
 
     /// What a hole takes, as it is written.
     pub fn kind(&self, kind: &Kind) -> String {
-        let Kind::Group { group, unrun, binding, many, knowing, private, its, becoming, past, whose, denied, kept, question, each, wants } = kind else {
+        let Kind::Group { group, unrun, binding, many, knowing, private, its, becoming, past, whose, denied, kept, once, question, each, wants } = kind else {
             return match kind {
                 Kind::RawExcept(except) => format!("raw except {}", show(self.world, except)),
                 kind => format!("{kind:?}").to_lowercase(),
@@ -286,7 +286,7 @@ impl<'a> Describer<'a> {
         };
         let mut words: Vec<String> = Vec::new();
         for (is, word) in [
-            (unrun, "closure"), (private, "private"), (kept, "kept"), (past, "past"), (becoming, "becoming"),
+            (unrun, "closure"), (once, "once"), (private, "private"), (kept, "kept"), (past, "past"), (becoming, "becoming"),
             (its, "its"), (whose, "whose"), (denied, "denied"), (many, "many"), (each, "each"),
         ] {
             if *is {

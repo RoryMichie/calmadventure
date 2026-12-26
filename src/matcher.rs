@@ -96,6 +96,17 @@ const SAYS_IS: [&str; 2] = ["phrase", "declaration"];
 /// Those that can have `not` after them.
 const VERBS: [&str; 6] = ["is", "are", "was", "were", "has", "have"];
 
+/// Whether a pattern is only this name.
+fn is_spelt(elems: &[Elem], name: &str) -> bool {
+    let mut left = name.chars();
+    let is_next = |elem: &Elem| match elem {
+        Elem::Literal(text) => text.iter().all(|c| left.next().is_some_and(|l| l as Sym == *c)),
+        Elem::Space => left.next() == Some(' '),
+        _ => false,
+    };
+    elems.iter().all(is_next) && left.next().is_none()
+}
+
 /// What a verb of a pattern can be written as for something plural.
 /// This is asked wherever a word doesn't match, so it makes nothing.
 pub fn plural_of(verb: &[Sym]) -> Option<&'static str> {
@@ -663,6 +674,11 @@ impl Matcher {
             }
             // One thing where only a list can go, or the like: see `gives`
             if group == phrase() {
+                // What is nearest is meant, so a story can have a routine
+                // called what something in the library calls a number
+                if args.is_empty() && self.locals[locals].iter().any(|name| is_spelt(elems, name)) {
+                    return;
+                }
                 if let Some(wrong) = vm.unsuited(index, args) {
                     if self.far.unsuited.as_ref().is_none_or(|(end, _)| *end < pos) {
                         self.far.unsuited = Some((pos, wrong.told(def.1)));
@@ -670,10 +686,15 @@ impl Matcher {
                     return;
                 }
             }
-            let doubts = if group == phrase() { vm.doubts(index, args) } else { 0 };
+            let doubts = if group == phrase() { vm.doubts(index, args) } else { vm.code_doubts(index, args) };
             let Some(args) = self.guarded(vm, def.1, args, start, pos) else { return };
             let score = score.plus(Score { patterns: 1, guards: def.1.guard.is_some() as u32, doubts, ..Score::default() });
-            let node = Rc::new(Node::Call { def: index, args });
+            let mut node = Rc::new(Node::Call { def: index, args });
+            let once = |e: &Elem| if let Elem::Hole { name, kind: Kind::Group { once: true, .. } } = e { Some(*name) } else { None };
+            let once: Vec<Name> = elems.iter().filter_map(once).collect();
+            if !once.is_empty() {
+                node = vm.picked_first(node, &once, &self.locals[locals], start);
+            }
             add(out, start, Reading { end: pos, level: def.1.level, score, node, verb: self.verb });
             return;
         };
@@ -1722,6 +1743,12 @@ fn changeable(name: &str) -> Name {
 
 /// The name a statement makes for the rest of its block.
 fn made_local(vm: &Vm, node: &Node) -> Option<Name> {
+    // However it's read, the name is made. What could mean several things is
+    // the mistake to tell, and not that the next line can't use it
+    if let Node::Choice { options, .. } = node {
+        let made = made_local(vm, options.first()?)?;
+        return options.iter().all(|option| made_local(vm, option) == Some(made)).then_some(made);
+    }
     let Node::Call { def, args } = node else { return None };
     let hole = vm.world.defs[*def].elems.iter().find_map(|e| match e {
         Elem::Hole { name, kind: Kind::Local } => Some(name),

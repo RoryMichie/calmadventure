@@ -34,8 +34,10 @@ The number at the left of a line is the position of the instruction, counted in 
 *** Where the kernel went
 The routine was written with `-=`, which is not in the listing. It is a pattern in the kernel:
 ```from stdlib/kernel.cai
-def at assignment: (where: closure) -= (amount) = @poke(@address-of(where), @subtract(where, amount))
+def at assignment: (where: closure once) -= (amount) = @poke(@address-of(where), @subtract(where, amount))
 ```
+The body has `where` in it twice, so the code in that hole is run twice. The word `once` is for when that would matter: in `a random gauge's pressure -= 1`, one gauge is picked before anything else happens, and is then used both times. Nothing here is random, so it makes no difference.
+
 CAVM could have called that pattern each time `leak` was run, just as the start of play calls `leak`. Instead it put the meaning of the pattern straight into the routine, with `pressure` in place of `where` and 1 in place of `amount`. It does this for small patterns in the library, because calling a pattern takes longer than doing the subtraction.
 
 The game's own routines are always called, and never replaced in this way. If something goes wrong inside `leak`, the error message can then say so.

@@ -82,13 +82,15 @@ def in described at clause: (what: closure described after postfix) (more: closu
 
 // All of those as a list, or one at a time.
 
-def in each-of: (what: closure described) = whatever fits what
+// A "once" hole has whatever is random in it picked once, before anything is
+// tested, so that all of them are compared with the same one.
+def in each-of: (what: closure once described) = whatever fits what
 def in each-of: (what: extreme) = what
 
 // Those with the most or the least of something: all lamps with the highest
 // worth. There is more than one if several have the same.
-def in extreme: (what: closure described) with the highest (which: property) = most of (whatever fits what) by which
-def in extreme: (what: closure described) with the lowest (which: property) = least of (whatever fits what) by which
+def in extreme: (what: closure once described) with the highest (which: property) = most of (whatever fits what) by which
+def in extreme: (what: closure once described) with the lowest (which: property) = least of (whatever fits what) by which
 // What has none of it can't have the most or the least.
 def most of (items) by (which) = the most of those in items having which by which
 def least of (items) by (which) = the least of those in items having which by which
@@ -105,8 +107,8 @@ def at call: a/an/some/any random (what: extreme) = one of what
 
 // The one that there is: the lamp in the attic. It's a mistake if there isn't
 // one, or if there are more. Something of that name goes before this.
-def at postfix: the (what: closure described up to postfix) = only one of (whatever fits what)
-def at call: the (what: closure described after postfix) = only one of (whatever fits what)
+def at postfix: the (what: closure once described up to postfix) = only one of (whatever fits what)
+def at call: the (what: closure once described after postfix) = only one of (whatever fits what)
 def at call: the (what: extreme) = only one of what
 def only one of (items) {
   if items is empty {
@@ -142,8 +144,8 @@ def in chosen at primary: (article: some) random (what: closure qualified) or (m
 def in chosen at postfix: (what: closure chosen up to postfix) (more: closure trait up to postfix) = @and(what, more)
 def in chosen at clause: (what: closure chosen) (more: closure trait after postfix) = @and(what, more)
 def in chosen at clause: (what: closure chosen after postfix) (more: closure trait up to postfix) = @and(what, more)
-def at postfix: (what: closure chosen up to postfix) = one of (whatever fits what)
-def at call: (what: closure chosen after postfix) = one of (whatever fits what)
+def at postfix: (what: closure once chosen up to postfix) = one of (whatever fits what)
+def at call: (what: closure once chosen after postfix) = one of (whatever fits what)
 def one of (items) {
   if items is empty, @panic("there is nothing here that fits, so none can be picked at random")
   random item of items
@@ -164,7 +166,7 @@ def no telling which = @panic("this could be about any of several objects, and a
 // about the class: "A dog is an item" and "a dog is fierce". A description on
 // the next line is then of that.
 
-def at comparison: (what: closure indefinite) (fact: closure its phrase using what) = @fact(there is one that fits (what and fact), {
+def at comparison: (what: closure once indefinite) (fact: closure its phrase using what) = @fact(there is one that fits (what and fact), {
   let meant be @assert(what)
   @with-item(meant, fact)
   @set-it(meant)
@@ -174,12 +176,12 @@ def at comparison: (what: closure indefinite) (fact: closure its phrase using wh
 // it is made true of each of them. If there are none, "every" is true. The
 // ones with "all" have a verb, as "all items" is a list if there is none.
 
-def at comparison: every/each (what: closure described) (fact: closure its phrase) = fact is so of (whatever fits what)
-def at comparison: all (what: closure described) are (fact: closure past phrase) = fact is so of (whatever fits what)
-def at comparison: all (what: closure described) are not (fact: closure past phrase) = (not fact) is so of (whatever fits what)
+def at comparison: every/each (what: closure once described) (fact: closure its phrase) = fact is so of (whatever fits what)
+def at comparison: all (what: closure once described) are (fact: closure past phrase) = fact is so of (whatever fits what)
+def at comparison: all (what: closure once described) are not (fact: closure past phrase) = (not fact) is so of (whatever fits what)
 def at comparison: all (what: closure described) are (kind: class) = (@item() is a kind) is so of (whatever fits what)
 def at comparison: all (what: closure described) are not (kind: class) = (not @item() is a kind) is so of (whatever fits what)
-def at comparison: no (what: closure described) (fact: closure its phrase) = there is none that fits (what and fact)
+def at comparison: no (what: closure once described) (fact: closure its phrase) = there is none that fits (what and fact)
 def at comparison: (fact: closure) is so of (items) = @fact(@equal(@find-item(items, {not fact}), nothing), each of items as one, @with-item(one, fact))
 
 // Or of those that are named: the torch and the lamp are lit. It has to be
@@ -198,9 +200,9 @@ def at comparison: (who: several) are not (fact: closure past phrase) = (not fac
 def at comparison: (who: several) are (kind: class) = (@item() is a kind) is so of only objects of who
 def at comparison: (who: several) are not (kind: class) = (not @item() is a kind) is so of only objects of who
 
-def at comparison: there is (what: closure indefinite) = there is one that fits what
-def at comparison: there are (what: closure described) = there is one that fits what
-def at comparison: there is no (what: closure described) = there is none that fits what
+def at comparison: there is (what: closure once indefinite) = there is one that fits what
+def at comparison: there are (what: closure once described) = there is one that fits what
+def at comparison: there is no (what: closure once described) = there is none that fits what
 def at comparison: (x) exists = @is-instance(x, entity)
 def at comparison: (x) is (what: closure indefinite) = @fact(@with-item(x, what))
 def at comparison: (items) contains (what: closure indefinite) = there is one of items where @closure(what)

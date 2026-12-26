@@ -115,7 +115,7 @@ fn still_run(node: Rc<Node>) -> Rc<Node> {
 }
 
 /// The names of the holes some code uses.
-fn names_in(node: &Node, names: &mut Vec<Name>) {
+pub fn names_in(node: &Node, names: &mut Vec<Name>) {
     match node {
         Node::Local(name) | Node::Packet(name) | Node::Passed(name) | Node::Place(name) => names.push(*name),
         Node::Call { args, .. } => args.iter().for_each(|(_, Arg::Run(n) | Arg::Unrun(n))| names_in(n, names)),

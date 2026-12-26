@@ -104,6 +104,7 @@ A hole is `(name)`, or `(name: kind)`. The kinds:
 * `list` and `object`: a value that has to be a list, or has to be an object. This is only needed where what the pattern means doesn't show it: see "Which reading wins".
 * `closure`: code, handed over as a closure and not run first. `closure <group>` is the same for any group.
 * `about <group>`: only what has something to do with `it`, or with a name from the hole after `using`. A routine that uses `it` counts, as `depends.rs` looks through those. This is how an `and` knows whether it is still in a condition.
+* `closure once`: the same, but anything random in the code is picked first, and once. `a random lamp's worth += 1` has to find that worth and then change it, which would otherwise be for two different lamps. It is only for parts of what is in the hole, as the whole of it still has to be code. What is about the item being tested isn't picked first, and nor is anything in braces.
 * `question`: code that takes in as much as it can, `and` included.
 * a group's name: anything matching that group. `many <group>` is a list of them.
 * a scope's name: one of the objects in that scope.
@@ -345,6 +346,8 @@ As values, `all`, `each` and `every` are one pattern, and `some` is that with an
 The words before a condition are one group, `whereby`: `where`, `whose`, `for which`, `that is` and `that are`. They all mean the same, so anything that takes one takes them all. `whose worth > 3` with nothing joined to it is read by a shorter pattern, `closure whose phrase`, which is also what lets a fact come after it: `every lamp whose worth > 3 is lit`.
 
 A condition can have an `and` or an `or` in it, as long as what is after that is about the item too. In `there is a lamp whose worth > 3 and Bob is asleep`, Bob is no part of the lamp's condition. This is the same whatever the list is for. `gates where it is shut and the player holds the key` is all one condition if `holds the key` is defined with `its` or `it`. In round brackets, anything can be in a condition.
+
+Something random in a condition is picked once, and every item is tested with that: `lamps whose worth > a random lamp's worth`, `all lamps in a random room`. In braces, it is picked again for each: `L where it > {a random number from 1 to 6}`. A routine of your own that picks something counts, as does one that takes the first of a list. The holes that descriptions of a list go in are `closure once` for this.
 
 Kinds can be joined too, in the group `sorts-of`. `lit lamps and vases in the den` has the lit lamps and all of the vases, as an adjective is part of its own kind, and only what is in the den, as that comes after them all. `and` and `or` are the same there, since nothing is both a lamp and a vase.
 

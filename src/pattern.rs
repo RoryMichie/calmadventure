@@ -125,6 +125,7 @@ pub fn parse_kind(text: &str, levels: &Levels) -> Result<Kind, String> {
         found
     };
     let mut unrun = take("closure");
+    let once = take("once");
     let private = take("private");
     let kept = take("kept");
     let past = take("past");
@@ -185,7 +186,7 @@ pub fn parse_kind(text: &str, levels: &Levels) -> Result<Kind, String> {
         "do" => Kind::Do,
         "done" => Kind::Done,
         "quality" => Kind::Quality,
-        _ => Kind::Group { group: group.into(), unrun, binding, many, knowing, private, its, becoming, past, whose, denied, kept, question, each, wants },
+        _ => Kind::Group { group: group.into(), unrun, binding, many, knowing, private, its, becoming, past, whose, denied, kept, once, question, each, wants },
     })
 }
 

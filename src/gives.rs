@@ -365,6 +365,21 @@ impl Vm {
         let is_object = |vm: &mut Vm, i: &usize| args.get(*i).is_some_and(|(_, Arg::Run(node) | Arg::Unrun(node))| vm.code_gives(node) == Gives::OBJECT);
         sides.iter().filter(|i| is_object(self, i)).count() as u32
     }
+
+    /// The same for some code in braces that is only tested, and so is
+    /// always true. In a condition it is meant to be run: L where {it > 1}.
+    pub fn code_doubts(&mut self, index: usize, args: &[(Name, Arg)]) -> u32 {
+        let is_code = |vm: &Vm, node: &Node| match node {
+            Node::Call { def, .. } => {
+                let def = &vm.world.defs[*def];
+                &*def.group == "phrase" && matches!(def.elems.first(), Some(Elem::Literal(text)) if text.first() == Some(&('{' as Sym)))
+            }
+            _ => false,
+        };
+        let [(name, Arg::Unrun(node))] = args else { return 0 };
+        let is_only_run = |node: &Node| matches!(node, Node::Host { name: HostCall::Run, args } if matches!(args[..], [ref arg] if **arg == Node::Local(*name)));
+        (is_code(self, node) && self.meaning(index).is_some_and(|node| is_only_run(&node))) as u32
+    }
 }
 
 /// The holes that are a side of the "and" or the "or" that a pattern is.

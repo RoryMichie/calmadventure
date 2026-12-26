@@ -257,7 +257,7 @@ def at call: each of (items) as (item: fresh) (body: tail using item) = @map(ite
 // one test is inside another.
 // "List" is so that this isn't for one thing. In "a random lamp where lit",
 // it is the lamps that are narrowed, and then one of them is picked.
-def at narrowing: (items: list) (by: whereby) (test: closure test question) = chosen items by test
+def at narrowing: (items: list) (by: whereby) (test: closure once test question) = chosen items by test
 // All that can come before a condition. They mean the same.
 def in whereby: where/whose
 def in whereby: for which
@@ -267,10 +267,10 @@ def chosen (items) by (test: closure) = @filter(items, test)
 // they can be used wherever a routine can, and that is tighter than "where".
 // So each needs a pattern that has it. One of a story's own that is at
 // gathering doesn't: def at gathering: average of (items)
-def at narrowing: count of (items: phrase up to infix) (by: whereby) (test: closure test question) = count of (chosen items by test)
-def at narrowing: first of (items: phrase up to infix) (by: whereby) (test: closure test question) = first of (chosen items by test)
-def at narrowing: last of (items: phrase up to infix) (by: whereby) (test: closure test question) = last of (chosen items by test)
-def at narrowing: random item of (items: phrase up to infix) (by: whereby) (test: closure test question) = random item of (chosen items by test)
+def at narrowing: count of (items: phrase up to infix) (by: whereby) (test: closure once test question) = count of (chosen items by test)
+def at narrowing: first of (items: phrase up to infix) (by: whereby) (test: closure once test question) = first of (chosen items by test)
+def at narrowing: last of (items: phrase up to infix) (by: whereby) (test: closure once test question) = last of (chosen items by test)
+def at narrowing: random item of (items: phrase up to infix) (by: whereby) (test: closure once test question) = random item of (chosen items by test)
 // All of L is L, for when that reads better: some of the letters
 def at call: all/each/every of (items) = members of items
 def at call: some of (items) = at least one of members of items
@@ -291,6 +291,13 @@ def those in (items) = members of items
 // two conditions, and only the first is the lamp's. In brackets, anything goes.
 def in test at and: (x: closure test) and (y: closure about test using x) = @and(x, y)
 def in test at or: (x: closure private test) or (y: closure private about test) = @or(x, y)
+def in test at primary: ((inside: closure bracketed)) = @run(inside)
+// In braces, what is random is picked again for each item
+def in test at primary: {(inside: closure bracketed)} = @run(inside)
+def in bracketed at and: (x: closure bracketed) and (y: closure bracketed using x) = @and(x, y)
+def in bracketed at or: (x: closure private bracketed) or (y: closure private bracketed) = @or(x, y)
+def in bracketed at not: not (x: closure private bracketed) = @not(x)
+def in bracketed at comparison: (fact: closure test up to comparison) = @run(fact)
 def in test at not: not (x: closure private test) = @not(x)
 def in test at comparison: (fact: closure plain-test) = @run(fact)
 def in plain-test at comparison: (fact: closure phrase up to comparison) = @run(fact)
@@ -334,8 +341,8 @@ def at comparison: (name: variable) is a (type: value-type) = @fact(@contains(ty
 
 // Changing what a variable or a property is
 
-def at assignment: (where: closure) += (amount) = @poke(@address-of(where), @add(where, amount))
-def at assignment: (where: closure) -= (amount) = @poke(@address-of(where), @subtract(where, amount))
+def at assignment: (where: closure once) += (amount) = @poke(@address-of(where), @add(where, amount))
+def at assignment: (where: closure once) -= (amount) = @poke(@address-of(where), @subtract(where, amount))
 def at statement: put (value) at the front of (where: closure) = @prepend(@address-of(where), value)
 def at statement: put (value) at the end of (where: closure) = @append(@address-of(where), value)
 def at statement: add (value) to (where: closure) = @append(@address-of(where), value)

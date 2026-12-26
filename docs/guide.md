@@ -401,6 +401,8 @@ An `and` goes on with the condition if what comes after it is about the item too
 
 After `count of`, `first of`, `last of`, `random item of`, and the likes of `total worth of`, a class can be described without `all`: `count of flipped cards`, `total worth of cards in the den`. What comes after is done to the result, so `count of flipped cards + 1` is one more than there are. The first four can also have any list there with a condition: `count of L where it > 3`.
 
+Something random in a condition is picked once for the whole list, so `cards whose worth > a random card's worth` compares them all with the same card. For a new one each time, put it in braces: `cards whose worth > {a random number from 1 to 13}`.
+
 A condition goes on as far as it makes sense. An adjective can't be more or less than anything, and nor can a comparison, so `count of cards where flipped > 2` and `count of cards where worth > 3 > 2` both compare the count with 2. Arithmetic does make sense there: `count of cards where worth > 3 + 1` is about cards worth more than 4. For one more than the count, write `(count of cards where worth > 3) + 1`.
 
 To have a routine of your own take a list with a condition, define it at the level `gathering`. It then doesn't need brackets round the list, but does need them round itself in `L without (average of M)`:
