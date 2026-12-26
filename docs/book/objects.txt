@@ -21,7 +21,7 @@ say the Wren's fuel
 ```
 The second line declares two properties, and the third makes an object. The words "is an entity" say what sort of object it is. An `entity` is the most general sort there is, and the next section is about the others.
 
-After that, `the Wren's hull` can be used wherever a variable can. It can be set with `is`, changed with `-=`, printed, and tested in a condition. Programmers who prefer a dot can write `Wren.hull`, which means the same.
+After that, `the Wren's hull` can be used wherever a variable can. It can be set with `is`, changed with `-=`, printed, and tested in a condition. There are two other ways to write it, `the hull of the Wren` and `Wren.hull`, which mean the same. This book uses the first form throughout, but choose whichever reads best.
 
 The word "the" is ignored when CAVM looks up a name, so `Wren` and `the Wren` are the same object. It does matter in the line that makes the object, because the library uses that line to decide what to print. This object was introduced as "The Wren", so in text it is "the Wren", or "a Wren" where that fits better. A person called Ada would be introduced as `Ada is a person`, and would always be plain "Ada".
 
@@ -517,4 +517,6 @@ The Gannet is 771.
 The Heron is 973.
 The Shrike is 499.
 ```
+In a version of `initialize`, the word `its` refers to the object that is being set up, so `its call sign` is the call sign of x.
+
 If the line had said `a ship's call sign is a random number from 100 to 999`, one number would have been picked while the game was compiled, and every ship would have had the same one. Here a number is picked for each ship, the Petrel included, and it is picked anew each time the game is played.

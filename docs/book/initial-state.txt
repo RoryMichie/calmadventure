@@ -1,5 +1,5 @@
-** Initial State of the CAVM
-It's odd to say where the "compiler" ends and the VM begins, because as we mentioned, CAVM doesn't necessarily know anything about why it is running what it is. In fact, when it is initialized it understands only how to emit opcodes and define new patterns.
+** Initial State of CAVM
+Most languages have a compiler, which understands the source code, and a separate program that runs the result. CAVM does both, and when it starts it knows very little about either. It can carry out opcodes, and it can be told about new patterns. Everything else in the language is made from those two abilities, and this chapter shows how.
 
 An opcode is one of the machine's own instructions, such as `@add`, which adds two numbers, or `@print-line`, which prints a line of text. In source code an opcode is written with an @, its name, and its operands in round brackets, as in `@add(2, 2)`.
 
@@ -39,11 +39,11 @@ A newly initialized CAVM, then, understands the following and nothing else:
 * A # followed by a name is a metacharacter, which is a single symbol that no player can type. The start of play, for example, is signalled by `#play-start`.
 * Some groups are consulted automatically, as `phrase` is to read ordinary code. At first all of these are empty.
 
-The next four sections describe CAVM's conventional stages of compilation: bootstrap, kernel, library, and game. Their boundaries are fuzzy, especially for the advanced user, who almost certainly doesn't fully abide by them. Briefly:
-1. Boot. First, you need to prepare CAVM to understand anything but simple patterns. Comments, quotes, and multiline patterns (or blocks) are given their shape, so that CAVM can tell where each of them ends. They have no meaning yet, and there is still no output.
-2. Kernel. Arguably part of Boot, but I personally find it requires an almost orthogonal kind of thinking. Mostly it is mapping primitive language features (like literals, control flow statements, operators, simple I/O operations like printing, and syntactic sugar) to opcodes.
-3. Library. Here, the first objects are declared, and the VM is informed how to process the metacharacters it receives from an interpreter, which signal such things as the start of play or a line that the player has typed. Command parsing is set up, the world model is governed by more structure (including certain class, relation, and action definitions), and high-level tools for designing the game are added.
-4. Game. With all our pattern blocks stacked up in great towers of logic and language, we can finally get to designing in earnest.
+A game is built up from there in four stages, and the next four sections describe one each:
+1. Boot. Comments, quotes and blocks are given their shape, so that CAVM can tell where each of them ends. A block is a group of lines in braces. None of these has a meaning yet.
+2. Kernel. The basic parts of a programming language are defined, mostly by giving an opcode a more convenient name. These include numbers, arithmetic, conditions, loops, and printing.
+3. Library. The first objects are declared, and CAVM is told what to do when play begins and when the player types a line. The library also has what most games will need, such as rooms, people, actions, and the usual commands.
+4. Game. The author uses all of this to write a game, and can add to it.
 
 CAVM itself has no notion of a stage. The kernel, the library and the game are all just files of source code, and a game chooses the first two by naming them in a `use` line. Boot is the only file with any special treatment: CAVM reads it before every game, whether the game asks or not.
 
@@ -214,7 +214,7 @@ In both cases, the last line of the full error message shows where the statement
 One other mistake is peculiar to new comments and new delimiters. A pattern in `whitespace` or `delimited` has an effect only on the lines below it, although other patterns can be used anywhere in the file. CAVM uses those two groups to divide the file into statements, and by the time it reaches the definition, it has already divided the lines above.
 
 ** Kernel
-After Boot, CAVM can find the end of a quote but not print one. The file kernel.cai supplies the meanings. It defines numbers, quotes, arithmetic, conditions, loops, variables and lists, in about 170 lines, most of which are a `def` that leads directly to an opcode. CAVM has more than a hundred opcodes, and the specification describes each of them. The purpose of the kernel is to give the most useful ones a pleasant way to be written.
+After Boot, CAVM can find the end of a quote but not print one. The file kernel.cai supplies the meanings. It defines numbers, quotes, arithmetic, conditions, loops, variables and lists. Without its comments it has fewer than two hundred lines, most of which are a `def` that leads directly to an opcode. CAVM has more than a hundred opcodes, and the specification describes each of them. The purpose of the kernel is to give the most useful ones a pleasant way to be written.
 
 A game does not have to use the kernel, and the best way to understand it is to do without. The following game defines just enough of a language to print two lines:
 ```cas
@@ -253,7 +253,7 @@ Every pattern has a precedence, called its level, which settles questions of thi
 * `clause`: phrases that add to what comes before them, such as `with`
 * `comparison`: facts, such as `x is 5` and `x > 5`
 * `not`, `and` and `or`: one level each, in that order
-* `assignment`: `+=` and `-=`
+* `assignment`: `=`, `+=` and `-=`
 * `statement`: whole statements, such as `say` and `if`
 
 A pattern with a tight level claims the words next to it before a pattern with a looser one does. If a definition does not give a level, CAVM chooses one. A pattern with the word `is` or `are` in it goes at `comparison`, as it is probably a fact, and for any other pattern the choice depends on the position of the holes. Since the pattern `say (value)` begins with a word, it was put at `call`, and since `(x) * (y)` begins with a hole, it was put at `infix`, which is looser. So `say` claimed the 2 first.
@@ -384,6 +384,18 @@ this can be tested, but not made true
 ```
 The `if` is correct, and the error is in the last line.
 
+The equals sign is the opposite case. It can make something true, but can't be used to test it. It is also at a looser level than `is`, which makes a difference when the value is itself a condition:
+```cas
+use kernel.cai
+water is 30
+tepid = water > 20 and water < 40
+if tepid, say "It is lukewarm."
+```
+```says
+It is lukewarm.
+```
+The variable `tepid` is set to whether both comparisons are true. With `is`, the third line would have needed brackets around everything after it, because `is` claims the words next to it before `and` does.
+
 *** Changing the kernel
 Nothing in the kernel is protected. A definition that begins with `replace def` takes the place of an existing one, and everything that relied on the old definition uses the new one instead. A game set entirely in a thunderstorm might begin:
 ```cas
@@ -399,7 +411,7 @@ The new definition does not need to give a level, since it takes on the level of
 ** The Standard Library and Alternatives
 Every game in the last section ran from its first line to its last and then stopped. The kernel has no way to wait for the player. A library adds one, along with whatever else its games are likely to have in common.
 
-The standard library is much the largest part of what comes with CA, at a little under two thousand lines with its comments. Most of that is about objects, which are the subject of the next chapter. This section is about the part that turns a program into a game: how a line gets from the player to the code that carries it out. It ends with the choice of library, since the standard one is not the only possibility.
+The standard library is much the largest part of what comes with CA, at about two thousand lines with its comments. Most of that is about objects, which are the subject of the next chapter. This section is about the part that turns a program into a game: how a line gets from the player to the code that carries it out. It ends with the choice of library, since the standard one is not the only possibility.
 
 *** Signals
 The program that a game is played in, such as Intfic, is called an interpreter. It shows what the game prints, and collects what the player types. When something happens that the game should know about, the interpreter sends CAVM a signal, which is a short piece of text containing a metacharacter. There are three:
@@ -432,10 +444,10 @@ In the last command, the player tried to start the game again by typing a signal
 It would be tedious to write `#command-start` and `#command-end` around every command. The next game writes them once, with a hole between them:
 ```cas
 use kernel.cai
-def in root: #command-start (line: closure order) #command-end = line
+def in root: #command-start (line: closure request) #command-end = line
 def in root: #misunderstood (report: symbol) = say "The bell ringer looks at you blankly."
-def in order: ring = say "Dong!"
-def in order: ring (n: digits) times {
+def in request: ring = say "Dong!"
+def in request: ring (n: digits) times {
   repeat @parse-number(n) times, say "Dong!"
 }
 ```
@@ -449,9 +461,9 @@ Dong!
 >say 5
 The bell ringer looks at you blankly.
 ```
-The hole is of the kind `order`, a group that the game has made up. Whatever the player types has to fit one of the patterns in that group. A new command needs only one more definition, and it can have holes of its own.
+The hole is of the kind `request`, a group that the game has made up. Whatever the player types has to fit one of the patterns in that group. A new command needs only one more definition, and it can have holes of its own.
 
-The last command shows that the player cannot use the language that the game is written in. The words `say 5` have a meaning in `phrase`, but nothing in `order` leads there, and so CAVM never considers it. A game that did want its players to write code, perhaps in order to test it, could allow that by adding a hole that takes a `phrase`.
+The last command shows that the player cannot use the language that the game is written in. The words `say 5` have a meaning in `phrase`, but nothing in `request` leads there, and so CAVM never considers it. A game that did want its players to write code, perhaps in order to test it, could allow that by adding a hole that takes a `phrase`.
 
 The standard library is arranged in the same way. Its group is called `command`, and the pattern in `root` is this:
 ```from stdlib/commands.cai
@@ -595,7 +607,7 @@ replace def complaint about (report) = "The dealer coughs politely."
 If that were saved as cards.cai, then a game beginning with `use cards.cai` would have the mini standard library, and cards as well.
 
 ** Games on Top of a Library
-The last of the four stages is the game itself. This section builds a small one, set in a bell tower, a few lines at a time. On the way it introduces three parts of the standard library that nearly every game uses: commands that mention objects, actions, and pronouns. Later chapters return to all of them.
+The last of the four stages is the game itself. This section builds a small one, set in a bell tower, a few lines at a time. On the way it introduces three parts of the standard library that nearly every game uses: commands that mention objects, actions, and pronouns. The examples in later chapters rely on all of them.
 
 *** Two kinds of time
 A game's source is run when it is compiled, and not when it is played. CAVM works through the file, carrying out each statement, and when it reaches the end it saves everything as it then stands: every object, every variable and every pattern. That is what a .cax file contains. Playing the game begins from there.
@@ -942,4 +954,4 @@ The first attempt failed, as it should. The last one succeeded, and the game beg
 
 The `ring out` routine doesn't have this problem, although it was given text from the player too. It puts `#ring` at the front itself, and the only pattern that begins with `#ring` accepts nothing but a tune. When a signal has to include something that the player typed, always begin it with a metacharacter of the game's choosing, and follow that with a hole that accepts no more than it needs to.
 
-That completes the tour of the CAVM's four stages. The next chapter is about the objects that we have been putting in belfries, and what else can be done with them.
+That completes the tour of the four stages. The next chapter is about the objects that we have been putting in belfries, and what else can be done with them.

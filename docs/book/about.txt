@@ -2,15 +2,21 @@
 I'm mainly writing for people who have some experience with Interactive Fiction. If you are new to the medium, or looking for a more thorough account of its history, I typically recommend this article:
 https://www.inform-fiction.org/manual/html/s46.html
 
-This guide presumes that you are using CalmAdventure through Intfic, the interactive fiction program in Lightspeed, which has an editor, an interpreter, and a debugger for it. Underneath, Intfic runs the application ca.exe, which is the authoritative version of CalmAdventure, and is just as happy on a command line.
-We don't really need another IF language. I like Inform7, I like Tads3, and I even like Inform6, despite its strange behaviour at times. So CA is more an indulgence than a real innovation, and I certainly won't attempt to claim otherwise.
-The main design impetus was to create a system more deeply interconnected than iF systems that have come before. The parser for commands, for example, is the very same one that helps compile your programs.
-As a partially related result, it is quite deranged, and allows you to create your own new language constructs. Then there is the CAVM, that you can call into using a variety of opcodes, and serves much the same purpose as the ZVM: the heart of a program.
+This guide presumes that you are using CalmAdventure, or CA for short, through Intfic, the interactive fiction program in Lightspeed. Intfic has an editor, an interpreter, and a debugger for it. Underneath, Intfic runs the application ca.exe, which can also be used by itself on a command line.
+We don't really need another language for interactive fiction. I like Inform 7, I like TADS 3, and I even like Inform 6, despite its strange behaviour at times. So CA is more an indulgence than a real innovation, and I certainly won't attempt to claim otherwise.
+The main aim was to have one parser do two jobs: it understands the commands that a player types, and it also reads the source code of the game. As a result, you can add to the language that you write in as easily as you can add a command. The program that does all of this is called CAVM. It compiles games and it plays them, and the instructions that it follows are called opcodes.
 
-Source files have the extension .cas; include files, say modules or small game parts, have extension .cai; and compiled files, which are compressed bytecode optimized for size, have extension .cax. Other than save files, those are what you're likely to come across when using CA.
-The object model is single inheritance. Ints, bools, lists, text templates, and a few other types are supported. A later chapter will discuss the VM in brief, however note that you can find a complete specification in this repository as well.
-In terms of standard libraries, there are two: the full package (stdlib.cai), including a world model, and the mini standard library (ministdlib.cai): a subset containing only "language features" so to speak. The mini standard library is best for the creation of weirder games that might not require rooms, but are still recognizably interactive fiction (I.E., with a command->output loop). Both add commands like quit, save, undo, and restart--these simply wrap their respective CAVM opcodes.
-I must give particular thanks to the developers of Inform6 and 7, in whose footsteps I have often followed while creating CA. CA is, in many ways, a synthesis of the ideals that made I6 and I7 nicest to work with for me.
+There are three kinds of file that you're likely to come across when using CA, other than saved games:
+* Source files have the extension .cas. This is where a game is written.
+* Include files have the extension .cai. These are pieces of source that other files can use, such as a library, or one part of a large game.
+* Compiled files have the extension .cax. These are for playing, and can't be edited.
+
+There are two standard libraries. The full one, stdlib.cai, has everything for a game that is set in a world of rooms and objects. The mini standard library, ministdlib.cai, is a part of the full one, and leaves the rooms out. It is best for weirder games, which might not take place anywhere, but in which the player still types commands and reads the replies. Both have commands such as quit, save, undo, and restart.
+
+Chapter 5 is about CAVM itself. A complete specification, with every opcode, is in the file docs/cavm.md of CA's repository:
+https://github.com/RoryMichie/calmadventure
+
+I must give particular thanks to the developers of Inform 6 and 7, in whose footsteps I have often followed while creating CA.
 
 ** Get Started Super Fast
 Blackjack is a card game for a player and a dealer, each of whom tries to collect cards worth as close to 21 as possible without going over. It isn't a typical piece of interactive fiction, but it makes a good first look at CA, since the rules are simple and the whole game takes about a hundred lines. If you have programmed before, you will probably be able to follow most of them:
@@ -72,6 +78,8 @@ def score of (holder) {
 Many languages have one operator for assignment and another for comparison. CA uses the word `is` for both. In the command for betting, the line `stake is n` is a statement, and sets the stake to n. In the command for drawing a card, `if stake is 0` is a condition, and tests whether the stake is 0.
 
 Something that can be true or false, such as the stake being 0, is called a fact. The same rule applies to the others: a fact written as a statement is made true, and a fact written as a condition is tested. "The lamp is in the kitchen" would move the lamp there, and "if the lamp is in the kitchen" would find out whether it was there already.
+
+If you are used to an equals sign, you can also write `stake = n`. That is only ever a statement. A line such as `if stake = 0` is an error, so an assignment can't be mistaken for a test.
 
 *** Commands
 The words `when typing` add a command that the player can type. The command for betting begins:

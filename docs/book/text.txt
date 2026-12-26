@@ -80,6 +80,8 @@ You sleep, more or less.
 Day 3. Slept badly.
 Day 3. Slept badly.
 ```
+The words `each of entries as entry` go through the list, and run the code after the comma once for each item, which it calls `entry`.
+
 The first entry has the wrong day. The list holds two templates, and each has `[day]` in it. When they are printed, both of them find that it is now day 3.
 
 The routine `text of` runs the code in a template at once, and returns plain text that will not change again:
@@ -146,7 +148,21 @@ Each of these is a different case:
 * The coffee was introduced with "Some", so it is "some coffee".
 * Juno was introduced with neither, and never has an article.
 * There is only one captain aboard, and "a captain" would sound as if there were others. Setting the `article` to "the" makes `[a x]` print "the" as well.
-* The twins are one object that stands for two people. Setting the pronouns to `plural` changes more than the pronouns: the article is "some", and the verbs will be plural too.
+* The twins are one object that stands for two people. Setting the pronouns to `plural` changes more than the pronouns: the article is "some", and the verbs will be plural too. In source code, `'s` is added to every name in the same way, so it is `the twins's` there, although the game prints "the twins'".
+
+An article can also be set for a whole class, and then every object in the class has it unless its own is different:
+```cas more
+starship is a subclass of entity
+the article of a starship is "the"
+The Heron is a starship
+The shuttle is a starship
+the shuttle's article is "a"
+when typing "look back", say "Behind us are [a Heron] and [a shuttle]."
+```
+```play
+>look back
+Behind us are the Heron and a shuttle.
+```
 
 *** Lists of names
 A list of objects can be printed in two ways. In brackets by itself, it is printed as names without articles. With the word `listed` after it, each name has the article that `[a x]` would give it:
