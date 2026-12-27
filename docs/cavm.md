@@ -74,30 +74,30 @@ Built with `--release`.
 
 | Story | Source lines | File | Uncompressed | Bytecode | Instructions |
 | --- | --- | --- | --- | --- | --- |
-| `guess.cas`, with `ministdlib.cai` | 28 | 3.1 KB | 14.9 KB | 2.7 KB | 1,271 |
-| `bedroom.cas` | 13 | 6.6 KB | 35.6 KB | 10.9 KB | 4,922 |
-| `house.cas` | 70 | 7.4 KB | 37.9 KB | 12.0 KB | 5,409 |
-| `blackjack.cas` | 98 | 8.5 KB | 40.3 KB | 12.4 KB | 5,638 |
-| Generated, 100 rooms, 577 objects | 1,504 | 11 KB | | | |
+| `guess.cas`, with `ministdlib.cai` | 28 | 3.3 KB | 17.4 KB | 2.9 KB | 1,373 |
+| `bedroom.cas` | 13 | 7.3 KB | 37.5 KB | 12.6 KB | 5,816 |
+| `house.cas` | 70 | 8.0 KB | 39.8 KB | 13.7 KB | 6,315 |
+| `blackjack.cas` | 98 | 9.1 KB | 42.2 KB | 14.1 KB | 6,538 |
+| Generated, 100 rooms, 577 objects | 1,504 | 12 KB | | | |
 
-The standard library accounts for about 6 KB, and the small one for about 2.5 KB. The generated story is repetitive, so it compresses unusually well. A save contains the whole state, code included: 10 KB for `house.cas`.
+The standard library accounts for about 7 KB, and the small one for about 2.5 KB. The generated story is repetitive, so it compresses unusually well. A save contains the whole state, code included: 10 KB for `house.cas`.
 
 ### Instruction frequency
 
-Static counts in `house.cas`. Core opcodes are 59% of the total, and 84 of them all occur.
+Static counts in `house.cas`. Core opcodes are 61% of the total, and 92 of them all occur.
 
 | Opcode | Share |
 | --- | --- |
-| `variable` | 9.1% |
-| `value` | 8.4% |
-| `object` | 7.2% |
-| `hole` | 6.5% |
-| `fact` | 5.4% |
-| `call` | 5.3% |
-| `later` | 4.4% |
-| `once` | 4.2% |
-| `property-address` | 3.5% |
-| `nothing` | 3.4% |
+| `variable` | 8.4% |
+| `value` | 8.0% |
+| `object` | 7.1% |
+| `hole` | 6.8% |
+| `call` | 6.5% |
+| `later` | 4.7% |
+| `once` | 4.7% |
+| `fact` | 4.4% |
+| `closure` | 4.0% |
+| `property-address` | 3.2% |
 
 ### Speed
 
@@ -142,8 +142,8 @@ The standard library isn't compiled with each story. `build.rs` does it once, wh
 
 * The image is only used if the `use` is the first thing in the story, and none of the library's files is beside it. Otherwise the source is read.
 * `ca image mylib.cai` writes the image of another library to `mylib.image`, which is used in the same way. It has a hash of the build of `ca` that made it, and of each file that was read or looked for. If any is different, it is made again when it is next wanted.
-* A story can change what the library's own code means, by adding a pattern or a name that could be read there. Each pattern, name, verb and scope that is added is looked for in the text of the library's bodies, and a body that could have it is matched again from source. If it then comes to something else, or a definition was replaced, all of the library is checked again for what is told and can only be asked.
-* Anything new that matching can depend on has to be reported in the same way, by one of the `adding_` functions in `library.rs`. Forgetting that gives no error, only a story that does the wrong thing.
+* A story can change what the library's own code means, by adding a pattern or a name that could be read there. Each pattern, name, verb and scope that is added is looked for in the text of the library's bodies, and a body that could have it is matched again from source. What a definition gives is part of how those that use it are read, so the same is done for all that use it, however far off. When a definition is replaced, or a property becomes an adjective, it is also done for all that could use any of those. If a body then comes to something else, or a definition was replaced, all of the library is checked again for what is told and can only be asked.
+* Anything new that matching can depend on has to be reported in the same way, by one of the `adding_` functions in `library.rs`, or those beside them. Forgetting that gives no error, only a story that does the wrong thing.
 
 `collide` is there to find that. It makes stories whose definitions use the library's own words, compiles each with the image and without, and compares everything they come to. Run it after any change to the matcher, or to what can be declared. The second number is a seed:
 

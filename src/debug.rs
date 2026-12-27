@@ -40,7 +40,7 @@
 use crate::code::*;
 use crate::describe::{cut, Describer};
 use crate::file::is_same;
-use crate::matcher::{best, find_choice, plain_name, settled, Matcher, Reading};
+use crate::matcher::{best, calls, find_choice, plain_name, settled, Matcher, Reading};
 use crate::pattern::char_of;
 use crate::play::Game;
 use crate::trace::{Did, Event};
@@ -932,31 +932,6 @@ fn holes(world: &World, index: usize) -> impl Iterator<Item = (&str, &Kind)> {
 
 fn kind(world: &World, index: usize, hole: usize) -> Option<&Kind> {
     holes(world, index).nth(hole).map(|(_, kind)| kind)
-}
-
-/// Each definition some code calls, once.
-fn calls(node: &Node, found: &mut Vec<usize>) {
-    match node {
-        Node::Literal(value) => value_calls(value, found),
-        Node::Call { def, args } => {
-            if !found.contains(def) {
-                found.push(*def);
-            }
-            args.iter().for_each(|(_, Arg::Run(node) | Arg::Unrun(node))| calls(node, found));
-        }
-        Node::Host { args: nodes, .. } | Node::Block(nodes) | Node::List(nodes) => nodes.iter().for_each(|n| calls(n, found)),
-        Node::Named(_, inner) | Node::Deferred(_, inner) | Node::Let(_, inner) | Node::Line(_, inner) => calls(inner, found),
-        Node::Packed(inner) | Node::Again(inner) | Node::Later(inner) | Node::Once(inner) => calls(inner, found),
-        _ => {}
-    }
-}
-
-fn value_calls(value: &Value, found: &mut Vec<usize>) {
-    match value {
-        Value::Code(code) => calls(&code.read(None), found),
-        Value::Quote { parts: items, .. } | Value::List(items) => items.iter().for_each(|v| value_calls(v, found)),
-        _ => {}
-    }
 }
 
 // The last turn

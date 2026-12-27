@@ -17,7 +17,7 @@
 use crate::english;
 use crate::file::Shelf;
 use crate::heads::letters;
-use crate::matcher::plural_of;
+use crate::matcher::{calls, plural_of};
 use crate::pattern::{char_of, lower};
 use crate::source::LIBRARY;
 use crate::vm::{Vm, RELATING};
@@ -123,6 +123,8 @@ struct Image<'a> {
     nodes: Vec<&'a [u8]>,
     /// Those matched before the story had anything to do with it.
     early: Vec<bool>,
+    /// The definitions that use each one in what they mean.
+    users: Vec<Vec<u32>>,
     /// The groups a body could come to look in.
     #[serde(borrow)]
     groups: Vec<&'a str>,
@@ -255,10 +257,17 @@ impl Library {
         if self.altered.get() { self.shelf.read(self.image.statements).unwrap_or_default() } else { Vec::new() }
     }
 
+    /// These could come to something else now, and so could what uses them,
+    /// however far off, as what one gives is part of how others are read.
+    /// Something else that only could use one isn't counted, as that would
+    /// often be the whole library.
     fn touch(&self, bodies: impl IntoIterator<Item = usize>) {
         let mut touched = self.touched.borrow_mut();
-        for body in bodies {
-            touched[body] = true;
+        let mut left: Vec<usize> = bodies.into_iter().collect();
+        while let Some(body) = left.pop() {
+            if !std::mem::replace(&mut touched[body], true) {
+                left.extend(self.image.users[body].iter().map(|user| *user as usize));
+            }
         }
     }
 
@@ -334,6 +343,17 @@ impl Library {
         }
     }
 
+    /// Those that use a definition of the library's, and those that use them,
+    /// and so on.
+    fn all_users(&self, index: usize) -> BTreeSet<usize> {
+        let mut found = BTreeSet::new();
+        let mut left = vec![index];
+        while let Some(users) = left.pop().map(|index| self.image.users.get(index)) {
+            left.extend(users.into_iter().flatten().map(|user| *user as usize).filter(|user| found.insert(*user)));
+        }
+        found
+    }
+
     fn scope(&self, name: &str) {
         if self.image.groups.contains(&name) {
             self.touch(0..self.texts.len());
@@ -346,6 +366,17 @@ impl Vm {
     pub(crate) fn adding_name(&self, name: &str) {
         if let Some(library) = &self.world.library {
             library.name(name);
+        }
+    }
+
+    /// A property there was already is only ever true or false now.
+    pub(crate) fn becoming_adjective(&self, name: &str) {
+        let Some(library) = &self.world.library else { return };
+        library.name(name);
+        let using: Vec<usize> = parts(name).first().map_or(&[][..], |word| library.with_word(word)).iter().map(|body| *body as usize).collect();
+        let users: BTreeSet<usize> = using.iter().flat_map(|index| library.all_users(*index)).chain(using.iter().copied()).collect();
+        for user in users {
+            library.pattern(&self.world.defs[user]);
         }
     }
 
@@ -374,6 +405,11 @@ impl Vm {
         // gives, which others are read by
         library.pattern(&self.world.defs[index]);
         library.pattern(new);
+        // and what gives what this does, however far off, which is part of
+        // how others are read too
+        for user in library.all_users(index) {
+            library.pattern(&self.world.defs[user]);
+        }
         if let Some(gone) = library.gone.borrow_mut().get_mut(index) {
             *gone = true;
             library.altered.set(true);
@@ -497,14 +533,29 @@ fn make(vm: &mut Vm, file: &str) -> Result<Vec<u8>, String> {
     let count = vm.world.defs.len();
     let early: Vec<bool> = vm.world.defs.iter().map(|def| def.compiled.borrow().is_some()).collect();
     let state = State { world: vm.world.clone(), unfit: vm.unfit.clone().unwrap_or_default(), next_cell: vm.next_cell, out: vm.out.clone() };
+    let mut users: Vec<Vec<u32>> = vec![Vec::new(); count];
     let pieces = Shelf::write(|| {
         // Written first, as matching the bodies changes the definitions
         let state = Shelf::piece(&state)?;
         let statements = Shelf::piece(&vm.statements)?;
         let mut nodes: Vec<Vec<u8>> = Vec::new();
         for (index, is_early) in early.iter().copied().enumerate() {
-            let is_source = matches!(vm.world.defs[index].body, Body::Source { .. });
-            let node = if is_source { Some(vm.compiled(index).ok()?) } else { None };
+            let def = vm.world.defs[index].clone();
+            let mut used = Vec::from_iter(def.when);
+            let node = match &def.body {
+                Body::Source { .. } => Some(vm.compiled(index).ok()?),
+                Body::Versions(versions) => {
+                    used.extend(versions);
+                    None
+                }
+                Body::Packet(_) => None,
+            };
+            if let Some(node) = &node {
+                calls(node, &mut used);
+            }
+            for def in used {
+                users.get_mut(def)?.push(index as u32);
+            }
             let is_kept = is_early || !vm.unkept.contains(&index);
             nodes.push(match node {
                 Some(node) if is_kept => Shelf::piece(&node)?,
@@ -533,6 +584,7 @@ fn make(vm: &mut Vm, file: &str) -> Result<Vec<u8>, String> {
         statements: &statements,
         nodes: nodes.iter().map(Vec::as_slice).collect(),
         early,
+        users,
         groups: groups.iter().map(|n| &**n).collect(),
         words: index.iter().map(|(word, bodies)| (word.as_str(), bodies.clone())).collect(),
     })

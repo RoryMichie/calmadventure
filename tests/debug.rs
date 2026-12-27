@@ -180,18 +180,8 @@ fn the_last_turn_can_be_gone_over() {
         assert_eq!(game.texts("turn"), ["working out what it means", "doing it"]);
         let said = game.0.turn("ask");
         let number = said.trim().strip_prefix("Hello, Viv. ").unwrap().to_string();
-        // A deployment is among the opcodes as well, so the same key can be
-        // met by many ways
-        fn all(game: &mut Debugging, key: &str, found: &mut HashMap<String, String>) {
-            for node in game.open(key) {
-                let key = node["key"].as_str().unwrap();
-                if found.insert(key.into(), node["text"].as_str().unwrap().into()).is_none() {
-                    all(game, key, found);
-                }
-            }
-        }
         let mut found = HashMap::new();
-        all(game, "turn", &mut found);
+        game.all("turn", &mut found);
         // The same answer was given again, and the dice fell the same way
         let has = |what: &dyn Fn(&str) -> bool| assert!(found.values().any(|text| what(text)), "{found:#?}");
         has(&|text| text == "@input, returned \"Viv\"");
@@ -215,7 +205,44 @@ fn the_last_turn_can_be_gone_over() {
     });
 }
 
+/// The chapter on the debugger has some of the log in it, with the lines of
+/// the library that it was at.
+#[test]
+fn the_book_has_the_log_as_it_is() {
+    with_stack(|| {
+        let chapter = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/book/machine.txt")).unwrap().replace("\r\n", "\n");
+        let (_, rest) = chapter.split_once("** The Debugger\n").unwrap();
+        let (_, rest) = rest.split_once("```cas\n").unwrap();
+        let (story, rest) = rest.split_once("```\n```play\n").unwrap();
+        let (played, rest) = rest.split_once("```\n").unwrap();
+        let mut game = Debugging::new(story, whole);
+        for line in played.lines().filter_map(|line| line.strip_prefix('>')) {
+            game.0.turn(line);
+        }
+        let mut found = HashMap::new();
+        game.all("turn", &mut found);
+        let told: Vec<&str> = rest.lines().filter(|line| line.contains(".cai line ")).collect();
+        assert!(told.len() > 5);
+        for line in told {
+            let what = line.rsplit_once(',').unwrap().0;
+            let near: Vec<&String> = found.values().filter(|text| text.starts_with(what)).collect();
+            assert!(near.iter().any(|text| *text == line), "the book has \"{line}\", and the log has {near:#?}");
+        }
+    });
+}
+
 impl Debugging {
+    /// Everything in the tree from a key. A deployment is among the opcodes
+    /// as well, so the same key can be met by many ways.
+    fn all(&mut self, key: &str, found: &mut HashMap<String, String>) {
+        for node in self.open(key) {
+            let key = node["key"].as_str().unwrap();
+            if found.insert(key.into(), node["text"].as_str().unwrap().into()).is_none() {
+                self.all(key, found);
+            }
+        }
+    }
+
     /// The texts on the way to what is found from a place.
     fn find(&mut self, from: &[&str], text: &str, nth: usize) -> Vec<String> {
         let among: Vec<Value> = self.open("root").iter().map(|node| node["key"].clone()).collect();

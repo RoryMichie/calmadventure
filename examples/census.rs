@@ -143,10 +143,10 @@ fn story(path: &str) {
 /// How long small pieces of code take, run many times over.
 fn speed() {
     let source = "use kernel.cai\nn is a number\nL is a list\ndef same (x) = x\ndef fib (x) {\n  if x < 2 {\n    x\n  } else {\n    (fib (x - 1)) + (fib (x - 2))\n  }\n}\n\
-        match in root: #t-empty = @while(n < 1000000, n += 1)\n\
-        match in root: #t-call = @while(n < 1000000, n is same (n + 1))\n\
-        match in root: #t-append = @while(n < 1000000, { add n to L\n n += 1 })\n\
-        match in root: #t-fib = n is fib 24\n";
+        def in root: #t-empty = @while(n < 1000000, n += 1)\n\
+        def in root: #t-call = @while(n < 1000000, n is same (n + 1))\n\
+        def in root: #t-append = @while(n < 1000000, { add n to L\n n += 1 })\n\
+        def in root: #t-fib = n is fib 24\n";
     let mut vm = Vm::default();
     vm.compile_text(source, "speed.cas").unwrap_or_else(|e| panic!("{}", e.join("\n")));
     let file = write_world(&pack(vm.world, true)).unwrap();

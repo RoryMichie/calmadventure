@@ -1874,6 +1874,31 @@ pub fn free_hole(node: &Node) -> Option<&Name> {
     }
 }
 
+/// Each definition some code calls, once.
+pub fn calls(node: &Node, found: &mut Vec<usize>) {
+    match node {
+        Node::Literal(value) => value_calls(value, found),
+        Node::Call { def, args } => {
+            if !found.contains(def) {
+                found.push(*def);
+            }
+            args.iter().for_each(|(_, Arg::Run(node) | Arg::Unrun(node))| calls(node, found));
+        }
+        Node::Host { args: nodes, .. } | Node::Block(nodes) | Node::List(nodes) => nodes.iter().for_each(|n| calls(n, found)),
+        Node::Named(_, inner) | Node::Deferred(_, inner) | Node::Let(_, inner) | Node::Line(_, inner) => calls(inner, found),
+        Node::Packed(inner) | Node::Again(inner) | Node::Later(inner) | Node::Once(inner) => calls(inner, found),
+        _ => {}
+    }
+}
+
+fn value_calls(value: &Value, found: &mut Vec<usize>) {
+    match value {
+        Value::Code(code) => calls(&code.read(None), found),
+        Value::Quote { parts: items, .. } | Value::List(items) => items.iter().for_each(|v| value_calls(v, found)),
+        _ => {}
+    }
+}
+
 /// The newest pattern used in some matched code, by number.
 fn newest(node: &Node) -> Option<usize> {
     match node {

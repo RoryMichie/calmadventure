@@ -539,6 +539,7 @@ impl Vm {
             DeclareProperty => {
                 let name = plain_name(&args.text(self)?);
                 let is_adjective = args.values.next().is_some_and(|value| self.truth(&value));
+                let was_known = self.world.names.contains_key(&name);
                 let made = match self.world.names.get(&name) {
                     Some(Entity::Property(id)) => Ok(Value::Property(*id)),
                     Some(_) => fault(format!("\"{name}\" is already something else, so it can't be a property too")),
@@ -556,7 +557,9 @@ impl Vm {
                     }
                 };
                 if let (true, Ok(Value::Property(id))) = (is_adjective, &made) {
-                    Rc::make_mut(&mut self.world.adjectives).insert(*id);
+                    if Rc::make_mut(&mut self.world.adjectives).insert(*id) && was_known {
+                        self.becoming_adjective(&self.world.properties[*id as usize]);
+                    }
                     self.forget_gives();
                 }
                 made

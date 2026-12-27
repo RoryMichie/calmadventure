@@ -60,6 +60,8 @@ fn bigger_games_come_to_the_same() {
 #[test]
 fn patterns_can_change_the_library() {
     changes(&["def at primary: holder's contents = [5]", "def at call: perform what by player on nothing and nothing = 5"]);
+    // What this changes is used by something without the words of it
+    assert_eq!(same(&["def at comparison: scope all-visible where (x) = x"]), 1);
     // These make the library ambiguous, and so are found in its own files
     assert_eq!(same(&["def at call: location of (x) = x", "def at primary: player = 5"]), 2);
 }
@@ -71,6 +73,15 @@ fn definitions_can_be_replaced() {
     assert_eq!(same(&["replace def first of (items) = 1 is 1", "replace def lowest of (items) = items"]), 0);
     // The kernel asks if a count is more than something, as no list is
     assert_eq!(same(&["replace def count of (items) = [1, 2]"]), 1);
+    // and so is what gives what it does, further off
+    let far = ["use stdlib.cai\nreplace def in tail: {(body: block)} = \"x\"", "use ministdlib.cai\nreplace def all instances of (class) = true"];
+    assert_eq!(same(&far), 2);
+}
+
+#[test]
+fn a_property_can_become_an_adjective() {
+    assert_eq!(same(&["pronouns is an adjective"]), 1);
+    assert_eq!(same(&["article is an adjective", "worth is a property\nworth is an adjective"]), 0);
 }
 
 #[test]
