@@ -27,11 +27,11 @@ def in text-part: [an (object: closure) (verb: verb)] = {indefinite name of obje
 def (x) needs an article = @is-instance(x, x) and not @proper(x)
 def definite name of (x) {
   @mention(x)
-  if x is player {"you"} else if x needs an article {@concat-text("the ", @name(x))} else {x}
+  if x is player {"you"} elif x needs an article {@concat-text("the ", @name(x))} else {x}
 }
 def indefinite name of (x) {
   @mention(x)
-  if x is player {"you"} else if x needs an article {@name(x) after usual article of x} else {x}
+  if x is player {"you"} elif x needs an article {@name(x) after usual article of x} else {x}
 }
 def usual article of (x) = if x's article is nothing and x is several {"some"} else {x's article}
 def (name) after (article) = @concat-text(article, " ", name)

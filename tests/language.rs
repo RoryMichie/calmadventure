@@ -2352,6 +2352,64 @@ fn text_can_depend_on_something() {
     assert!(error(&format!("{start}say \"yes[end if]\"")).contains("can't read this from \"[end if]"));
 }
 
+#[test]
+fn elif_is_else_if() {
+    for (code, wanted) in [
+        ("if n is 1, say \"a\" elif n is 2, say \"b\" elif n is 3, say \"c\" else say \"d\"", "a b c d"),
+        ("if n is 1 {say \"a\"} elif n is 2 {say \"b\"} elif n is 3 {say \"c\"} else {say \"d\"}", "a b c d"),
+        ("if n is 1, say \"a\" else if n is 2, say \"b\" elif n is 3, say \"c\" else say \"d\"", "a b c d"),
+        ("if n is 1, say \"a\" elif n is 2, say \"b\"", "a b"),
+        ("say \"[if n is 1, \"a\" elif n is 2, \"b\" else \"c\"]\"", "a b c c"),
+        ("say \"[if n is 1]a[elif n is 2]b[else if n is 3]c[else]d[end if]\"", "a b c d"),
+        ("say \"[if n is 1]a[elif n is 2]b[elif n is 3]c[end if].\"", "a. b. c. ."),
+        ("say (if n is 1 {\"a\"} elif n is 2 {\"b\"} else {\"c\"})", "a b c c"),
+    ] {
+        let said = says(&format!("for each n in 1 to 4 {{\n  {code}\n}}")).to_lowercase();
+        assert_eq!(said.split_whitespace().collect::<Vec<_>>().join(" "), wanted, "{code}");
+    }
+    // Only as many are tested as have to be, and each can return
+    let source = "asked is 0\ndef noting (x) {\n  asked += 1\n  x\n}\n\
+        def size of (n) {\n  if noting (n < 3) {\n    return \"small\"\n  } elif noting (n < 6) {\n    return \"middling\"\n  } elif noting (n < 9), return \"big\"\n  \"huge\"\n}\n\
+        say \"[size of 1] [asked], [size of 4] [asked], [size of 7] [asked], [size of 10] [asked]\"";
+    assert_eq!(says(source), "Small 1, middling 3, big 6, huge 9\n");
+    // A name that a test gives is for what follows it
+    let source = format!("{ROOM}lit is an adjective\nlamp is a subclass of item\nThe tin lamp is a lamp in the den\nthe tin lamp is lit\n\
+        if there is a lamp (called one) that is not lit, say \"[one] is out\"\nelif there is a lamp (called one) that is lit, say \"[one] is lit\"");
+    assert_eq!(says(&source), "Tin lamp is lit\n");
+    assert!(error("elif true, say 1").contains("can't read this from \"elif"));
+}
+
+#[test]
+fn else_can_begin_a_line() {
+    for code in [
+        "if n is 1 {\n  say \"a\"\n}\nelif n is 2 {\n  say \"b\"\n}\nelse {\n  say \"c\"\n}",
+        "if n is 1 {\n  say \"a\"\n}\nelse if n is 2 {\n  say \"b\"\n}\nelse {\n  say \"c\"\n}",
+        "if n is 1, say \"a\"\nelif n is 2, say \"b\"\nelse say \"c\"",
+        "if n is 1, say \"a\" // one\n\n  // and two\n\n  ELIF n is 2, say \"b\"   \n// the rest\n\telse say \"c\"",
+        "if n is 1 {\n  if n is 2, say \"z\"\n  else say \"a\"\n}\nelse {\n  if n is 2, say \"b\"\n  else say \"c\"\n}",
+        "say \"[if n is 1 {\"a\"}\n  elif n is 2 {\"b\"}\n  else {\"c\"}]\"",
+    ] {
+        // In a block, in a routine, and at the top level
+        let says = |source: String| says(&source).to_lowercase();
+        assert_eq!(says(format!("for each n in 1 to 3 {{\n{code}\n}}\nsay \"after\"")), "a\nb\nc\nafter\n", "{code}");
+        assert_eq!(says(format!("def try (n) {{\n{code}\n}}\ntry 1\ntry 2\ntry 3")), "a\nb\nc\n", "{code}");
+        assert_eq!(says(format!("n is 2\n{code}\nsay \"after\"")), "b\nafter\n", "{code}");
+    }
+    assert_eq!(says("def sign of (n) = if n < 0 {\"minus\"}\nelse {\"plus\"}\nsay sign of 3"), "plus\n");
+    // Only the whole word does, and it has to have an if
+    assert_eq!(says("elsewhere is 1\nif true, say 1\nelsewhere is 2\nsay elsewhere"), "1\n2\n");
+    let stray = error("say 1\nsay 2\nelse say 3");
+    assert!(stray.contains(":4: I can't read this from \"else say 3\""), "{stray}");
+    // A mistake on one line isn't put down to the next
+    let mistaken = error("if true, sya 1\nexamine is 5");
+    assert!(mistaken.contains(":2: I can't read this from \"sya 1\""), "{mistaken}");
+    let mistaken = error("if true {\n  say 1\n}\nelse {\n  sya 2\n}");
+    assert!(mistaken.contains(":6: I can't read this from \"sya 2\""), "{mistaken}");
+    // A story's own words can too
+    let source = "def in continuing: otherwise\ndef at statement: if (test: question) (body: tail) otherwise (other: branch) = @if(test, body, other)\nif false, say 1\notherwise say 2";
+    assert_eq!(says(source), "2\n");
+}
+
 /// Each way of asking for some of a class, with each condition, wherever it
 /// can go. A gap in this grid is a gap in the grammar.
 #[test]

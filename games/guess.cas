@@ -16,7 +16,7 @@ replace def introduction {
 when typing "[guess: number]" {
   if guess < secret {
     say "Higher."
-  } else if guess > secret {
+  } elif guess > secret {
     say "Lower."
   } else {
     say "That's it! Guesses: [turns]."

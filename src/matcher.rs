@@ -355,7 +355,31 @@ impl Matcher {
 
     // Moving over space
 
-    pub fn skip_blank(&mut self, vm: &mut Vm, mut pos: usize) -> usize {
+    /// Past any space, and past line ends too if the next line with anything
+    /// on it goes on with this one.
+    pub fn skip_blank(&mut self, vm: &mut Vm, pos: usize) -> usize {
+        let pos = self.skip_space(vm, pos);
+        if !self.is(pos, '\n') {
+            return pos;
+        }
+        let next = self.skip_lines(vm, pos);
+        if self.continues(vm, next) { next } else { pos }
+    }
+
+    /// Whether what is at `pos`, the start of a line, is in `continuing`,
+    /// as `else` is.
+    fn continues(&mut self, vm: &mut Vm, pos: usize) -> bool {
+        if !self.at(pos).is_some_and(|c| could_start(vm, "continuing", c)) {
+            return false;
+        }
+        // That a line doesn't begin with one is no mistake
+        let far = std::mem::take(&mut self.far);
+        let found = self.longest(vm, pos, "continuing").is_some();
+        self.far = far;
+        found
+    }
+
+    fn skip_space(&mut self, vm: &mut Vm, mut pos: usize) -> usize {
         loop {
             match self.at(pos) {
                 Some(c) if is_blank(c) => pos += 1,
@@ -370,7 +394,7 @@ impl Matcher {
 
     pub fn skip_lines(&mut self, vm: &mut Vm, mut pos: usize) -> usize {
         loop {
-            pos = self.skip_blank(vm, pos);
+            pos = self.skip_space(vm, pos);
             if !self.is(pos, '\n') {
                 return pos;
             }
@@ -383,7 +407,8 @@ impl Matcher {
     }
 
     /// The end of the statement at `pos`, without understanding it: the
-    /// first line end that no `delimited` pattern (a string, a block) covers.
+    /// first line end that no `delimited` pattern (a string, a block) covers
+    /// and that has nothing `continuing` (an `else`) after it.
     pub fn statement_end(&mut self, vm: &mut Vm, mut pos: usize, stop: Option<&[Sym]>) -> usize {
         loop {
             pos = self.skip_blank(vm, pos);

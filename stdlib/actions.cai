@@ -152,7 +152,7 @@ def needs a moment = @panic("this needs something that happens, such as taking t
 def keep (rule) with (act) at (stage) {
   if stage is "trying" {
     put rule at the front of act's trying-rules
-  } else if stage is "failing" {
+  } elif stage is "failing" {
     put rule at the front of act's failing-rules
   } else {
     put rule at the front of act's when-rules
@@ -306,7 +306,7 @@ def report (text) {
 }
 def report (mine) or (theirs) {
   if done as usual {
-    if actor is player {say mine} else if actor is visible {say theirs}
+    if actor is player {say mine} elif actor is visible {say theirs}
   }
 }
 

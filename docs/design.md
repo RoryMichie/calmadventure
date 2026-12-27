@@ -194,13 +194,14 @@ A level only limits holes that take ordinary code. A `question`, a `tail`, or a 
 
 ## Dividing up a file
 
-Most languages have a lexer, which knows what comments, strings and brackets are before anything else happens. Here those are patterns like any other, so the matcher has three groups that it uses for itself:
+Most languages have a lexer, which knows what comments, strings and brackets are before anything else happens. Here those are patterns like any other, so the matcher has four groups that it uses for itself:
 
 * `whitespace`: what counts as space, besides spaces and tabs. Wherever a pattern allows a space, anything in this group can be there too, and is ignored. Comments are the only one: `def in whitespace: //(text: rest)` in `boot.cai`.
 * `delimited`: what a statement can continue through. The compiler has to know where each statement ends before it can read any, and a statement ends at the first line end that isn't inside one of these. There are two, a block in braces and a quote.
+* `continuing`: what a line can begin with to go on with the statement above it. There can be empty lines and comments between them. There are two, `else` and `elif`, in `kernel.cai`.
 * `string`: a quote. The `delimited` patterns use it, and so does the check for whether two files are the same, since spacing counts inside quotes.
 
-To find the end of a statement, the compiler goes along it a character at a time. At each, it passes over any `whitespace`. If it is then at a line end, the statement is over. Otherwise it tries `delimited`: if something there matches, it goes to the end of that, and if not, on by one character. So with
+To find the end of a statement, the compiler goes along it a character at a time. At each, it passes over any `whitespace`. If it is then at a line end, the statement is over, unless the next line that isn't empty begins with something in `continuing`. Otherwise it tries `delimited`: if something there matches, it goes to the end of that, and if not, on by one character. So with
 
 ```
 when typing "wave" {
@@ -214,13 +215,13 @@ All that is used is where a match ends, so these are patterns with no body. Noth
 
 `braces`, `quotes` and `brackets` aren't special. They are helpers for what can be inside a block, a quote, and the square brackets in a quote. They are separate because different characters matter in each. They refer to each other, which is how the code in a quote's square brackets can have a quote of its own.
 
-All of these are in `boot.cai`, which is read before every story and explains them step by step.
+All of these but `continuing` are in `boot.cai`, which is read before every story and explains them step by step.
 
 A new kind of bracket or quote only needs to be in `delimited` if it can go over a line end, or have an unmatched brace or quotation mark in it.
 
 ## Order
 
-A file is read twice. The first pass takes in definitions, declared names and the files it uses; the second runs its statements in order. So patterns and names can be used before the line that makes them, and values can't. Patterns in `whitespace` and `delimited` count from the next line, since dividing a file into lines depends on them.
+A file is read twice. The first pass takes in definitions, declared names and the files it uses; the second runs its statements in order. So patterns and names can be used before the line that makes them, and values can't. Patterns in `whitespace`, `delimited` and `continuing` count from the next line, since dividing a file into lines depends on them.
 
 `use` ignores a file whose words have been read before, whatever its name, spacing or comments. A file is looked for beside the one using it, then in the standard library.
 
@@ -533,5 +534,5 @@ A closure can be examined without being run. `@find-triggers(condition, pointer)
 * Numbers are whole.
 * `act is taking` tests whether `act` is doing the taking, as `the guard is taking` does. To test which action a variable holds, put the action first: `taking is act`. To put one in a variable, say `act is the action taking`.
 * There are no doors, light, clothing or conversation in the library.
-* `else` goes on the line its `if` ends on.
+* A line that begins with the word `else` or `elif` is always part of the statement above it, so nothing whose name begins with either can be declared at the start of a line.
 * An error in the middle of a long block can name what was expected without saying which pattern wanted it.

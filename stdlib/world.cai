@@ -48,7 +48,7 @@ def (x) is under (place) {
   let holder be x's location
   if holder is nothing {
     false
-  } else if holder is place {
+  } elif holder is place {
     true
   } else {
     holder is under place
@@ -212,7 +212,7 @@ def things to take in (holder) = @flatten(each of (contents of holder that show)
 def things to take at (one) {
   if one is a gen-actor {
     empty list
-  } else if one is fixed or one is scenery {
+  } elif one is fixed or one is scenery {
     if one is see-through {things to take in one} else {empty list}
   } else {
     [one]

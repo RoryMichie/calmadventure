@@ -14,7 +14,7 @@ replace def obey (line) {
       notice objects of @closure(line)
       line
     }
-  } else if several is empty and not game over {
+  } elif several is empty and not game over {
     say "There is nothing to do that with."
   } else {
     take a turn to {do each of several}

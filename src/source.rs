@@ -2,7 +2,7 @@
 //! passes. The first pass takes in every definition and declared name, so
 //! that ordinary patterns and names can be used before the line that makes
 //! them. The second runs the statements in order. A definition that
-//! changes how text is divided up (`whitespace`, `delimited`) counts from the next
+//! changes how text is divided up (`whitespace`, `delimited`, `continuing`) counts from the next
 //! line, since finding the lines depends on it.
 
 use crate::heads::phrase;

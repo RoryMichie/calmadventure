@@ -46,7 +46,7 @@ def show hand = say "You have [cards in hand]: [score of hand]."
 when typing "bet [n: number]" {
   if stake > 0 {
     say "You're in the middle of a hand."
-  } else if n < 1 or n > chips {
+  } elif n < 1 or n > chips {
     say "You have [chips] chips to bet with."
   } else {
     stake is n
@@ -79,7 +79,7 @@ when typing "stand/stick" {
     say "The dealer has [cards in house]: [score of house]."
     if score of house > 21 or score of hand > score of house {
       finish "You win!" winning stake
-    } else if score of hand is score of house {
+    } elif score of hand is score of house {
       finish "It's a draw." winning 0
     } else {
       finish "You lose." winning -stake

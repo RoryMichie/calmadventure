@@ -146,7 +146,7 @@ def linking (x) to (y) by (how) = @fact(@contains(linked to x by how, y), {
 }, {
   if how holds many {
     @remove(@property-address(x, how), y)
-  } else if @contains(linked to x by how, y) {
+  } elif @contains(linked to x by how, y) {
     @poke(@property-address(x, how), nothing)
   }
 })
@@ -154,7 +154,7 @@ def linking (x) to (y) by (how) = @fact(@contains(linked to x by how, y), {
 def (how) holds many = @equal(@type(@peek(@property-address(nothing, how))), "list")
 def linked to (x) by (how) {
   let held be @peek(@property-address(x, how))
-  if held is nothing {[]} else if how holds many {held} else {[held]}
+  if held is nothing {[]} elif how holds many {held} else {[held]}
 }
 
 // What a link carries, if anything: the link from Leeds to York by roads is

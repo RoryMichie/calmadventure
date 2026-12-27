@@ -37,7 +37,7 @@ when someone examines {
 def describe inside (box) {
   if box is not see-through {
     say "[the box is] closed."
-  } else if things to notice in box {
+  } elif things to notice in box {
     say "In [the box] you can see [(things to notice in box) listed]."
   } else {
     say "[the box is] empty."
@@ -150,7 +150,7 @@ def leave by (there) {
 when something has gone and done as usual {
   if actor is player {
     player.look
-  } else if actor is visible {
+  } elif actor is visible {
     say "[the actor] arrives."
   }
 }

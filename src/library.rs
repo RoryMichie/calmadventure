@@ -499,7 +499,7 @@ impl Vm {
 /// Every group that reading a phrase could come to look in.
 fn reached(world: &World) -> BTreeSet<Name> {
     let mut found = BTreeSet::new();
-    let mut left: Vec<Name> = ["phrase", "tail", "declaration", "whitespace", "delimited", "string", "pronoun", RELATING[0], RELATING[1]].map(Name::from).to_vec();
+    let mut left: Vec<Name> = ["phrase", "tail", "declaration", "whitespace", "delimited", "continuing", "string", "pronoun", RELATING[0], RELATING[1]].map(Name::from).to_vec();
     while let Some(group) = left.pop() {
         if !found.insert(group) {
             continue;

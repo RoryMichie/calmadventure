@@ -108,7 +108,7 @@ CAVM has to work out that the `if` statement ends at the brace on the fifth line
 
 Boot makes this possible by adding two patterns to a group called `delimited`. One is a block, from its opening brace to its closing brace, and the other is a quote, from its opening mark to its closing mark. CAVM consults the group whenever it is looking for the end of a statement. It starts at the first character, and then repeats these steps:
 1. Skip any spaces and comments.
-2. If the line ends here, so does the statement.
+2. If the line ends here, so does the statement. The exception is when the next line begins with a word in the group `continuing`. The kernel puts `else` and `elif` in it, so that either can begin a line.
 3. If a block or a quote begins here, skip to the end of it.
 4. Otherwise, move forward by one character.
 

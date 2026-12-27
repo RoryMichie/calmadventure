@@ -130,7 +130,7 @@ def at call: the (what: extreme) = only one of what
 def only one of (items) {
   if items is empty {
     @panic("there is nothing here that fits, and the means there is one")
-  } else if count of items > 1 {
+  } elif count of items > 1 {
     @panic("the means there is only one, and these all fit: [items]")
   }
   first of items

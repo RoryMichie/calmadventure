@@ -100,6 +100,7 @@ def in order: [sticky random] = "sticky random" // any, and then always that
 // lists the first few of these.
 def in text-part-end: [end if]
 def in text-part-end: [else]
+def in text-part-end: [elif (test: closure question)]
 def in text-part-end: [else if (test: closure question)]
 def in text-part-end: [or]
 def in text-part-end: [only]
@@ -109,11 +110,13 @@ def in choices: (parts: many text-part)[or](rest: choices) = @concat-lists(@list
 def in text-part: [one of](memory: memory)(choices: choices)(order: order) = {chosen from choices, order, memory}
 def in text-part: [first time](memory: memory)(parts: many text-part)[only] = {if nothing said by memory, @template(parts)}
 
-// Text that depends on something: "[if gold > 3]Rich[else if gold > 0]Getting
-// by[else]Broke[end if]." It is tested each time the text is said.
+// Text that depends on something: "[if gold > 3]Rich[elif gold > 0]Getting
+// by[else]Broke[end if]." It is tested each time the text is said. "Else if"
+// means the same as "elif", here as in code.
 def in text-part: [if (test: closure question)](parts: many text-part)(other: otherwise) = {if test {@template(parts)} else {other}}
 def in otherwise: [end if] = ""
 def in otherwise: [else](parts: many text-part)[end if] = @template(parts)
+def in otherwise: [elif (test: closure question)](parts: many text-part)(other: otherwise) = {if test {@template(parts)} else {other}}
 def in otherwise: [else if (test: closure question)](parts: many text-part)(other: otherwise) = {if test {@template(parts)} else {other}}
 
 // What is remembered is a list. The first in it is which was said last, and
@@ -228,6 +231,13 @@ def at comparison: (fact: private denied closure) = @not(fact)
 
 def at statement: if (test: question) (body: tail using test) = @if(test, body)
 def at statement: if (test: question) (body: tail using test) else (other: branch) = @if(test, body, other)
+def at statement: if (test: question) (body: tail using test) (other: elif) = @if(test, body, other)
+def in elif: elif (test: closure question) (body: tail using test) = {@if(test, body)}
+def in elif: elif (test: closure question) (body: tail using test) else (other: branch) = {@if(test, body, other)}
+def in elif: elif (test: closure question) (body: tail using test) (other: elif) = {@if(test, body, other)}
+// A line that begins with one of these goes on with the statement above it
+def in continuing: else
+def in continuing: elif
 def at statement: unless (test: question) (body: tail) = @if(@not(test), body)
 def at statement: while (test: closure question) (body: tail using test) = @while(test, body)
 def stop = @stop()

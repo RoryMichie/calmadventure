@@ -68,7 +68,7 @@ def twice (n) = n * 2
 def sign of (n) {
 	if n < 0 {
 		"minus"
-	} else if n is 0 {
+	} elif n is 0 {
 		"zero"
 	} else {
 		"plus"
@@ -86,6 +86,8 @@ minus
 ```
 
 The body is one piece of code after `=`, or lines in braces. If the routine is used as an expression, the value of the last line is what it returns.
+
+An `if` can have any number of `elif`s, and an `else`. Each can go on the same line as what is before it, as above, or begin a line of its own. `else if` means the same as `elif`.
 
 A routine takes as little as it can: `twice 5 - 1` is `(twice 5) - 1`. Use brackets to give it more, as in `twice (5 - 1)`.
 
@@ -989,11 +991,11 @@ What goes at the end says how to choose:
 
 Each `[one of]` in your source keeps its own place, and there can be more brackets inside the choices.
 
-`[if]` is for text that depends on something. It takes any condition that `if` does, and has to have an `[end if]`. There can be any number of `[else if]`s, and an `[else]`:
+`[if]` is for text that depends on something. It takes any condition that `if` does, and has to have an `[end if]`. There can be any number of `[elif]`s, and an `[else]`:
 
 ```cas
 gold is 5
-purse is "You are [if gold > 3]rich[else if gold > 0]getting by[else]broke[end if]."
+purse is "You are [if gold > 3]rich[elif gold > 0]getting by[else]broke[end if]."
 
 say purse
 gold is 2
@@ -1641,10 +1643,11 @@ The game's own code has been read by the time it is played, so a new routine is 
 
 ### New quotes, brackets and comments
 
-These take two more groups, which are for finding where code ends and not what it means:
+There are three more groups for finding where code ends, and not what it means:
 
 * `whitespace` is what counts as space, such as a comment.
 * `delimited` is what a line can end inside without ending the statement, such as a block.
+* `continuing` is what a line can begin with to go on with the statement above it, such as `else`.
 
 This adds a quote that can go over several lines, and a comment that can go in the middle of one:
 

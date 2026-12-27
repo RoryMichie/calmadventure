@@ -76,7 +76,7 @@ pub fn fault<T>(message: impl Into<String>) -> Result<T, Signal> {
 pub const RELATING: [&str; 2] = ["relating", "unrelating"];
 
 /// Groups that may be empty: those the VM looks in by name, and those above.
-const KNOWN_GROUPS: &[&str] = &["phrase", "root", "declaration", "whitespace", "delimited", "tail", "command", "pronoun", "string", RELATING[0], RELATING[1]];
+const KNOWN_GROUPS: &[&str] = &["phrase", "root", "declaration", "whitespace", "delimited", "continuing", "tail", "command", "pronoun", "string", RELATING[0], RELATING[1]];
 
 const MOST_MENTIONED: usize = 64;
 
