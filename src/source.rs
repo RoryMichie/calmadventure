@@ -189,6 +189,19 @@ pub fn in_library(file: &str) -> bool {
     file == "boot.cai" || LIBRARY.iter().any(|(name, _)| *name == file)
 }
 
+pub(crate) fn sentence(message: &str) -> String {
+    let line = crate::english::capital(message.trim());
+    if line.ends_with(['.', '!', '?']) { line } else { format!("{line}.") }
+}
+
+/// What is wrong with a line, which has no file to say the line of. Nearly
+/// anything can come next in ordinary code, so that isn't said.
+pub(crate) fn unread(why: &str, is_phrase: bool) -> String {
+    let why = why.trim_start_matches(|c: char| c == ':' || c == ' ' || c.is_ascii_digit());
+    let why = why.lines().next().unwrap_or(why);
+    sentence(if is_phrase { why.split(" Expected ").next().unwrap_or(why) } else { why })
+}
+
 /// Write the standard library's files into a folder, for reading.
 pub fn write_library(folder: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(folder)?;
@@ -342,6 +355,7 @@ impl Vm {
         let input = Rc::new(input);
         let outer = std::mem::replace(&mut self.stream, input.clone());
         let errors = std::mem::take(&mut self.errors);
+        let statements = std::mem::take(&mut self.statements);
         let result = self.read_through(input, "", true);
         // Its mistakes are to be found now, and not when it is used
         if self.errors.is_empty() && !matches!(result, Err(Signal::Host(_))) {
@@ -359,12 +373,36 @@ impl Vm {
                 }
             }
         }
-        self.statements.clear();
+        self.statements = statements;
         self.stream = outer;
         let wrong = std::mem::replace(&mut self.errors, errors);
         match wrong.into_iter().next() {
             Some(message) => Err(message),
             None => Ok(result),
+        }
+    }
+
+    /// The same for a story that does it, in the middle of a turn. One with a
+    /// mistake in it changes nothing and says nothing, and gives what is wrong.
+    pub(crate) fn try_source(&mut self, text: &str) -> Result<Result<Value, String>, Signal> {
+        let before = self.world.clone();
+        let said = self.out.clone();
+        let outer = (self.take_named(), self.item.take());
+        let result = self.run_in_play(text.trim());
+        self.put_named(outer.0);
+        self.item = outer.1;
+        match result {
+            Ok(result) => result.map(Ok),
+            Err(why) => {
+                self.replace_world(before);
+                // `@input` has shown what there was by then
+                if self.out.starts_with(&said) {
+                    self.out.truncate(said.len());
+                } else {
+                    self.out.clear();
+                }
+                Ok(Err(unread(&why, true)))
+            }
         }
     }
 

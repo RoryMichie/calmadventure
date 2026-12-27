@@ -9,7 +9,7 @@
 //
 // For what happens after each command, it writes an "each turn" rule.
 //
-// Nothing here leads to the phrase group, so nothing typed can be code.
+// Nothing here leads to the phrase group, so only "run source" can run what is typed.
 
 story title is a text
 story author is a text
@@ -83,3 +83,16 @@ def reason of (report) = @nth(report, 1)
 def failed scope of (report) = @nth(report, 2)
 def choices of (report) = @nth(report, 4)
 def line of (report) = @nth(report, 8)
+
+// The player's last command, just as it was typed
+def what was typed = @typed-line()
+
+// Reads text as if it were at the end of the story, and does it: a def, a new
+// thing or variable, or ordinary code. Returns what the last of it did. If
+// there is a mistake, nothing changes, and it is complained about.
+def run source (text) {
+  let result be @execute-source(text)
+  if @nth(result, 2) is not nothing, complain about source @nth(result, 2)
+  @nth(result, 1)
+}
+def complain about source (mistake) = say mistake

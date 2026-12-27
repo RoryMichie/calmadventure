@@ -1688,7 +1688,55 @@ true
 
 `always` is the group for commands that don't take a turn, such as `undo`. Because they aren't turns, `undo` doesn't take back what `eval` did by itself. Put them in `command` instead if you want that, and each will then be a turn.
 
-What is typed can use everything in the story, but can't declare anything new, such as a room or a `def`.
+What is typed can use everything in the story, but can't declare anything new, such as a room or a `def`. For that there is `run source`, which takes text and reads it as if it were at the end of your game:
+
+```cas
+when typing "run [code: rest]" {
+  let answer be run source code
+  if answer is not nothing, say answer
+}
+replace def complain about source (mistake) = say "The machine whirrs. [mistake]"
+```
+```play
+>run The brick is an item in the den
+brick
+>take brick
+Taken.
+>run silver is 3
+>run def doubled (x) = x * 2
+>run doubled silver
+6
+>run when typing "hum", say "Hmm."
+>hum
+Hmm.
+>run wibble
+The machine whirrs. I can't read this from "wibble".
+>undo
+Undone.
+```
+
+It returns what the last line of the text returned, which for a new object is the object. If there is a mistake anywhere in it, none of it is done, and `complain about source` says so. `undo` takes back what it did, as long as the command takes a turn, and what it made is saved with the game.
+
+`what was typed` is the whole of the player's last command, just as it was typed. This runs any line that isn't a command:
+
+```cas
+replace def misunderstand (report) {
+  let answer be run source what was typed
+  if answer is not nothing, say answer
+}
+gold is 5
+```
+```play
+>gold * 2
+10
+>gold is 7
+>gold
+7
+>i
+You are carrying nothing.
+```
+
+A line that isn't a command takes no turn, so `undo` doesn't take back what it did by itself.
 
 Nothing else lets the player run code, so leave these out of the game you give people. To keep them apart, put them in a file such as `debug.cai` beside the game, and take out the line `use debug.cai` when it is finished. It makes the story file bigger too, since the compiler can't leave out any of the library.
 

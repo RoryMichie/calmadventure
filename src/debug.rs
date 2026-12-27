@@ -43,6 +43,7 @@ use crate::file::is_same;
 use crate::matcher::{best, calls, find_choice, plain_name, settled, Matcher, Reading};
 use crate::pattern::char_of;
 use crate::play::Game;
+use crate::source::{sentence, unread};
 use crate::trace::{Did, Event};
 use crate::vm::{fault, Mode, Outcome, Request, Signal, Vm};
 use crate::world::*;
@@ -135,19 +136,6 @@ fn aside<T>(vm: &mut Vm, work: impl FnOnce(&mut Vm) -> T) -> T {
     vm.put_named(named);
     (vm.world, vm.out) = (world, out);
     result
-}
-
-fn sentence(message: &str) -> String {
-    let line = crate::english::capital(message.trim());
-    if line.ends_with(['.', '!', '?']) { line } else { format!("{line}.") }
-}
-
-/// What is wrong with a line, which has no file to say the line of. Nearly
-/// anything can come next in ordinary code, so that isn't said.
-fn unread(why: &str, is_phrase: bool) -> String {
-    let why = why.trim_start_matches(|c: char| c == ':' || c == ' ' || c.is_ascii_digit());
-    let why = why.lines().next().unwrap_or(why);
-    sentence(if is_phrase { why.split(" Expected ").next().unwrap_or(why) } else { why })
 }
 
 fn told(signal: Signal) -> String {

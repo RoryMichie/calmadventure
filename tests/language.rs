@@ -1592,6 +1592,59 @@ fn text_can_be_compiled_and_executed_on_purpose() {
     assert_eq!(play(source, 1, &["debug 2 + 2"]), ["4"]);
 }
 
+const LAB: &str = "gold is 2\nwhen typing \"run [code: rest]\" {\n  let answer be run source code\n  if answer is not nothing, say answer\n}\n";
+
+#[test]
+fn a_story_can_run_anything_source_can_have_in_it() {
+    let run = |lines: &[&str]| play(LAB, 1, lines);
+    // Ordinary code, whose answer is there to use
+    assert_eq!(run(&["run gold * 21", "run gold is 5", "run gold", "run say \"Hi. [gold]\""]), ["42", "", "5", "Hi. 5"]);
+    // New things, variables, patterns and rules, and undo takes them back
+    assert_eq!(run(&["run The brick is an item in the den", "take brick", "undo", "undo", "take brick"])[1..], ["Taken.", "Undone.", "Undone.", "You can't see any such thing, unless you already have it."]);
+    assert_eq!(run(&["run silver is 3", "run silver + 1"]), ["", "4"]);
+    assert_eq!(run(&["run def doubled (x) = x * 2", "run doubled gold", "run replace def doubled (x) = x * 20", "run doubled gold"]), ["", "4", "", "40"]);
+    assert_eq!(run(&["run when typing \"hum\", say \"Hmm.\"", "hum"])[1], "Hmm.");
+    assert_eq!(run(&["run The opal is an item in the den", "run when taking the opal, say \"Shiny.\"", "take opal"])[2], "Shiny.\nTaken.");
+    // What is new is set up as the rest were
+    let weighty = format!("{LAB}weight is a property\ngem is a subclass of item\ngem's weight is 0\ndef initialize (x) when x is a gem = its weight += 7");
+    assert_eq!(play(&weighty, 1, &["run The ruby is a gem in the den", "run ruby's weight"])[1], "7");
+}
+
+#[test]
+fn source_with_a_mistake_in_it_changes_nothing() {
+    let source = format!("{LAB}when typing \"both\" {{\n  say \"Before.\"\n  gold is 3\n  let kept be 1\n  kept is 2\n  run source \"gold is 9{{newline}}say 5{{newline}}say 1 / 0\"\n  say \"After, [gold] and [kept].\"\n}}\n").replace("{newline}", "[newline]");
+    let source = format!("newline is @char-from-code(10)\n{source}");
+    let said = play(&source, 1, &["run wibble", "run def broken = wibble wobble", "run broken", "both", "run gold", "run The brick is an item in the attic", "take brick"]);
+    assert_eq!(said[0], "I can't read this from \"wibble\".");
+    assert!(said[1].starts_with("I can't read this from \"wibble") && said[2].starts_with("I can't read this"), "{said:?}");
+    // Not what was done or said before it, though
+    assert_eq!(said[3], "Before.\nYou can't divide by zero.\nAfter, 3 and 2.");
+    assert_eq!(said[4], "3");
+    assert!(said[5].starts_with("I can't read this") && said[6].starts_with("You can't see any such thing"), "{said:?}");
+    // In the story's own voice
+    let own = format!("{LAB}replace def complain about source (mistake) = say \"The lab hums. [mistake]\"");
+    assert_eq!(play(&own, 1, &["run wibble"]), ["The lab hums. I can't read this from \"wibble\"."]);
+}
+
+#[test]
+fn source_can_stop_undo_and_set_off_rules() {
+    let source = format!("{LAB}when gold becomes 0, say \"Broke.\"\nwhen gold becomes 7, run source \"wibble\"");
+    assert_eq!(play(&source, 1, &["run gold is 0", "run gold is 1", "run gold is 0"]), ["Broke.", "", "Broke."]);
+    // One mistake inside a rule doesn't stop the rest from being watched
+    let said = play(&source, 1, &["run gold is 7", "run gold is 0", "run @undo()", "run gold"]);
+    assert_eq!(said, ["I can't read this from \"wibble\".", "Broke.", "Undone.", "7"]);
+}
+
+#[test]
+fn what_was_typed_is_the_players_own_line() {
+    let source = "The red coin is an item in the den\nThe blue coin is an item in the den\nwhen typing \"echo [x: rest]\", say \"([what was typed])\"\nwhen taking something, say \"([what was typed])\"\nreplace def complaint about (report) when reason of report is \"verb\" = \"What does [what was typed] mean?\"";
+    let said = play(source, 1, &["  Echo  \"Hi\" #now ", "wibble Wobble", "take coin", "red", "g"]);
+    assert_eq!(said[0], "(Echo  \"Hi\" #now)");
+    assert_eq!(said[1], "What does wibble Wobble mean?");
+    assert!(said[3].starts_with("(red)\n"), "{said:?}");
+    assert!(said[4].starts_with("(g)\n") || !said[4].contains('('), "{said:?}");
+}
+
 #[test]
 fn a_hash_is_only_special_before_a_letter() {
     let source = "// see #bug and #2\nsay \"We're #1 in C# (# \\#winning \\ \\#2)\" // #really\nchips is 5 // #b\nsay chips // #last";

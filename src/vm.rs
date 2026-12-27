@@ -100,6 +100,9 @@ pub struct Vm {
     pub turned: bool,
     pub(crate) matching: usize,
     pub(crate) stream: Rc<Vec<Sym>>,
+    /// The last line the player typed. The stream may be another by the
+    /// time it is asked for, as when it is a report that it can't be read.
+    pub(crate) typed: String,
     misunderstanding: bool,
     /// The guards now being compiled, whose patterns can't be used yet.
     pub(crate) guarding: Vec<usize>,
@@ -189,6 +192,7 @@ impl Vm {
             turned: false,
             matching: 0,
             stream: Rc::new(Vec::new()),
+            typed: String::new(),
             misunderstanding: false,
             guarding: Vec::new(),
             scoping: Vec::new(),
@@ -304,6 +308,7 @@ impl Vm {
 
     /// What the player typed. Only characters can get in this way.
     pub fn turn(&mut self, line: &str) -> Outcome {
+        self.typed = line.trim().into();
         let mut stream = vec![self.world.meta("command-start")];
         stream.extend(chars(line.trim()));
         stream.push(self.world.meta("command-end"));

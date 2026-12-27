@@ -163,7 +163,7 @@ impl Vm {
                     (It, _) => Depends::IT,
                     (Item, _) => Depends::ITEM,
                     // Taking the first of a pack gives another each time too
-                    (Random | Shuffle | PopFirst | Input, _) => all(self, args).or(Depends::CHANCE),
+                    (Random | Shuffle | PopFirst | Input | ExecuteSource, _) => all(self, args).or(Depends::CHANCE),
                     // Only what it asks, and not what it does if it's told
                     (Fact | Deed | BeginFrom, [ask, ..]) => self.node_depends(ask, holes, depth),
                     // This finds a list for the items to come from, before

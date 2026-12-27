@@ -41,7 +41,11 @@ Everything is: take a stream, match it, run the result. `@execute` does it from 
 
 The player's root reaches only the groups its holes name, and none of those lead to `phrase`, the group of ordinary code. That is the whole of the protection, so a hole leading there is how to make a debugging console.
 
-`@tokenize` turns text into a stream. Tokenizing what a player typed gives them the language, and is the only way to.
+`@tokenize` turns text into a stream. Tokenizing what a player typed gives them whatever `root` lets source do.
+
+`@execute-source` reads text as source, both passes over it, as the Executor does for `phrase + declaration`. So it can have a `def` or a new name in it, and needs nothing in `root`. It returns a list of what the last statement returned and what was wrong, either of which can be nothing. A mistake puts the world back as it was before the text, and takes back what the text said. `run source` in `commands.cai` is how a story uses it. These two, and a hole that leads to `phrase`, are the only ways to give a player the language.
+
+`@typed-line()` is the last command as text. `@current-tokens()` is not always that: when a line can't be read, it is the report, and after `again` it is the command that is done again.
 
 ## Several objects at once
 

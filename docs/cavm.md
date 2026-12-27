@@ -1,6 +1,6 @@
 # The CalmAdventure Virtual Machine
 
-Specification, format 22.
+Specification, format 26.
 
 1. Overview
 2. Statistics
@@ -593,7 +593,7 @@ Cloning copies only references. Objects and tables are copied when first written
 
 Story files (`.cax`) and saves are the same:
 
-1. The bytes `CalmAdventure 25`, then a newline. The number is the format. Readers must reject any other.
+1. The bytes `CalmAdventure 26`, then a newline. The number is the format. Readers must reject any other.
 2. A Brotli stream.
 
 The decompressed data is a [postcard](https://postcard.jamesmunns.com/wire-format) tuple:
@@ -616,7 +616,7 @@ The packer transforms the compiler's output:
 * `--release` also removes headings, file names and line numbers, and clears `fixed_dice`.
 * `--debug` does none of this but remove the source text.
 
-If a story can compile source at run time, nothing is removed as unreachable. That is so if it uses `tokenize`, `define` or `use`, or has a parameter that accepts any expression in a command.
+If a story can compile source at run time, nothing is removed as unreachable. That is so if it uses `tokenize`, `define`, `use` or `execute-source`, or has a parameter that accepts any expression in a command.
 
 ## 11. Core opcodes
 
@@ -3417,3 +3417,48 @@ One.
 ```
 
 The compiler makes both from `return`. A body that has one in it becomes a block with a `let`, whose cell is the exit. It is new each time that the body is executed, so a routine that calls itself has an exit for each call, and a closure made in the body has the exit of the call that made it.
+
+### 12.21 Lines and source in play
+
+### typed-line
+
+```
+164  typed-line -> (text)
+```
+
+Returns the last line given to the machine as a command, without the spaces at either end. It is empty before the first, and isn't part of the `World`. A line read by `input` is not a command. Unlike `current-tokens`, it is the same while a parse failure is reported, or a stored command is executed.
+
+```cas
+use ministdlib.cai
+replace def misunderstand (report) = say "What is [@typed-line()]?"
+```
+```play
+>Wibble  wobble
+What is Wibble  wobble?
+```
+
+### execute-source
+
+```
+165  execute-source  source:text -> (list)  [writes]
+```
+
+Compiles and runs text as a source file: the declaration pass, then its statements, in order. Objects it declares are then set up as those of the story were when play began. Returns `[value, mistake]`. `value` is what the last statement returned. `mistake` is nothing, or a text that says what is wrong.
+
+If the text can't be compiled or a statement faults, the `World` is put back to what it was before the instruction, anything printed since is discarded, and `value` is nothing. Output that `input` has already shown stays. `stop`, and requests to the host such as `undo`, pass through it.
+
+```cas
+use ministdlib.cai
+when typing "run [code: rest]" {
+  let result be @execute-source(code)
+  if @nth(result, 1) is not nothing, say "Value: [@nth(result, 1)]"
+  if @nth(result, 2) is not nothing, say "Mistake: [@nth(result, 2)]"
+}
+```
+```play
+>run def doubled (x) = x * 2
+>run doubled 4
+Value: 8
+>run doubled wibble
+Mistake: I can't read this from "wibble".
+```

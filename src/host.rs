@@ -86,6 +86,8 @@ host_calls! {
     Item "item", WithItem "with-item", FilterItems "filter-items", FindItem "find-item",
     // Leaving a routine early
     CatchReturn "catch-return", Return "return",
+    // The player's own words, and source read during play
+    TypedLine "typed-line", ExecuteSource "execute-source",
 }
 
 use HostCall::*;
@@ -108,7 +110,7 @@ impl HostCall {
             DeclareVariable | DeclareIfSet | DeclareProperty | DeclareObject | DeclareVerb | DeclareRelation | Instantiate | SetClass | Poke | Append
                 | Prepend | PopFirst | Remove | SetIt | Rename | Alias | Random | Shuffle | Define | Use | Watch | WatchEach
                 | BeginWatching | RecordAction | PastOf | FixRandomSeed | Undo | Restart | Quit | Save | Restore | Input | DeclareOwner
-                | DeclarePlural | DeclareAlias
+                | DeclarePlural | DeclareAlias | ExecuteSource
         )
     }
 
@@ -812,6 +814,14 @@ impl Vm {
                 Value::Stream(stream) => self.execute(stream),
                 _ => fault("only a stream can be executed; tokenize text first"),
             },
+            TypedLine => Ok(Value::Text(self.typed.as_str().into())),
+            ExecuteSource => {
+                let text = args.text(self)?;
+                match self.try_source(&text)? {
+                    Ok(value) => list(vec![value, Value::Nothing]),
+                    Err(mistake) => list(vec![Value::Nothing, Value::Text(mistake.as_str().into())]),
+                }
+            }
             Retry => {
                 let report = args.list()?;
                 let answer = args.next()?;

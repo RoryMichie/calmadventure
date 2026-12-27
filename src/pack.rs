@@ -295,7 +295,7 @@ impl Reach<'_> {
                         };
                         self.replaces |= group.is_none_or(|group| group.eq_ignore_ascii_case("phrase"));
                     }
-                    HostCall::Use => (self.everything, self.replaces) = (true, true),
+                    HostCall::Use | HostCall::ExecuteSource => (self.everything, self.replaces) = (true, true),
                     HostCall::DeclareVariable | HostCall::DeclareProperty | HostCall::DeclareObject | HostCall::DeclareVerb => self.names = true,
                     _ => {}
                 }
