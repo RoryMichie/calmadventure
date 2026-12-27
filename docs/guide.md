@@ -839,6 +839,17 @@ Whoosh.
 
 Square brackets in a quote hold code, and the value it returns is printed there. They can also hold some special forms.
 
+To print a square bracket or a quotation mark, put a backslash before it. `\\` is a backslash, and so is one before anything else.
+
+```cas
+say "The sign says \"Exit \[north\]\"."
+```
+```says
+The sign says "Exit [north]".
+```
+
+This is for text that is said. The quote after `when typing` is a pattern, and can't have a quotation mark in it.
+
 ### Names
 
 `[the x]` and `[a x]` print an object's name with an article, and `[the x's]` is for what belongs to it. The player is always `you`. An object declared with no article, as Bob is, never gets one: its `article` is `""`.

@@ -150,7 +150,7 @@ The bell rings.
 There are four quotation marks in the second line. A person can see that the first and fourth belong together, and so do the second and third. In many languages this line would be an error, because the second mark would be taken to end the quote that the first one began.
 
 CAVM reads it correctly because Boot defines separately what a quote can contain and what square brackets can contain. The definitions are in two groups:
-* In the group `quotes` are the things that a quote can contain, which are square brackets and plain text.
+* In the group `quotes` are the things that a quote can contain, which are square brackets, plain text, and a backslash with the character after it.
 * In the group `brackets` are the things that square brackets can contain, which are quotes, further square brackets, and plain text.
 
 The pattern for a quote is a quotation mark, any number of things from the group `quotes`, and another quotation mark:
@@ -169,7 +169,7 @@ We can now follow CAVM through the example:
 7. The word "rings", with its space and full stop, is plain text.
 8. The fourth quotation mark is not something a quote can contain, so it ends the first quote.
 
-A quotation mark directly inside a quote always ends it, and a quotation mark directly inside square brackets always begins a new one. The two cases can never be confused, however deeply quotes and brackets are nested.
+A quotation mark directly inside a quote always ends it, and a quotation mark directly inside square brackets always begins a new one. The two cases can never be confused, however deeply quotes and brackets are nested. To print a quotation mark or a square bracket, write a backslash before it, as in `\"` or `\[`. The group `quotes` has a pattern for each of these, so the mark is taken along with its backslash and never gets the chance to end the quote.
 
 Blocks work in the same way. The group `braces` holds the things that a block can contain, among them comments and quotes, which is why the extra braces in the earlier example did no harm.
 

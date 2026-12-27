@@ -61,8 +61,8 @@ def in whitespace: //(text: rest)
 // * brackets: what can be in the square brackets in a quote.
 //
 // No two patterns in a group can begin with the same character, apart from a
-// comment and a slash, where the longer wins. So there is never a choice to
-// make. And no group has a pattern for the character that ends it. When "many
+// comment and a slash, where the longer wins, and those with a backslash, where
+// the character after it decides. So there is never a choice to make. And no group has a pattern for the character that ends it. When "many
 // quotes" comes to a quotation mark, nothing in quotes can begin with one, so
 // it stops, and the mark is left to be the end of the quote.
 //
@@ -106,9 +106,16 @@ def in brackets: (quote: string)
 def in brackets: [(inside: many brackets)]
 def in brackets: (text: raw except "[])
 
-// What can be in a quote: code in square brackets, and anything else.
+// What can be in a quote: code in square brackets; a quotation mark, a bracket
+// or a backslash that is only itself, which has a backslash before it; a
+// backslash before anything else; and anything else.
 def in quotes: [(inside: many brackets)]
-def in quotes: (text: raw except "[)
+def in quotes: \"
+def in quotes: \[
+def in quotes: \]
+def in quotes: \\
+def in quotes: \(text: raw except "[]\)
+def in quotes: (text: raw except "[\)
 
 // The two things that a line can end inside. Until these lines, a quotation
 // mark or a brace is only a character, which is how the patterns above can

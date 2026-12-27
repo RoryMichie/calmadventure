@@ -54,11 +54,18 @@ def in branch: (body: closure) = @closure(body)
 def run (what) = @run(what)
 
 // Quotes. One is a template: each hole in it is a closure, run when it is
-// rendered, as by saying it.
+// rendered, as by saying it. A quotation mark, a square bracket or a backslash
+// that is only itself has a backslash before it. Before anything else, a
+// backslash is only a backslash.
 
-def in text-part: (text: raw except "[) = text
+def in text-part: (text: raw except "[\) = text
 def in text-part: [(inside: closure)] = @closure(inside)
 def in text-part: ['] = @char-from-code(34)
+def in text-part: \" = @char-from-code(34)
+def in text-part: \[ = @char-from-code(91)
+def in text-part: \] = @char-from-code(93)
+def in text-part: \\ = @char-from-code(92)
+def in text-part: \(text: raw except "[]\) = @concat-text(@char-from-code(92), text)
 def "(parts: many text-part)" = @template(parts)
 def at statement: say (text) = @print-line(text)
 def say (text) without a new line = @print(text)

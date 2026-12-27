@@ -115,7 +115,7 @@ fn everything_is_in_the_tree() {
         assert_eq!(game.line(&round), "up, object, attic");
         // and so is a pattern
         let pile = ["pattern pile", "phrase", "(x) + (y)", "x, hole, phrase", "(x) * (y)", "y, hole, phrase", "if (test: question) (body: tail using test),"];
-        assert!(game.line(&pile).ends_with(", kernel.cai line 222"));
+        assert!(game.line(&pile).ends_with(", kernel.cai line 229"));
         let things = game.at(&["pattern pile", "command", "examine", "item, hole, visible"]);
         assert_eq!(game.texts(&things), ["player", "lamp", "box", "Bob"]);
     });
@@ -164,6 +164,11 @@ fn things_can_be_changed() {
         assert_eq!(game.ask(json!({ "edit": key }))["is"], "template");
         assert_eq!(game.set(&description, "automatic", "Worth [gold + 1][if gold is 7, \", at 'least'\"].").0, "description, template, Worth [gold + 1][if gold is 7, \", at 'least'\"].");
         assert_eq!(game.line(&[&description[..], &["now"]].concat()), "now, text, Worth 8, at 'least'.");
+        // What is only itself is still only itself when it is read again
+        let bracketed = r#"A \[gold] \"lamp\" \\ [gold]."#;
+        assert_eq!(game.set(&description, "automatic", bracketed).0, format!("description, template, {bracketed}"));
+        assert_eq!(game.ask(json!({ "edit": key }))["text"], bracketed);
+        assert_eq!(game.line(&[&description[..], &["now"]].concat()), r#"now, text, A [gold] "lamp" \ 7."#);
 
         assert!(game.set(&below(&BOB, "health"), "automatic", "0").1.unwrap().contains("You have won"));
     });

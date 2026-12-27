@@ -93,8 +93,11 @@ pub(crate) struct Written {
 fn past_brackets(input: &[Sym], at: usize, line_end: usize) -> usize {
     let mut depth = 0;
     let mut quoted = false;
+    let mut escaped = false;
     for (p, sym) in input.iter().enumerate().take(line_end).skip(at) {
         match char_of(*sym) {
+            _ if escaped => escaped = false,
+            Some('\\') if quoted => escaped = true,
             Some('"') => quoted = !quoted,
             Some('(' | '{' | '[') if !quoted => depth += 1,
             Some(')' | '}' | ']') if !quoted => depth -= 1,

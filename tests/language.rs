@@ -1114,6 +1114,21 @@ fn nothing_cares_about_case_but_quotes() {
 }
 
 #[test]
+fn a_backslash_makes_punctuation_in_a_quote_only_itself() {
+    assert_eq!(says(r#"say "\[north\] \"Hi.\" C:\\""#), "[north] \"Hi.\" C:\\\n");
+    // Even if what is in the brackets would be code
+    assert_eq!(says("gold is 5\nsay \"\\[gold] \\\\[gold] [gold]\""), "[gold] \\5 5\n");
+    // Before anything else it is only a backslash
+    assert_eq!(says(r#"say "a\b \ c""#), "a\\b \\ c\n");
+    // It is found where a statement, a test and a block end
+    assert_eq!(says("if true {\n  say \"\\\"}\"\n  say \"[uppercase \"\\\"\\[a\"]\"\n}"), "\"}\n\"[A\n");
+    let source = "def reply to (x) = \"No.\"\ndef reply to (x) when x = \"a \\\" = b\" = \"Yes.\"\nsay reply to \"a \\\" = b\"";
+    assert_eq!(says(source), "Yes.\n");
+    assert_eq!(says("x is \"a\"\nif \"\\\"\" is not x, say \"Not.\""), "Not.\n");
+    assert_eq!(says("x is \"\\[a]\"\nif x is \"\\[a\\]\", say \"Same.\""), "Same.\n");
+}
+
+#[test]
 fn quotes_and_brackets_go_inside_each_other() {
     // The brace in a quote, after a list, isn't the end of the block
     assert_eq!(says("if true {\n  say \"[[\"a\", \"b\"] joined by \"}\"]\"\n  say \"after\"\n}"), "A}b\nafter\n");

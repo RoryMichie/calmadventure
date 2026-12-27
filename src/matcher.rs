@@ -1277,8 +1277,11 @@ impl Matcher {
         let word = |at: usize, text: &[Sym]| at + text.len() <= end && self.literal(at, text) && !self.joined(at) && !self.joined(at + text.len());
         let mut depth = 0;
         let mut quoted = false;
+        let mut escaped = false;
         for p in pos..end {
             match char_of(self.input[p]).unwrap_or(' ') {
+                _ if escaped => escaped = false,
+                '\\' if quoted => escaped = true,
                 '"' => quoted = !quoted,
                 _ if quoted => {}
                 '(' | '[' => depth += 1,

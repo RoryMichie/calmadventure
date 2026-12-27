@@ -97,7 +97,7 @@ impl<'a> Describer<'a> {
     /// What is between the quotation marks of a template.
     pub fn quote(&self, parts: &Items, depth: usize) -> String {
         let part = |part: &Value| match part {
-            Value::Text(text) => text.replace('"', "[']"),
+            Value::Text(text) => text.replace('\\', "\\\\").replace('"', "\\\"").replace('[', "\\["),
             Value::Number(number) => number.to_string(),
             Value::Code(code) => format!("[{}]", self.code(code, depth + 1)),
             Value::List(items) | Value::Quote { parts: items, .. } => self.quote(items, depth + 1),
