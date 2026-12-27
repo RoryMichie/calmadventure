@@ -132,9 +132,10 @@ fn is_whole(world: &World) -> bool {
 /// Do something that can run code, and leave no sign of it.
 fn aside<T>(vm: &mut Vm, work: impl FnOnce(&mut Vm) -> T) -> T {
     let (world, out, named) = (vm.world.clone(), vm.take_output(), vm.take_named());
+    let sounds = std::mem::take(&mut vm.sounds);
     let result = work(vm);
     vm.put_named(named);
-    (vm.world, vm.out) = (world, out);
+    (vm.world, vm.out, vm.sounds) = (world, out, sounds);
     result
 }
 
@@ -586,7 +587,7 @@ impl Game {
         match result {
             Err(why) => {
                 self.vm.replace_world(before);
-                self.vm.take_output();
+                self.vm.discard_output();
                 Err(why)
             }
             Ok(None) => Ok(None),
@@ -767,7 +768,7 @@ impl Game {
             Ok(result) => result,
             Err(why) => {
                 self.vm.replace_world(before);
-                self.vm.take_output();
+                self.vm.discard_output();
                 return Err(why);
             }
         };

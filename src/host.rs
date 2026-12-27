@@ -7,7 +7,7 @@ use crate::logic;
 use crate::matcher::plain_name;
 use crate::pattern::{parse_level, parse_pattern, rounded};
 use crate::source::{How, New};
-use crate::vm::{fault, Mode, Outcome, Request, Signal, Vm, RELATING};
+use crate::vm::{fault, Effect, Mode, Outcome, Request, Signal, Vm, RELATING};
 use crate::watch::Read;
 use crate::world::*;
 use serde::{Deserialize, Serialize};
@@ -88,6 +88,8 @@ host_calls! {
     CatchReturn "catch-return", Return "return",
     // The player's own words, and source read during play
     TypedLine "typed-line", ExecuteSource "execute-source",
+    // Sound, which the host plays
+    PlaySound "play-sound", StopSounds "stop-sounds", PlayMusic "play-music",
 }
 
 use HostCall::*;
@@ -110,7 +112,7 @@ impl HostCall {
             DeclareVariable | DeclareIfSet | DeclareProperty | DeclareObject | DeclareVerb | DeclareRelation | Instantiate | SetClass | Poke | Append
                 | Prepend | PopFirst | Remove | SetIt | Rename | Alias | Random | Shuffle | Define | Use | Watch | WatchEach
                 | BeginWatching | RecordAction | PastOf | FixRandomSeed | Undo | Restart | Quit | Save | Restore | Input | DeclareOwner
-                | DeclarePlural | DeclareAlias | ExecuteSource
+                | DeclarePlural | DeclareAlias | ExecuteSource | PlaySound | StopSounds | PlayMusic
         )
     }
 
@@ -133,7 +135,10 @@ impl HostCall {
 
     /// Whether it only does something, so there is nothing to ask.
     pub fn only_does(self) -> bool {
-        matches!(self, PrintLine | Print | EndLine | DeclareOwner | Alias | Rename | RecordAction | Define | Watch | WatchEach)
+        matches!(
+            self,
+            PrintLine | Print | EndLine | DeclareOwner | Alias | Rename | RecordAction | Define | Watch | WatchEach | PlaySound | StopSounds | PlayMusic
+        )
     }
 
     /// Whether it can be run in this way.
@@ -1025,11 +1030,40 @@ impl Vm {
                 let Some(reader) = &mut self.reader else {
                     return fault("there is nobody to type a line; @input only works while a story is being played");
                 };
+                // What there is to hear goes with it
+                self.sounds.borrow_mut().music = self.world.music.clone();
                 match reader(&std::mem::take(&mut self.out)) {
                     Some(line) => Ok(Value::Text(line.trim().into())),
                     None => Err(Signal::Host(Request::Quit)),
                 }
             }
+
+            PlaySound => {
+                let (name, volume) = (args.next()?, args.next()?);
+                let sound = self.sound(&name, &volume)?;
+                self.sounds.borrow_mut().effects.push(Effect::Play(sound));
+                Ok(Value::Nothing)
+            }
+            StopSounds => {
+                self.sounds.borrow_mut().effects.push(Effect::StopAll);
+                Ok(Value::Nothing)
+            }
+            // Which music there is belongs to the world, so that undo and
+            // restore bring back what was playing then
+            PlayMusic => {
+                let (name, volume) = (args.next()?, args.next()?);
+                self.world.music = if name == Value::Nothing { None } else { Some(self.sound(&name, &volume)?) };
+                Ok(Value::Nothing)
+            }
+        }
+    }
+
+    fn sound(&mut self, name: &Value, volume: &Value) -> Result<Sound, Signal> {
+        let mut file = String::new();
+        self.render_into(name, &mut file, true)?;
+        match volume {
+            Value::Number(volume @ 0..=100) => Ok(Sound { file, volume: *volume }),
+            _ => fault("the volume of a sound is a number from 0 to 100"),
         }
     }
 

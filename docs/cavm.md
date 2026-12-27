@@ -50,8 +50,8 @@ The main loop:
 | | |
 | --- | --- |
 | Core opcodes | 23 (0 to 22) |
-| Host calls | 130 (32 to 161) |
-| Unassigned | 23 to 31, 162 to 255 |
+| Host calls | 137 (32 to 168) |
+| Unassigned | 23 to 31, 169 to 255 |
 | Mean instruction length | 2.2 bytes, immediates included |
 | Deepest expression in the sample stories | 15 |
 
@@ -275,6 +275,7 @@ struct World {
   seen: {u64}                     // hashes of source files already loaded
   story: u64                      // hash of all source; identifies the story
   fixed_dice: bool                // use a fixed random seed
+  music: (text, i64)?             // file and volume, see 12.22
   verbs: {text: object}           // action names
   turn: i64
   deeds: [Deed]                   // action history
@@ -593,7 +594,7 @@ Cloning copies only references. Objects and tables are copied when first written
 
 Story files (`.cax`) and saves are the same:
 
-1. The bytes `CalmAdventure 26`, then a newline. The number is the format. Readers must reject any other.
+1. The bytes `CalmAdventure 27`, then a newline. The number is the format. Readers must reject any other.
 2. A Brotli stream.
 
 The decompressed data is a [postcard](https://postcard.jamesmunns.com/wire-format) tuple:
@@ -3461,4 +3462,46 @@ when typing "run [code: rest]" {
 Value: 8
 >run doubled wibble
 Mistake: I can't read this from "wibble".
+```
+
+### 12.22 Sound
+
+The host plays sounds, if it can, and finds the files. A story can't tell whether it does. A volume is from 0 to 100, and any other is a fault.
+
+### play-sound, stop-sounds
+
+```
+166  play-sound  file:text volume:number  [writes]
+167  stop-sounds  [writes]
+```
+
+Ask the host to play a file once, over whatever else is playing, or to stop everything these have started. The requests are passed to it in order, with the output. They aren't part of the `World`.
+
+### play-music
+
+```
+168  play-music  file:text|nothing volume:number  [writes]
+```
+
+Sets `music`, which the host plays over and over, in place of what was playing. Nothing means none. The host compares it with what is playing whenever it is given output, so one that is set and replaced within a turn isn't heard, and undo, restart and restore bring back the music there was.
+
+```cas
+use ministdlib.cai
+when typing "ring" {
+  @play-sound("bell.ogg", 50)
+  say "Ding."
+}
+when typing "dance", @play-music("reel.ogg", 100)
+when typing "hush" {
+  @stop-sounds()
+  @play-music(nothing, 0)
+  say "Silence."
+}
+```
+```play
+>ring
+Ding.
+>dance
+>hush
+Silence.
 ```

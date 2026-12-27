@@ -1448,6 +1448,40 @@ You write Viv in careful letters.
 
 It is `@input()` with a question before it. The line isn't read as a command, so anything can be typed. It is all part of one turn, and `undo` afterwards goes back to before `sign the book`. The game can't be saved until the turn is over, so don't make a whole game out of `ask`: use commands, which can be.
 
+## Sounds and music
+
+These play files that are beside the story. They are heard in Intfic, but not in a console.
+
+```cas
+use stdlib.cai
+the den is a room
+play begins here
+the bell is an item in the den
+play music "den.ogg" at volume 60
+
+when typing "ring bell" {
+  play sound "bell.ogg"
+  say "Ding."
+}
+when typing "stop that" {
+  stop all sounds
+  stop the music
+  say "Silence."
+}
+```
+```play
+>ring bell
+Ding.
+>stop that
+Silence.
+```
+
+Sounds play over each other, once each. There is one piece of music at a time, which goes round until there is another or `stop the music`. The volume is from 0 to 100, and is 100 if you don't say. A name can be a template, such as `play sound "step[a random number from 1 to 4].ogg"`, or have a folder in it: `"sounds/bell.ogg"`. The files can be MP3, WAV, FLAC, Ogg or Opus.
+
+`play music` at the top level is for the beginning of the game. The music is part of the state of the game, so `undo` and `restore` go back to what was playing then.
+
+The files aren't put in the `.cax`, so send them along with it.
+
 ## Games without rooms
 
 `ministdlib.cai` is a smaller library, with everything that isn't about places. It has the language itself, objects, classes, actions, rules, `when typing`, numbers, `undo`, `restart`, `quit`, `save`, `restore` and `again`. It has no rooms, `location` or `contents`, and none of the usual actions, such as taking and looking.

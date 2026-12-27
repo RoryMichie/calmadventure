@@ -393,3 +393,13 @@ def at statement: remove (value) from (where: closure) = @remove(@address-of(whe
 def at statement: shuffle (where: closure) = @poke(@address-of(where), @shuffle(where))
 // The first of a list, which is no longer in it
 def at call: draw from (where: closure) = @pop-first(@address-of(where))
+
+// Sounds are files beside the story, if what plays it can play them. There is
+// one piece of music at a time, over and over, and the volume is out of 100.
+
+def at statement: play sound (file) = @play-sound(file, 100)
+def at statement: play sound (file) at volume (volume) = @play-sound(file, volume)
+def stop all sounds = @stop-sounds()
+def at statement: play music (file) = @play-music(file, 100)
+def at statement: play music (file) at volume (volume) = @play-music(file, volume)
+def stop the music = @play-music(nothing, 0)

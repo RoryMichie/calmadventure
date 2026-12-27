@@ -429,6 +429,14 @@ pub struct Deed {
     pub done: Option<i64>,
 }
 
+/// A sound file by its name, which the host finds, and how loud it is, from
+/// 0 to 100.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Sound {
+    pub file: String,
+    pub volume: i64,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 /// What seldom changes in play is behind an `Rc`, and so is each thing, so
 /// that a snapshot shares all that a turn didn't touch. Change those with
@@ -479,6 +487,8 @@ pub struct World {
     pub story: u64,
     /// Whether the dice are to fall the same way each time it is played.
     pub fixed_dice: bool,
+    /// What music is playing, over and over.
+    pub music: Option<Sound>,
     /// Actions by their -ing form, and events by name. One given a past of
     /// its own is also here as `has shewn`.
     pub verbs: Rc<BTreeMap<String, u32>>,

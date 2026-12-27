@@ -13,6 +13,7 @@ use crate::pattern::*;
 use crate::trace::{Did, Trace};
 use crate::watch::{Read, Watching};
 use crate::world::*;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
@@ -45,6 +46,22 @@ pub type Outcome = Result<Value, Signal>;
 /// been said and not yet shown, and gives nothing if there is no more to
 /// read.
 pub type Reader = Box<dyn FnMut(&str) -> Option<String>>;
+
+/// What there is to hear, for the host to play.
+#[derive(Debug, Default)]
+pub struct Sounds {
+    /// What has happened and not yet been taken by the host, in order.
+    pub effects: Vec<Effect>,
+    /// The world's music, as it was when the host was last shown something.
+    pub music: Option<Sound>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Effect {
+    Play(Sound),
+    /// Not the music, which isn't one of these.
+    StopAll,
+}
 
 /// How code is run. A statement is asserted, and an expression is evaluated.
 /// Most code does the same either way, but asserting a fact makes it true,
@@ -84,6 +101,8 @@ pub struct Vm {
     pub world: World,
     /// What has been printed and not yet taken by the host.
     pub out: String,
+    /// Shared with the host, which is asked for a line with only the text.
+    pub sounds: Rc<RefCell<Sounds>>,
     pub reader: Option<Reader>,
     pub errors: Vec<String>,
     /// The statements of each file, with their lines, until it is known
@@ -183,6 +202,7 @@ impl Vm {
         Vm {
             world,
             out: String::new(),
+            sounds: Default::default(),
             reader: None,
             errors: Vec::new(),
             statements: Vec::new(),
@@ -239,6 +259,12 @@ impl Vm {
         self.unfolded.clear();
         self.forget_gives();
         std::mem::replace(&mut self.world, world)
+    }
+
+    /// Say and play nothing of what has not been taken yet.
+    pub(crate) fn discard_output(&mut self) {
+        self.out.clear();
+        self.sounds.borrow_mut().effects.clear();
     }
 
     pub fn take_output(&mut self) -> String {

@@ -4,7 +4,7 @@
 
 use crate::debug::Debugger;
 use crate::file::{read_world, write_save};
-use crate::vm::{Outcome, Reader, Request, Signal, Vm};
+use crate::vm::{Outcome, Reader, Request, Signal, Sounds, Vm};
 use crate::world::World;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -52,7 +52,14 @@ impl Game {
 
     /// The same, with a way for `@input` to get a line during a turn.
     pub fn start_reading(story: World, seed: u64, save_path: PathBuf, reader: Option<Reader>) -> (Game, String) {
+        Game::start_hearing(story, seed, save_path, reader, Default::default())
+    }
+
+    /// The same, for a host that plays sounds. It finds them here whenever
+    /// it is given something to show.
+    pub fn start_hearing(story: World, seed: u64, save_path: PathBuf, reader: Option<Reader>, sounds: Rc<RefCell<Sounds>>) -> (Game, String) {
         let mut vm = Vm::new(story.clone());
+        vm.sounds = sounds;
         let heard = Rc::new(RefCell::new(Vec::new()));
         let kept = heard.clone();
         vm.reader = reader.map(|mut reader| -> Reader {
@@ -105,6 +112,7 @@ impl Game {
                 self.vm.out.push_str(&answer);
             }
         }
+        self.vm.sounds.borrow_mut().music = self.vm.world.music.clone();
         self.vm.take_output()
     }
 
@@ -125,9 +133,9 @@ impl Game {
                 // A new game, so a new seed, but one that follows from the
                 // old so a transcript replays
                 self.seed = self.seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-                let reader = self.vm.reader.take();
+                let (reader, sounds) = (self.vm.reader.take(), self.vm.sounds.clone());
                 self.vm = Vm::new(self.story.clone());
-                self.vm.reader = reader;
+                (self.vm.reader, self.vm.sounds) = (reader, sounds);
                 self.past.clear();
                 self.began(self.story.clone(), None);
                 let result = self.vm.start(self.seed);
@@ -159,6 +167,7 @@ impl Game {
                 }
                 let before = self.vm.replace_world(world);
                 self.past.push(before);
+                self.vm.sounds.borrow_mut().music = self.vm.world.music.clone();
                 Ok(())
             }),
         };

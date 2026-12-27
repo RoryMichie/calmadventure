@@ -387,6 +387,7 @@ impl Vm {
     pub(crate) fn try_source(&mut self, text: &str) -> Result<Result<Value, String>, Signal> {
         let before = self.world.clone();
         let said = self.out.clone();
+        let heard = self.sounds.borrow().effects.clone();
         let outer = (self.take_named(), self.item.take());
         let result = self.run_in_play(text.trim());
         self.put_named(outer.0);
@@ -401,6 +402,8 @@ impl Vm {
                 } else {
                     self.out.clear();
                 }
+                let effects = &mut self.sounds.borrow_mut().effects;
+                effects.truncate(if effects.starts_with(&heard) { heard.len() } else { 0 });
                 Ok(Err(unread(&why, true)))
             }
         }

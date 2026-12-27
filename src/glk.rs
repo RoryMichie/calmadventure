@@ -6,9 +6,15 @@
 //!
 //! There is one message that isn't RemGlk's, `debug`, for looking into the
 //! game between turns. `debug` says what can be asked.
+//!
+//! An update has two things of our own as well, when there is any call for
+//! them: `sounds`, a list where each is `{"file", "volume"}`, or
+//! `{"stop": true}` for all that are playing, and `music`, the same or null,
+//! when it is to change. The other program finds the files and plays them.
 
 use crate::play::{Ask, Game};
-use crate::world::World;
+use crate::vm::{Effect, Sounds};
+use crate::world::{Sound, World};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::io::{BufRead, Result, Write};
@@ -42,6 +48,10 @@ struct Link {
     typed: Option<String>,
     /// The status line as it last was. It can't be worked out during a turn.
     status: String,
+    /// Shared with the game.
+    sounds: Rc<RefCell<Sounds>>,
+    /// The music the other program was last told of.
+    music: Option<Sound>,
     /// What went wrong, after which there are no more messages.
     failed: Option<std::io::Error>,
 }
@@ -80,6 +90,21 @@ impl Link {
         let mut status = paragraph("normal", &self.status);
         status["line"] = json!(0);
         update["content"] = json!([{ "id": STATUS, "lines": [status] }, { "id": STORY, "text": text }]);
+        let sound = |sound: &Sound| json!({ "file": sound.file, "volume": sound.volume });
+        let (effects, music) = {
+            let mut sounds = self.sounds.borrow_mut();
+            (std::mem::take(&mut sounds.effects), sounds.music.clone())
+        };
+        if !effects.is_empty() {
+            update["sounds"] = effects.iter().map(|effect| match effect {
+                Effect::Play(played) => sound(played),
+                Effect::StopAll => json!({ "stop": true }),
+            }).collect();
+        }
+        if music != self.music {
+            update["music"] = music.as_ref().map_or(Value::Null, sound);
+            self.music = music;
+        }
         self.send(&update);
     }
 
@@ -139,6 +164,8 @@ pub fn play(story: World, seed: u64, input: impl BufRead + 'static, output: impl
         gen: 0,
         typed: None,
         status: String::new(),
+        sounds: Default::default(),
+        music: None,
         failed: None,
     }));
     run(&link, story, seed);
@@ -162,7 +189,8 @@ fn run(link: &Rc<RefCell<Link>>, story: World, seed: u64) {
         link.show(said, Want::Answer);
         link.line()
     });
-    let (mut game, opening) = Game::start_reading(story, seed, "".into(), Some(reader));
+    let sounds = link.borrow().sounds.clone();
+    let (mut game, opening) = Game::start_hearing(story, seed, "".into(), Some(reader), sounds);
     game.asks = true;
     show(link, &mut game, &opening);
     while !game.over {

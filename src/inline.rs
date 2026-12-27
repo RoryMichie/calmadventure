@@ -80,7 +80,7 @@ fn is_plain(node: &Node) -> bool {
                 | Indefinite | EnglishList | Possessive | SingularVerb | PluralVerb | Mentioned | ReadOnly | DeclareObject | Instantiate
                 | IsInstance | Instances | Name | Proper | Random | Turn | SearchHistory | JustHappened | WasTrueSince | PrintLine | Print | Poke
                 | While | CatchStop | AddressOf | Input | Characters | Join | Uppercase | Lowercase
-                | StartsWith | EndsWith | IsEmpty | FilterItems | TypedLine
+                | StartsWith | EndsWith | IsEmpty | FilterItems | TypedLine | PlaySound | StopSounds | PlayMusic
         ),
         Node::Once(inner) => is_plain(inner),
         _ => false,

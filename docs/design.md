@@ -424,6 +424,8 @@ A file has the line each part came from, for messages about mistakes. `ca build 
 
 The status line is what the root pattern `#status` prints. A story changes it with `replace def status line = "[location of player]"`.
 
+An update can have two things that RemGlk's don't. `sounds` is a list of what was played since the last one, each `{"file": "door.ogg", "volume": 50}`, or `{"stop": true}` for all that are playing. `music` is the same, or null for none, and is only there when it changes. The other program finds the files, beside the story, and plays them. A sound happens and is gone, but the music is part of the `World`, so undo, restart and restore put it back to what it was.
+
 ## Debugging
 
 Between turns, the other program can also send `{"type": "debug", "id": 1, ...}`, and gets a `debug` with the same id back. RemGlk has nothing like it. `debug.rs` lists the requests:

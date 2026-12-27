@@ -1808,6 +1808,39 @@ fn another_program_can_be_asked_for_a_line() {
 }
 
 #[test]
+fn another_program_plays_the_sounds() {
+    use serde_json::json;
+    let line = |text: &str| json!({"type": "line", "gen": 1, "window": 2, "value": text});
+    let source = "play music \"den.ogg\"\n\
+        when typing \"open\" {\n  play sound \"door.ogg\"\n  play sound \"[1 + 1].wav\" at volume 5 * 10\n}\n\
+        when typing \"dance\", play music \"dance.ogg\" at volume 40\nwhen typing \"hush\" {\n  stop all sounds\n  stop the music\n}\n\
+        when typing \"sign\" {\n  play sound \"pen.ogg\"\n  say ask \"Who?\"\n  play sound \"blot.ogg\"\n}\n\
+        when typing \"shout\", play sound \"a.ogg\" at volume 101\nwhen typing \"look around\", @begin-turn()";
+    let said = glk(source, &[
+        json!({"type": "init", "gen": 0}), line("open"), line("dance"), line("wait"), line("undo"), line("undo"), line("hush"),
+        line("sign"), line("Viv"), line("shout"), line("restart"),
+    ]);
+    let heard: Vec<_> = said.iter().map(|update| (update.get("sounds").cloned(), update.get("music").cloned())).collect();
+    let den = Some(json!({"file": "den.ogg", "volume": 100}));
+    let one = |file: &str| Some(json!([{"file": file, "volume": 100}]));
+    assert_eq!(heard, [
+        (None, den.clone()),
+        (Some(json!([{"file": "door.ogg", "volume": 100}, {"file": "2.wav", "volume": 50}])), None),
+        (None, Some(json!({"file": "dance.ogg", "volume": 40}))),
+        (None, None),
+        // The wait, and then the dance
+        (None, None),
+        (None, den.clone()),
+        (Some(json!([{"stop": true}])), Some(json!(null))),
+        (one("pen.ogg"), None),
+        (one("blot.ogg"), None),
+        (None, None),
+        (None, den),
+    ]);
+    assert!(said[9].to_string().contains("the volume of a sound is a number from 0 to 100"), "{}", said[9]);
+}
+
+#[test]
 fn another_program_can_play_it() {
     use serde_json::json;
     let line = |text: &str| json!({"type": "line", "gen": 1, "window": 2, "value": text});
