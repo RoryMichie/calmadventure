@@ -19,18 +19,90 @@ The implementation in `src/` is authoritative. `tests/spec.rs` checks opcode num
 
 ## 1. Overview
 
-The CAVM is an expression-tree interpreter with dynamic typing, first-class closures and a built-in parser.
+The CAVM runs interactive fiction. It holds a world, reads text using a grammar that is part of that world, and runs the code that the text turns out to mean. The same machine compiles a story and plays it.
 
-* **Code** is an expression tree, serialised in prefix order: opcode, immediates, then operand expressions. There is no operand stack, no registers, no jumps and no program counter that a program can see.
-* **Memory** isn't addressable. State consists of objects, variables and lists, and is only reached through typed values.
-* **Input** is parsed by the machine, using grammar productions stored in the story. The compiler uses the same parser.
-* **Evaluation** has three modes, so one expression can serve as a test, an assignment and its reverse.
+### 1.1 The world
 
-The main loop:
+What a story remembers from one turn to the next is in one value, the `World` (section 5): objects, variables, relations, the grammar, the code, the history of what has been done, and the state of the random number generator.
 
-1. Build a token stream, for example from a line of input.
-2. Parse it with `root` as the start symbol.
-3. Execute the resulting expression.
+* A story file is the world as the compiler left it.
+* A save is the world at some later time.
+* Undo goes back to an earlier world. Keeping one is cheap, since two worlds share whatever is the same in both.
+
+Memory has no numbered addresses. Code reaches the world through typed values, such as an object or a pointer to one of its properties.
+
+### 1.2 Code that can be asked questions
+
+Code is a tree of expressions. Running it is only one of the things that the machine can do with it. Given `the door is shut`, it can ask:
+
+| Question | Name | Asked by |
+| --- | --- | --- |
+| Is it true, or what is its value? | evaluate | any operand, such as the test of an `if` |
+| Can you make it true, or do it? | assert | any statement |
+| Can you make it false? | retract | `not`, in a statement |
+| Where is it kept? | locate | `address-of` |
+| What does it require? | inspect | `run-rules`, `find-triggers` and `find-past-triggers`, and the choice between versions of a routine |
+| Where are the objects it could be true of? | search | `beginning` |
+
+The first three run the code, and are called modes (7.1). The last two look into it without running all of it. Inspecting it is how one condition is found to imply another (7.8), so that the rule with the more particular condition goes first.
+
+While a condition is evaluated, the machine can also note everything that it reads. This is how a watch knows when to evaluate it again (7.7).
+
+So a story defines a condition once, and it works everywhere:
+
+```cas
+closed is a property
+The door is an item
+The gate is an item
+def (x) is shut = @fact(x's closed, x's closed is true, x's closed is false)
+
+the door is shut // Asserted
+say @run(the door is shut) // Evaluated
+the door is not shut // Retracted
+
+// Evaluated again when something it read has changed
+@watch({the door is shut}, {say "Bang!"})
+@begin-watching()
+the door is shut
+the gate is shut
+
+// Inspected: the second test implies the first, so its rule goes first
+def door rule = @list({the door is shut}, {say "The door is shut."}, false)
+def siege rule = @list({the door is shut and the gate is shut}, {say "Nobody can get in."}, false)
+@run-rules(@list(door rule, siege rule), false)
+```
+```says
+true
+Bang!
+Nobody can get in.
+The door is shut.
+```
+
+Nothing was written about watching or about rules when `is shut` was defined. The machine works out the answers from the opcodes in its definition, and each entry in section 12 says how that opcode answers.
+
+### 1.3 The parser
+
+The machine reads source and the player's commands with one parser (section 8). Its grammar is a set of productions in the world. A story adds to them, so it can extend the language that it is written in, and it can do so during play.
+
+In play, everything that happens begins with a stream of tokens:
+
+1. Build the stream, for example from a line of input.
+2. Parse it, with `root` as the start symbol. The result is an expression.
+3. Assert that expression.
+
+What the player types can only reach the productions that `root` leads to for a command. Those for source are out of reach, unless the story makes a way to them.
+
+In this story, the first production is for source, and the second is for the player:
+
+```cas
+use ministdlib.cai
+def greet (who) = say "Hello, [who]."
+when typing "greet [name: word]", greet name
+```
+```play
+>greet Viv
+Hello, Viv.
+```
 
 ### Terms
 
@@ -1127,6 +1199,13 @@ In source, a host call is written `@name(operand, operand)`. An entry looks like
 * `[eval only]`: faults in assert mode.
 * `[retract]`: permitted in retract mode.
 
+An entry can say how the call answers each of the questions in 1.2. For one that it doesn't mention:
+
+* **assert**: the same as evaluate, or a fault if it is marked `[eval only]`.
+* **retract**, **locate**: a fault.
+* **inspect**: a requirement that is implied only by the same call with the same operands.
+* **search**: nothing, so every object has to be tested.
+
 Operand conventions:
 
 * `text` accepts any value, and renders it.
@@ -1358,7 +1437,10 @@ true and false
 48  equal  a b -> (bool)  [eval only]
 ```
 
-Tests equality. See 4.3.
+Tests whether two values are equal, as 4.3 defines it.
+
+* **evaluate**: true if they are.
+* **inspect**: requires `a` to be `b`, in either order. If `b` is an object, this implies `is-instance` for each of its classes. If `b` is a constant and `a` is the variable that `find-triggers` was asked about, `b` is a value it finds.
 
 ```cas
 gold is 6
@@ -1378,9 +1460,12 @@ false
 49  not  x -> (bool)  [lazy]
 ```
 
-* evaluate: logical negation of x.
-* assert: retracts x.
-* retract: asserts x.
+The opposite of a condition.
+
+* **evaluate**: true if x is false.
+* **assert**: retracts x.
+* **retract**: asserts x.
+* **inspect**: requires x to be false. `not` of `not x` is x, and `not x` implies `not y` if y implies x.
 
 ```cas
 lit is an adjective
@@ -1526,9 +1611,13 @@ the clock has no hands
 57  and  a b -> (any)  [lazy]
 ```
 
-* evaluate: short-circuit conjunction. Returns false if a is false, otherwise the value of b.
-* assert: asserts a, then b.
-* retract: faults, since it isn't determined which should become false.
+Two conditions that must both be true.
+
+* **evaluate**: evaluates a. If it is false, returns false without executing b. Otherwise returns the value of b.
+* **assert**: asserts a, then b.
+* **retract**: faults, since it can't tell which of them should become false.
+* **inspect**: requires both, so it implies whatever either of them does.
+* **search**: searches both, and uses the list with the lower rank, or a's if they are equal.
 
 ```cas
 x is 0
@@ -1563,13 +1652,14 @@ true
 59  fact  test make? unmake? -> (any)  [lazy]
 ```
 
-Defines what an expression does in each mode.
+A condition that can be made true or false, with separate code for each. Most conditions in the library are made with this.
 
-* evaluate: evaluates `test` and returns the value.
-* assert: asserts `make`.
-* retract: asserts `unmake`.
+* **evaluate**: evaluates `test` and returns its value.
+* **assert**: asserts `make`, or faults if there is none.
+* **retract**: asserts `unmake`, or faults if there is none.
+* **inspect**, **search**: the same as for `test`.
 
-Faults if the operand for the mode is missing.
+Nothing checks that `make` does make `test` true.
 
 ```cas
 closed is a property
@@ -1705,7 +1795,12 @@ say the box's weight
 65  peek  pointer -> (any)  [retract]
 ```
 
-Loads the value at the pointer. For a property, performs property lookup (5.1), including inheritance. Closures are forced in the current mode.
+Reads what is at a pointer. A property is looked up as in 5.1, so it can be inherited.
+
+* **evaluate**: returns the value. If it is a closure, evaluates that instead.
+* **assert**, **retract**: the same as evaluate. A closure is still only evaluated, unlike one in a variable (7.3), so these change nothing.
+* **locate**: gives the pointer.
+* **inspect**: if the pointer is `variable-address` of a known variable, the same as for that variable.
 
 ```cas
 weight is a property
