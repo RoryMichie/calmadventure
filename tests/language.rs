@@ -3167,6 +3167,20 @@ fn a_property_can_go_before_its_owner() {
     assert_eq!(says("the king of spades is 10\nsay king of spades"), "10\n");
 }
 
+/// Code in a property is told and denied as it is in a variable, by the
+/// compiler and in play.
+#[test]
+fn code_in_a_property_can_be_told() {
+    let source = "plan is a property\nlit is an adjective\nx is 0\nThe lamp is an item in the den\nthe lamp's plan is {it is lit}\n";
+    let told = "the lamp's plan\nsay the lamp is lit\nnot the lamp's plan\nsay the lamp is lit";
+    assert_eq!(says(&format!("The den is a room\n{source}{told}")), "true\nfalse\n");
+    let typed = format!("{source}when typing \"go\" {{\n{told}\n}}\nwhen typing \"ask\", if the lamp's plan, say \"lit\" else say \"dark\"\nwhen typing \"deny\" {{\nthe lamp's plan is 5\nnot the lamp's plan\n}}");
+    let said = play(&typed, 1, &["go", "ask", "deny"]);
+    assert_eq!(said[..2], ["true\nfalse", "dark"]);
+    // There is nothing in a number to make false
+    assert!(said[2].contains("this can't be made false"), "{}", said[2]);
+}
+
 #[test]
 fn a_block_left_open_ends_with_its_statement() {
     // What is in it was never declared, though a later line has a brace

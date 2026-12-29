@@ -347,7 +347,7 @@ struct Object {
 Reading property `p` of object `o`:
 
 1. Search `o`, then its class, then that class's class, and so on. If `p` isn't found, the result is nothing.
-2. If the value is a closure, call it with `it` = `o` and return the result.
+2. If the value is a closure, call it with `it` = `o`, in the current mode, and return the result.
 3. If the value is a template with no `it` object, return it with `it` = `o`.
 
 Writing always sets the property on `o` itself. If `owners` has an entry for `p`, writing a value other than nothing or false faults unless `o` is an instance of one of the classes in it, or is one of them.
@@ -1798,7 +1798,8 @@ say the box's weight
 Reads what is at a pointer. A property is looked up as in 5.1, so it can be inherited.
 
 * **evaluate**: returns the value. If it is a closure, evaluates that instead.
-* **assert**, **retract**: the same as evaluate. A closure is still only evaluated, unlike one in a variable (7.3), so these change nothing.
+* **assert**: the same, but a closure is asserted.
+* **retract**: retracts a closure, and faults for anything else.
 * **locate**: gives the pointer.
 * **inspect**: if the pointer is `variable-address` of a known variable, the same as for that variable.
 

@@ -899,6 +899,7 @@ impl Vm {
                             result => result,
                         }
                     }
+                    _ if mode == Mode::Retract => fault(format!("this {}", mode.wrong())),
                     Some(Value::Quote { parts, it: None }) => Ok(Value::Quote { parts, it: Some(object) }),
                     Some(value) => Ok(value),
                     None => Ok(Value::Nothing),
@@ -908,7 +909,7 @@ impl Vm {
                 self.looked_at(Read::Links(from));
                 match self.world.links.get(&(from, key, to)).cloned() {
                     Some(value) => self.run_in(value, mode),
-                    None => Ok(Value::Nothing),
+                    None => self.run_in(Value::Nothing, mode),
                 }
             }
         }

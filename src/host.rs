@@ -628,7 +628,7 @@ impl Vm {
             },
             Peek => {
                 let place = args.place()?;
-                self.get(place)
+                self.get_in(place, mode)
             }
             Poke => {
                 let (place, value) = (args.place()?, args.next()?);
