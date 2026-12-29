@@ -1,46 +1,62 @@
 ** The Machine and the Debugger
-Chapter 2 followed CAVM as it read a game. This chapter follows it as it plays one: what a line of code becomes, what CAVM remembers between one turn and the next, and how to look inside a game while it is running. The last two sections are about what patterns cost, and which programs they suit.
+Chapter 2 followed CAVM as it read a game. This chapter follows it as it plays one: what CAVM can do with a line of code besides running it, what it remembers between one turn and the next, and how to look inside a game while it is running. The last two sections are about what patterns cost, and which programs they suit.
 
-** From a Line to Opcodes
-Every line of CA comes down to opcodes in the end. The following game has a routine that lets some of the pressure out of an engine:
+** One Fact, Many Uses
+In most languages, the only thing to do with a piece of code is to run it. CAVM can also ask questions about it. The following game defines what it means for something to be safe, and then uses that in several ways:
 ```cas
-use kernel.cai
-pressure is 5
-def leak = pressure -= 1
-def in root: #play-start = leak
+use stdlib.cai
+The engine room is a room
+play begins here
+The boiler is an item in the engine room
+hot is an adjective
+def (x) is safe = x is not hot
+
+when typing "light fire", the boiler is not safe
+when typing "douse fire", the boiler is safe
+when typing "check boiler", if the boiler is safe, say "It's cold." else say "It's much too hot."
+when the boiler becomes not safe, say "The boiler begins to roar."
+when trying to take the boiler and the boiler is not safe, refuse "You burn your fingers."
+when trying to take the boiler, refuse "It's bolted to the floor."
 ```
-The command `ca list`, followed by the name of a game, shows what CAVM made of it. The program ca.exe is the one that Intfic runs for you, and it can also be used at a command line. For this game it prints, among other things:
-```code
-leak
-    0  @poke
-    2    @address-of
-    5      variable 0: pressure
-    7    @subtract
-    9      variable 0: pressure
-   11      number 1
-#play-start
-    0  call leak
+```play
+>check boiler
+It's cold.
+>take boiler
+It's bolted to the floor.
+>light fire
+The boiler begins to roar.
+>check boiler
+It's much too hot.
+>take boiler
+You burn your fingers.
+>douse fire
+>take boiler
+It's bolted to the floor.
 ```
-There are two pieces of code here, the routine and the pattern for the start of play. Each line under them is one instruction. An instruction may need others to supply its operands, and those are indented beneath it.
+The definition is one line, and says only that what is safe is not hot. CAVM worked out the rest:
+* In "check boiler", it asks whether the fact is true.
+* In "douse fire", the fact is a statement, so CAVM makes it true. The boiler stops being hot.
+* In "light fire", it makes the fact false. The boiler becomes hot, since that is the only way for it not to be safe.
+* The rule with `becomes` needs to know when the fact might have changed. As CAVM tests the fact, it notes what it looks at, which here is whether the boiler is hot. When that changes, it tests the fact again.
+* The two rules about taking the boiler both apply when it is hot. CAVM compares their conditions without running them. Whenever the first is true, the second must be true as well, so the first is about a more particular case, and goes first.
 
-We can now follow CAVM through `leak`:
-1. The instruction `@poke` stores a value in a place. It needs to be given both.
-2. The first thing indented under it is `@address-of`, which finds the place where `pressure` is kept.
-3. The second is `@subtract`, which has two operands of its own. The variable is 5 and the number is 1, so it returns 4.
-4. CAVM now has a place and a value, and `@poke` puts the 4 where the 5 was.
+The last of these doesn't depend on the order of the rules in the file. If neither condition had implied the other, the newer rule would have gone first, and that is the one about the bolts.
 
-The number at the left of a line is the position of the instruction, counted in bytes from the beginning of the routine.
-
-*** Where the kernel went
-The routine was written with `-=`, which is not in the listing. It is a pattern in the kernel:
-```from stdlib/kernel.cai
-def at assignment: (where: closure once) -= (amount) = @poke(@address-of(where), @subtract(where, amount))
+*** What it can't work out
+CAVM doesn't guess. If a fact is made of two others joined by `or`, there is more than one way to make it true, and nothing says which is meant:
+```cas
+use stdlib.cai
+The boiler is an entity
+hot and cracked are adjectives
+def (x) is dangerous = x is hot or x is cracked
+the boiler is dangerous
 ```
-The body has `where` in it twice, so the code in that hole is run twice. The word `once` is for when that would matter: in `a random gauge's pressure -= 1`, one gauge is picked before anything else happens, and is then used both times. Nothing here is random, so it makes no difference.
+```fails
+this can be tested, but not made true
+```
+It can still be tested, and rules can still be about it.
 
-CAVM could have called that pattern each time `leak` was run, just as the start of play calls `leak`. Instead it put the meaning of the pattern straight into the routine, with `pressure` in place of `where` and 1 in place of `amount`. It does this for small patterns in the library, because calling a pattern takes longer than doing the subtraction.
-
-The game's own routines are always called, and never replaced in this way. If something goes wrong inside `leak`, the error message can then say so.
+When CAVM compares two conditions, it doesn't know any arithmetic. A pressure over 5 is also over 3, but CAVM treats those as two unrelated conditions, and the newer rule goes first. If it matters, write the condition so that one contains the other, as in `pressure > 3 and pressure > 5`.
 
 ** The World
 A game has to remember a good deal from one turn to the next. The following game has a variable, and a command that changes it by a random amount:
@@ -81,6 +97,45 @@ The same idea is used for several other things:
 * Saving a game writes the world to a file, and restoring it reads the file.
 * A .cax file is the world as it was when the compiler finished, and "restart" goes back to that.
 * The debugger can try something out in a copy of the world, and then discard it.
+
+** From a Line to Opcodes
+CAVM can answer questions about a line of code because of what it keeps. Each line becomes a small tree of opcodes, which are the steps that CAVM knows how to do, and it can look through that tree as easily as it can run it. The following game has a routine that lets some of the pressure out of an engine:
+```cas
+use kernel.cai
+pressure is 5
+def leak = pressure -= 1
+def in root: #play-start = leak
+```
+The command `ca list`, followed by the name of a game, shows what CAVM made of it. The program ca.exe is the one that Intfic runs for you, and it can also be used at a command line. For this game it prints, among other things:
+```code
+leak
+    0  @poke
+    2    @address-of
+    5      variable 0: pressure
+    7    @subtract
+    9      variable 0: pressure
+   11      number 1
+#play-start
+    0  call leak
+```
+There are two pieces of code here, the routine and the pattern for the start of play. Each line under them is one opcode. An opcode may need others to supply what it works on, and those are indented beneath it. The numbers at the left only say where each one is stored, and can be ignored.
+
+We can now follow CAVM through `leak`:
+1. The opcode `@poke` stores a value in a place. It needs to be given both.
+2. The first thing indented under it is `@address-of`, which finds the place where `pressure` is kept.
+3. The second is `@subtract`, which is given two things of its own. The variable is 5 and the number is 1, so it returns 4.
+4. CAVM now has a place and a value, and `@poke` puts the 4 where the 5 was.
+
+*** Where the kernel went
+The routine was written with `-=`, which is not in the listing. It is a pattern in the kernel:
+```from stdlib/kernel.cai
+def at assignment: (where: closure once) -= (amount) = @poke(@address-of(where), @subtract(where, amount))
+```
+The body has `where` in it twice, so the code in that hole is run twice. The word `once` is for when that would matter: in `a random gauge's pressure -= 1`, one gauge is picked before anything else happens, and is then used both times. Nothing here is random, so it makes no difference.
+
+CAVM could have called that pattern each time `leak` was run, just as the start of play calls `leak`. Instead it put the meaning of the pattern straight into the routine, with `pressure` in place of `where` and 1 in place of `amount`. It does this for small patterns in the library, because calling a pattern takes longer than doing the subtraction.
+
+The game's own routines are always called, and never replaced in this way. If something goes wrong inside `leak`, the error message can then say so.
 
 ** The Debugger
 The following game has a mistake in it. The pump is leaking, and the player should have about five turns to patch it with some tape:
