@@ -2,9 +2,11 @@
 //! opcode, nothing that isn't there any more, and the right file format.
 
 use calmadventure::code::*;
-use calmadventure::file::write_world;
+use calmadventure::file::{flat, unflat, write_world};
 use calmadventure::host::HostCall;
-use calmadventure::vm::Mode;
+use calmadventure::pack::pack;
+use calmadventure::vm::{Mode, Vm};
+use calmadventure::with_stack;
 use calmadventure::world::World;
 
 const SPEC: &str = include_str!("../docs/cavm.md");
@@ -93,4 +95,51 @@ fn the_format_is_the_one_described() {
     let end = file.iter().position(|b| *b == b'\n').unwrap();
     let format = std::str::from_utf8(&file[..end]).unwrap();
     assert!(SPEC.contains(&format!("The bytes `{format}`")), "the spec isn't about {format}");
+}
+
+/// What is in a file: names, host calls, chunks and the world.
+type Parts = (Vec<String>, Vec<(u8, String)>, Vec<Vec<u8>>, Vec<u8>);
+
+fn house() -> Vec<u8> {
+    let mut vm = Vm::default();
+    vm.compile_text(include_str!("../games/house.cas"), "house.cas").unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    flat(&pack(vm.world, false)).unwrap()
+}
+
+/// A file from a version that has the host calls in another order is the
+/// same story.
+#[test]
+fn host_calls_are_known_by_name() {
+    with_stack(|| {
+        let ours = house();
+        let (names, mut calls, mut chunks, world): Parts = postcard::from_bytes(&ours).unwrap();
+        assert!(calls.len() > 50);
+        let theirs = |op: u8| u8::MAX - (op - HOST);
+        for (op, _) in &mut calls {
+            *op = theirs(*op);
+        }
+        for chunk in &mut chunks {
+            // The code comes first, and nothing else has to be understood
+            let (bytes, rest) = postcard::take_from_bytes::<Vec<u8>>(chunk).unwrap();
+            let mut code = Chunk { bytes, ..Chunk::default() };
+            for (at, call) in code.host_calls(&call_of).unwrap() {
+                assert_eq!(code.bytes[at], HOST + call as u8);
+                code.bytes[at] = theirs(code.bytes[at]);
+            }
+            *chunk = [postcard::to_stdvec(&code.bytes).unwrap(), rest.to_vec()].concat();
+        }
+        let moved = postcard::to_stdvec(&(names, calls, chunks, world)).unwrap();
+        assert!(moved != ours);
+        assert!(flat(&unflat(&moved).unwrap()).unwrap() == ours, "it isn't the same story");
+    });
+}
+
+#[test]
+fn a_host_call_that_is_not_here_is_named() {
+    with_stack(|| {
+        let (names, mut calls, chunks, world): Parts = postcard::from_bytes(&house()).unwrap();
+        calls[0].1 = "wobble".into();
+        let wrong = unflat(&postcard::to_stdvec(&(names, calls, chunks, world)).unwrap()).err().unwrap();
+        assert_eq!(wrong, "it uses @wobble, which this version of CalmAdventure doesn't have");
+    });
 }

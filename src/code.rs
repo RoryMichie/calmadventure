@@ -160,6 +160,66 @@ impl Chunk {
         let count = self.count(at);
         (0..count).map(|_| self.name(at)).collect()
     }
+
+    /// Where each host call is in the bytes, and which it is. `call_of`
+    /// says what a number means, as a file can have numbers of its own. If
+    /// it doesn't know one, this gives nothing.
+    pub fn host_calls(&self, call_of: &dyn Fn(u8) -> Option<HostCall>) -> Option<Vec<(usize, HostCall)>> {
+        let mut found = Vec::new();
+        self.find_calls(&mut 0, call_of, &mut found)?;
+        Some(found)
+    }
+
+    fn find_calls(&self, at: &mut usize, call_of: &dyn Fn(u8) -> Option<HostCall>, found: &mut Vec<(usize, HostCall)>) -> Option<()> {
+        let place = *at;
+        let mut measured = false;
+        let inside = match self.byte(at) {
+            NOTHING | FALSE | TRUE | CHOICE => 0,
+            NUMBER | VALUE | OBJECT | VARIABLE | HOLE | PLACE => {
+                self.number(at);
+                0
+            }
+            HELD | PASSED => {
+                *at += 1;
+                self.number(at);
+                0
+            }
+            PACKET | LET => {
+                self.number(at);
+                1
+            }
+            KNOWING | DEFERRED => {
+                for _ in 0..self.count(at) {
+                    self.number(at);
+                }
+                1
+            }
+            BLOCK | LETS | LIST => self.count(at),
+            CALL => {
+                self.number(at);
+                self.count(at)
+            }
+            AGAIN | ONCE | LATER => 1,
+            op => {
+                let call = call_of(op)?;
+                found.push((place, call));
+                measured = call.is_form();
+                self.count(at)
+            }
+        };
+        for _ in 0..inside {
+            if measured {
+                self.number(at);
+            }
+            self.find_calls(at, call_of, found)?;
+        }
+        Some(())
+    }
+}
+
+/// The host call that has a number in this build.
+pub fn call_of(op: u8) -> Option<HostCall> {
+    HostCall::ALL.get(op.checked_sub(HOST)? as usize).copied()
 }
 
 // Writing

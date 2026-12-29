@@ -1,6 +1,6 @@
 # The CalmAdventure Virtual Machine
 
-Specification, format 27.
+Specification, format 28.
 
 1. Overview
 2. Statistics
@@ -53,7 +53,7 @@ The main loop:
 | Host calls | 137 (32 to 168) |
 | Unassigned | 23 to 31, 169 to 255 |
 | Mean instruction length | 2.2 bytes, immediates included |
-| Deepest expression in the sample stories | 15 |
+| Deepest expression in the sample stories | 17 |
 
 ### Limits
 
@@ -74,10 +74,10 @@ Built with `--release`.
 
 | Story | Source lines | File | Uncompressed | Bytecode | Instructions |
 | --- | --- | --- | --- | --- | --- |
-| `guess.cas`, with `ministdlib.cai` | 28 | 3.3 KB | 17.4 KB | 2.9 KB | 1,373 |
-| `bedroom.cas` | 13 | 7.3 KB | 37.5 KB | 12.6 KB | 5,816 |
-| `house.cas` | 70 | 8.0 KB | 39.8 KB | 13.7 KB | 6,315 |
-| `blackjack.cas` | 98 | 9.1 KB | 42.2 KB | 14.1 KB | 6,538 |
+| `guess.cas`, with `ministdlib.cai` | 28 | 3.6 KB | 18.2 KB | 2.9 KB | 1,373 |
+| `bedroom.cas` | 13 | 7.7 KB | 38.4 KB | 12.6 KB | 5,816 |
+| `house.cas` | 70 | 8.4 KB | 40.8 KB | 13.7 KB | 6,315 |
+| `blackjack.cas` | 98 | 9.5 KB | 43.2 KB | 14.1 KB | 6,538 |
 | Generated, 100 rooms, 577 objects | 1,504 | 12 KB | | | |
 
 The standard library accounts for about 7 KB, and the small one for about 2.5 KB. The generated story is repetitive, so it compresses unusually well. A save contains the whole state, code included: 10 KB for `house.cas`.
@@ -570,20 +570,23 @@ Cloning copies only references. Objects and tables are copied when first written
 
 Story files (`.cax`) and saves are the same:
 
-1. The bytes `CalmAdventure 27`, then a newline. The number is the format. Readers must reject any other.
+1. The bytes `CalmAdventure 28`, then a newline. The number is the format. Readers must reject any other.
 2. A Brotli stream.
 
 The decompressed data is a [postcard](https://postcard.jamesmunns.com/wire-format) tuple:
 
 ```
 names:  [text]        // elsewhere a name is an index into this
+calls:  [(u8, text)]  // the opcode of each host call that is used, and its name
 chunks: [[u8]]        // each a serialised Chunk; elsewhere, an index into this
 world:  [u8]          // a serialised World
 ```
 
+A host call is identified by its name. Its opcode in a file is whatever `calls` says, and need not be the one in section 12, which is only what this version writes. A reader that numbers them differently has to renumber the code in each chunk. It must reject a file that uses a host call it doesn't have. Opcodes below 32 are the same in every file.
+
 A chunk refers only to earlier chunks. Postcard encodes integers as in 6.1, a `u8` or bool as one byte, sequences with a varint length first, options as 0 or 1 and the value, structs as their fields in order, and enums as a varint discriminant and the fields. The types are in `world.rs` and `code.rs`.
 
-The format number changes whenever any serialised type changes, or a host call is added, removed or renumbered.
+The format number changes whenever any serialised type or core opcode changes, or a host call becomes lazy or strict. Adding or renumbering host calls doesn't change it.
 
 The packer transforms the compiler's output:
 

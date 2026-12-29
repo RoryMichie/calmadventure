@@ -412,7 +412,7 @@ A `.cax` file is the world the compiler left, made smaller in three ways (`pack.
 * Whatever play can't reach is left out: the source, and most of the library, which is patterns for reading source. A story that can read source while it is played keeps everything. One that could use another file in play also has nothing put in place, because that file could replace it.
 * It is compressed.
 
-Code is bytes (`code.rs`), and `cavm.md` describes them and the file in full. Names are kept in a table that the whole file shares. The file starts with the number of its format, and a different one is refused; a story is then compiled again from its source.
+Code is bytes (`code.rs`), and `cavm.md` describes them and the file in full. Names are kept in a table that the whole file shares. Another table has the name of each host call that is used, so a version of CalmAdventure with more of them, or in another order, can still play the file. The file starts with the number of its format, and a different one is refused; a story is then compiled again from its source. That number changes when what the world is made of does.
 
 `ca list story.cax` writes a file out to be read: its size, objects, variables, patterns and code. It takes a `.cas` as well, and shows what would be in the file.
 

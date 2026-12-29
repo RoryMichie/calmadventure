@@ -29,8 +29,10 @@ macro_rules! host_calls {
     };
 }
 
-// Their order is their numbers in a story file, so a change to it needs
-// another version of `file::MAGIC`. `@closure(x)` is read by the matcher.
+// A story file knows these by name, so they can be added to and put in any
+// order. One that is removed or renamed stops the stories that use it from
+// being read, and one that changes what it does or is given should have a
+// new name. `@closure(x)` is read by the matcher.
 host_calls! {
     // Values
     Nothing "nothing", True "true", False "false", ParseNumber "parse-number", Template "template",

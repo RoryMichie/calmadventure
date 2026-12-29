@@ -1,21 +1,27 @@
 //! Story and save files. Both are a `World`, compressed. Names, and the
 //! chunks of code that packets are in, are used all over a world, so each
 //! is written once in a table, and only its number everywhere else.
+//!
+//! A file says what each host call in it is called. Their numbers are those
+//! of the build that wrote it, so another can have them in any order, and
+//! have ones that this hasn't.
 
-use crate::code::{Chunk, ChunkRef};
+use crate::code::{call_of, Chunk, ChunkRef, HOST};
+use crate::host::HostCall;
 use crate::name::Name;
 use crate::world::World;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::io::{Read, Write};
 use std::rc::Rc;
 
 const NAME: &[u8] = b"CalmAdventure ";
-/// The number goes up when anything about a file changes, which includes
-/// the host calls or their order.
-const MAGIC: &[u8] = b"CalmAdventure 27\n";
+/// The number goes up when anything about a file changes. That includes the
+/// types in a `World`, the instructions below `HOST`, and whether a host
+/// call is a form, but not adding a host call or moving one.
+const MAGIC: &[u8] = b"CalmAdventure 28\n";
 
 #[derive(Default)]
 struct Tables {
@@ -27,6 +33,8 @@ struct Tables {
     chunk_numbers: HashMap<*const Chunk, u32>,
     /// The same chunk is sometimes made twice.
     same: HashMap<Vec<u8>, u32>,
+    /// The numbers of the host calls in those written.
+    calls: BTreeSet<u8>,
 }
 
 thread_local! {
@@ -72,6 +80,8 @@ impl Serialize for ChunkRef {
                     let number = *t.same.entry(bytes.clone()).or_insert(next);
                     if number == next {
                         t.written.push(bytes);
+                        let calls = self.0.host_calls(&call_of).unwrap_or_default();
+                        t.calls.extend(calls.into_iter().map(|(_, call)| HOST + call as u8));
                     }
                     t.chunk_numbers.insert(place, number);
                     number
@@ -136,7 +146,35 @@ pub fn flat(world: &World) -> Result<Vec<u8>, String> {
     let world = postcard::to_stdvec(world);
     let done = tables(std::mem::take);
     let names: Vec<&str> = done.names.iter().map(|n| &**n).collect();
-    postcard::to_stdvec(&(names, done.written, world.map_err(|e| e.to_string())?)).map_err(|e| e.to_string())
+    let calls: Vec<(u8, &str)> = done.calls.iter().filter_map(|op| Some((*op, call_of(*op)?.name()))).collect();
+    postcard::to_stdvec(&(names, calls, done.written, world.map_err(|e| e.to_string())?)).map_err(|e| e.to_string())
+}
+
+/// The world that `flat` was given.
+pub fn unflat(flat: &[u8]) -> Result<World, String> {
+    let damaged = |e: &dyn std::fmt::Display| format!("it is damaged ({e})");
+    let (names, calls, chunks, world): (Vec<String>, Vec<(u8, String)>, Vec<Vec<u8>>, Vec<u8>) = postcard::from_bytes(flat).map_err(|e| damaged(&e))?;
+    let mut known: HashMap<u8, HostCall> = HashMap::new();
+    for (op, name) in calls {
+        let call = HostCall::of(&name).ok_or_else(|| format!("it uses @{name}, which this version of CalmAdventure doesn't have"))?;
+        known.insert(op, call);
+    }
+    // Nearly always, it is from a build with the same numbers
+    let moved = known.iter().any(|(op, call)| *op != HOST + *call as u8);
+    tables(|t| *t = Tables { names: names.into_iter().map(Name::from).collect(), ..Tables::default() });
+    for bytes in chunks {
+        let mut chunk: Chunk = postcard::from_bytes(&bytes).map_err(|e| damaged(&e))?;
+        if moved {
+            let calls = chunk.host_calls(&|op| known.get(&op).copied()).ok_or_else(|| damaged(&"an opcode has no name"))?;
+            for (at, call) in calls {
+                chunk.bytes[at] = HOST + call as u8;
+            }
+        }
+        tables(|t| t.chunks.push(ChunkRef(Rc::new(chunk))));
+    }
+    let world = postcard::from_bytes(&world).map_err(|e| damaged(&e));
+    tables(|t| *t = Tables::default());
+    world
 }
 
 /// Whether two worlds would be saved as the same thing.
@@ -168,16 +206,7 @@ pub fn read_world(bytes: &[u8]) -> Result<World, String> {
     } else {
         "it isn't a CalmAdventure file"
     })?;
-    let damaged = |e: &dyn std::fmt::Display| format!("it is damaged ({e})");
     let mut flat = Vec::new();
-    brotli::Decompressor::new(body, 4096).read_to_end(&mut flat).map_err(|e| damaged(&e))?;
-    let (names, chunks, world): (Vec<String>, Vec<Vec<u8>>, Vec<u8>) = postcard::from_bytes(&flat).map_err(|e| damaged(&e))?;
-    tables(|t| *t = Tables { names: names.into_iter().map(Name::from).collect(), ..Tables::default() });
-    for bytes in chunks {
-        let chunk: Chunk = postcard::from_bytes(&bytes).map_err(|e| damaged(&e))?;
-        tables(|t| t.chunks.push(ChunkRef(Rc::new(chunk))));
-    }
-    let world = postcard::from_bytes(&world).map_err(|e| damaged(&e));
-    tables(|t| *t = Tables::default());
-    world
+    brotli::Decompressor::new(body, 4096).read_to_end(&mut flat).map_err(|e| format!("it is damaged ({e})"))?;
+    unflat(&flat)
 }
