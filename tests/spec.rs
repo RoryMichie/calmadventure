@@ -1,5 +1,5 @@
-//! That docs/cavm.md has the right numbers, names and flags for every
-//! opcode, nothing that isn't there any more, and the right file format.
+//! That docs/cavm.md has every opcode by its name, with the right flags,
+//! nothing that isn't there any more, and the right file format.
 
 use calmadventure::code::*;
 use calmadventure::file::{flat, unflat, write_world};
@@ -11,28 +11,35 @@ use calmadventure::world::World;
 
 const SPEC: &str = include_str!("../docs/cavm.md");
 
-/// The number, name and flags of each opcode a section has an entry for,
-/// in the order they come.
-fn entries(section: &str) -> Vec<(u8, String, Vec<String>)> {
-    let from = SPEC.find(&format!("\n## {section}")).unwrap() + 1;
-    let to = SPEC[from..].find("\n## ").map_or(SPEC.len(), |end| from + end);
+/// A section, by how its heading begins.
+fn section(name: &str) -> String {
+    let spec = SPEC.replace("\r\n", "\n");
+    let from = spec.find(&format!("\n## {name}")).unwrap() + 1;
+    let to = spec[from..].find("\n## ").map_or(spec.len(), |end| from + end);
+    spec[from..to].into()
+}
+
+/// The name and flags of each opcode a section has an entry for, sorted.
+/// They are in the first fence under its heading, which has no kind.
+fn entries(name: &str) -> Vec<(String, Vec<String>)> {
     let mut found = Vec::new();
     // What comes before the first entry is about how they are written
-    for entry in SPEC[from..to].split("\n### ").skip(1) {
-        for line in entry.lines() {
-            let Some((number, rest)) = line.split_once("  ") else { continue };
-            let Ok(number) = number.parse() else { continue };
-            let name = rest.split_whitespace().next().unwrap().to_string();
-            let flags = rest.split('[').skip(1).filter_map(|f| f.split_once(']')).map(|(f, _)| f.to_string()).collect();
-            found.push((number, name, flags));
+    for entry in section(name).split("\n### ").skip(1) {
+        let Some((_, fence)) = entry.split_once("\n```") else { continue };
+        let Some(lines) = fence.strip_prefix('\n') else { continue };
+        for line in lines.lines().take_while(|line| *line != "```") {
+            let name = line.split_whitespace().next().unwrap().to_string();
+            let flags = line.split('[').skip(1).filter_map(|f| f.split_once(']')).map(|(f, _)| f.to_string()).collect();
+            found.push((name, flags));
         }
     }
+    found.sort();
     found
 }
 
 #[test]
 fn every_host_call_is_in_the_spec() {
-    let real: Vec<_> = HostCall::ALL
+    let mut real: Vec<_> = HostCall::ALL
         .iter()
         .map(|call| {
             let flags = [
@@ -42,46 +49,41 @@ fn every_host_call_is_in_the_spec() {
                 ("retract", call.can(Mode::Retract)),
             ];
             let flags: Vec<String> = flags.iter().filter(|(_, is)| *is).map(|(flag, _)| flag.to_string()).collect();
-            (HOST + *call as u8, call.name().to_string(), flags)
+            (call.name().to_string(), flags)
         })
         .collect();
+    real.sort();
     assert_eq!(entries("12. "), real);
 }
 
 #[test]
 fn every_core_opcode_is_in_the_spec() {
-    let real = [
-        (NOTHING, "nothing"), (FALSE, "false"), (TRUE, "true"), (NUMBER, "number"), (VALUE, "value"), (OBJECT, "object"),
-        (VARIABLE, "variable"), (HOLE, "hole"), (HELD, "held"), (PASSED, "passed"), (PLACE, "place"), (PACKET, "closure"),
-        (BLOCK, "block"), (LETS, "block"), (LET, "let"), (LIST, "list"), (KNOWING, "using"), (DEFERRED, "deferred"),
-        (CALL, "call"), (CHOICE, "undecided"), (AGAIN, "again"), (ONCE, "once"), (LATER, "later"),
+    // There are two kinds of block
+    let mut real = [
+        "nothing", "false", "true", "number", "value", "object", "variable", "hole", "held", "passed", "place", "closure",
+        "block", "block", "let", "list", "using", "deferred", "call", "undecided", "again", "once", "later",
     ];
-    let listed: Vec<_> = entries("11. ").into_iter().map(|(number, name, _)| (number, name)).collect();
-    let real: Vec<_> = real.iter().map(|(number, name)| (*number, name.to_string())).collect();
+    assert_eq!(real.len(), LATER as usize + 1, "a core opcode isn't in this test");
+    real.sort();
+    let listed: Vec<_> = entries("11. ").into_iter().map(|(name, _)| name).collect();
     assert_eq!(listed, real);
 }
 
 /// The examples themselves are checked by tests/guide.rs.
 #[test]
 fn every_opcode_has_an_example() {
-    let spec = SPEC.replace("\r\n", "\n");
     let mut without = Vec::new();
-    for section in ["\n## 11. ", "\n## 12. "] {
-        let from = spec.find(section).unwrap() + 1;
-        let to = spec[from..].find("\n## ").map_or(spec.len(), |end| from + end);
-        let section = &spec[from..to];
+    for (name, is_host) in [("11. ", false), ("12. ", true)] {
+        let text = section(name);
         // Every other part is inside a fence, and begins with its kind. Some
         // entries share an example, so any in the section will do
-        let fenced: Vec<_> = section.split("```").skip(1).step_by(2).collect();
+        let fenced: Vec<_> = text.split("```").skip(1).step_by(2).collect();
         let of = |kind: &str| fenced.iter().filter(|f| f.starts_with(kind)).copied().collect::<String>();
         let (source, code) = (of("cas"), of("code"));
-        for line in section.lines() {
-            let Some((number, rest)) = line.split_once("  ") else { continue };
-            let Ok(number) = number.parse::<u8>() else { continue };
-            let name = rest.split_whitespace().next().unwrap();
-            let shown = if number >= HOST { source.contains(&format!("@{name}(")) } else { code.split_whitespace().any(|w| w.trim_end_matches(',') == name) };
+        for (name, _) in entries(name) {
+            let shown = if is_host { source.contains(&format!("@{name}(")) } else { code.split_whitespace().any(|w| w.trim_end_matches(',') == name) };
             if !shown {
-                without.push(name.to_string());
+                without.push(name);
             }
         }
     }

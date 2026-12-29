@@ -6,7 +6,6 @@
 //!   fails  why it doesn't compile, or why running it does not work
 //!   play   what is typed and said when it is played
 //!   code   the bytecode of what it defines, once packed, as `ca list` has it
-//!   bytes  the same as numbers: a place, some hex, and what it is
 //!
 //! `cas games/house.cas` is the story in that file, and a `from` block with a
 //! file's name is some of what is in it. `play 3` is played with that seed.
@@ -90,21 +89,6 @@ fn code(vm: Vm) -> String {
     out
 }
 
-/// The bytes there really are, if those shown aren't them.
-fn bytes(vm: Vm, wanted: &str) -> String {
-    let shown: Vec<u8> = wanted
-        .lines()
-        .filter_map(|line| line.trim_start().split_once("  "))
-        .flat_map(|(_, rest)| rest.split("  ").next().unwrap().split(' '))
-        .map(|byte| u8::from_str_radix(byte, 16).unwrap())
-        .collect();
-    let world = pack(vm.world, false);
-    let def = world.defs.iter().find(|d| &*d.file == FILE && d.head.contains("#play-start")).unwrap();
-    let code = def.code.borrow();
-    let real = &code.as_ref().unwrap().bytes;
-    if real[..] == shown[..] { wanted.into() } else { format!("{real:02x?}\n") }
-}
-
 /// What an example gives, in the form the file shows it.
 fn run(start: &str, source: &str, kind: &str, wanted: &str) -> Result<String, String> {
     let mut vm = Vm::default();
@@ -120,7 +104,6 @@ fn run(start: &str, source: &str, kind: &str, wanted: &str) -> Result<String, St
     Ok(match kind {
         "play" => play(vm, seed, wanted),
         "code" => code(vm),
-        "bytes" => bytes(vm, wanted),
         "says" => vm.take_output(),
         "fails" => return Err("nothing went wrong".into()),
         _ => return Err(format!("there is no kind of result called {kind}")),

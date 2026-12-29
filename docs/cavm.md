@@ -17,7 +17,7 @@ Specification, format 28.
 
 Appendices: A, encoding; B, story file format.
 
-The implementation in `src/` is authoritative. `tests/spec.rs` checks opcode numbers, names and flags against it.
+The implementation in `src/` is authoritative. `tests/spec.rs` checks the names and flags of the opcodes against it.
 
 ## 1. Overview
 
@@ -123,9 +123,8 @@ Hello, Viv.
 
 | | |
 | --- | --- |
-| Core opcodes | 23 (0 to 22) |
-| Host calls | 137 (32 to 168) |
-| Unassigned | 23 to 31, 169 to 255 |
+| Core opcodes | 23 |
+| Host calls | 137 |
 | Mean instruction length | 2.2 bytes, immediates included |
 | Deepest expression in the sample stories | 17 |
 
@@ -611,7 +610,7 @@ If a story can compile source at run time, nothing is removed as unreachable. Th
 
 These hold code together: constants, variables, parameters, calls and blocks. The compiler makes them, and source has no names for them.
 
-Each entry gives the opcode, its name, its immediates, and its operands in brackets. `mode` is the mode the instruction is executed in. Names are as `ca list` prints them. In the examples (section 6), the number on each line is the instruction's offset in its chunk, and operands are indented. A name after `@` is a host call.
+Each entry gives the opcode's name, its immediates, and its operands in brackets. `mode` is the mode the instruction is executed in. Names are as `ca list` prints them. In the examples (section 6), the number on each line is the instruction's offset in its chunk, and operands are indented. A name after `@` is a host call.
 
 This is how they answer the questions in 1.2. Each entry describes evaluating it, and asserting it is the same unless the entry mentions `mode`.
 
@@ -629,9 +628,9 @@ This is how they answer the questions in 1.2. Each entry describes evaluating it
 ### nothing, false, true
 
 ```
-0  nothing -> (nothing)
-1  false -> (bool)
-2  true -> (bool)
+nothing -> (nothing)
+false -> (bool)
+true -> (bool)
 ```
 
 Return the constant.
@@ -664,7 +663,7 @@ def in root: #play-start {
 ### number
 
 ```
-3  number  n:signed-varint -> (number)
+number  n:signed-varint -> (number)
 ```
 
 Returns the constant n.
@@ -681,7 +680,7 @@ def in root: #play-start = say 3
 ### value
 
 ```
-4  value  v:value -> (any)
+value  v:value -> (any)
 ```
 
 Returns a constant from the chunk's value table.
@@ -698,7 +697,7 @@ def in root: #play-start = say "Hello."
 ### object
 
 ```
-5  object  id:varint -> (object)
+object  id:varint -> (object)
 ```
 
 Returns a reference to an object.
@@ -716,7 +715,7 @@ def in root: #play-start = say the lamp
 ### variable
 
 ```
-6  variable  id:varint -> (any)
+variable  id:varint -> (any)
 ```
 
 Loads a global variable and forces it: `force(variables[id], mode)`.
@@ -737,7 +736,7 @@ def in root: #play-start = @print-line(gold + 1)
 ### hole
 
 ```
-7  hole  name -> (any)
+hole  name -> (any)
 ```
 
 Loads a parameter or a `let` variable and forces it: `force(lookup(name), mode)`. Faults if the name is unbound.
@@ -764,12 +763,12 @@ twice (code)
 ### held
 
 ```
-8  held  7 name -> (any)
+held  name -> (any)
 ```
 
 Loads a parameter without forcing it, so a closure is returned as a closure. If the name is a `let` variable, returns a new closure that reads it, since cells are never exposed. Faults if the name is unbound.
 
-The 7 is a `hole` opcode. That closure's code is the `hole` instruction embedded here.
+The name is stored as a whole `hole` instruction, which is that closure's code.
 
 ```cas
 plan is a variable
@@ -792,7 +791,7 @@ later (code)
 ### passed
 
 ```
-9  passed  7 name -> (any)
+passed  name -> (any)
 ```
 
 As `held`, except that an unbound name isn't a fault: it returns a closure over the current environment that looks the name up when called. Used to pass a parameter on as an argument.
@@ -818,7 +817,7 @@ def in root: #play-start {
 ### place
 
 ```
-10  place  name -> (pointer)
+place  name -> (pointer)
 ```
 
 Returns a pointer to a `let` variable's cell. Faults if the name is an ordinary parameter, since those are immutable. Compiled for a parameter of kind `variable`:
@@ -845,7 +844,7 @@ def in root: #play-start {
 ### closure
 
 ```
-11  closure  length:varint [body] -> (closure)
+closure  length:varint [body] -> (closure)
 ```
 
 Creates a closure over the current environment. The body isn't executed. `length` is its size in bytes.
@@ -870,7 +869,7 @@ def in root: #play-start = @watch({x > 5}, {say "Over five."})
 ### block
 
 ```
-12  block  count:varint [statement*] -> (any)
+block  count:varint [statement*] -> (any)
 ```
 
 Executes statements in order. All but the last are asserted. The last is executed in `mode`, and its value is returned. In retract mode, faults unless count is 1.
@@ -893,7 +892,7 @@ def in root: #play-start {
 ### block (with let)
 
 ```
-13  block  count:varint [statement*] -> (any)
+block  count:varint [statement*] -> (any)
 ```
 
 The same, where at least one statement is a `let`. Each `let` extends the environment of the statements after it. `ca list` prints this as `block` too, as in the next example.
@@ -901,10 +900,10 @@ The same, where at least one statement is a `let`. Each `let` extends the enviro
 ### let
 
 ```
-14  let  name [initial] -> (nothing)
+let  name [initial] -> (nothing)
 ```
 
-Evaluates the operand, stores the value in a new cell, and binds the name to it for the rest of the block. When the block exits, the cell is freed, unless a closure or template that has escaped still refers to it. Valid only directly inside opcode 13.
+Evaluates the operand, stores the value in a new cell, and binds the name to it for the rest of the block. When the block exits, the cell is freed, unless a closure or template that has escaped still refers to it. Valid only directly inside a `block` with `let`.
 
 ```cas
 def in root: #play-start {
@@ -928,7 +927,7 @@ def in root: #play-start {
 ### list
 
 ```
-15  list  count:varint [item*] -> (list)
+list  count:varint [item*] -> (list)
 ```
 
 Evaluates the operands in order and returns them as a list. Compiled for the repeated part of a pattern, such as the parts of a text. A list written in square brackets uses the host call.
@@ -950,7 +949,7 @@ def in root: #play-start = say "[gold] coins"
 ### using
 
 ```
-16  using  count:varint name* [body] -> (any)
+using  count:varint name* [body] -> (any)
 ```
 
 Executes the body with the given names bound to the values last stored for them by `bind-name`. This is how a name introduced in a condition, as in `someone (called thief)`, is visible in the code that follows it.
@@ -978,7 +977,7 @@ def in root: #play-start = @with-it(4, {if it is called n, say n})
 ### deferred
 
 ```
-17  deferred  count:varint name* [body] -> (any)
+deferred  count:varint name* [body] -> (any)
 ```
 
 Executes the body. If the result is a closure, returns a copy of it that will bind the names as `using` does, at the time it is called. The packer turns this into `using` where it can see the closure, so it only remains where the closure is chosen during play. The operand itself is evaluated before the names are bound, so only a closure in it can use them.
@@ -1022,7 +1021,7 @@ if (test: question) print (what: phrase using test)
 ### call
 
 ```
-18  call  def:varint argc:varint [argument*] -> (any)
+call  def:varint argc:varint [argument*] -> (any)
 ```
 
 Evaluates the arguments in order, then calls definition `def` with them as its parameters, in `mode`. See 7.5. An argument the callee takes as code is compiled as `closure` or `passed`, and so arrives unevaluated.
@@ -1059,7 +1058,7 @@ countdown from (n)
 ### undecided
 
 ```
-19  undecided
+undecided
 ```
 
 Always faults. A placeholder for ambiguous source, which never occurs in a valid story file.
@@ -1067,7 +1066,7 @@ Always faults. A placeholder for ambiguous source, which never occurs in a valid
 ### again
 
 ```
-20  again  [x] -> (any)
+again  [x] -> (any)
 ```
 
 Evaluates x and forces the result: `force(evaluate(x), mode)`. Generated by the inliner, where a parameter bound to an expression that may return a closure has been replaced by that expression. Here `if` is the library's pattern, and its parameter `test` has been replaced by a variable, which could hold a closure:
@@ -1088,7 +1087,7 @@ def in root: #play-start = if ready, say "Go."
 ### once
 
 ```
-21  once  [x] -> (any)
+once  [x] -> (any)
 ```
 
 Executes x in `mode`. An enclosing lazy host call won't force the result (7.4). Generated by the inliner.
@@ -1120,7 +1119,7 @@ shout (x)
 ### later
 
 ```
-22  later  [x] -> (any)
+later  [x] -> (any)
 ```
 
 `again` with the forcing delayed. As an operand of a `call`, `list` or strict host call, x is evaluated in its turn, but the result is forced only after every operand has been evaluated. This preserves the order that evaluation had before inlining. Anywhere else it is identical to `again`.
@@ -1141,7 +1140,7 @@ def in root: #play-start = say gold
 In source, a host call is written `@name(operand, operand)`. An entry looks like this:
 
 ```
-66  poke  pointer value  [writes]
+poke  pointer value  [writes]
 ```
 
 * `?` marks an optional operand, and `...` a repeated one.
@@ -1174,12 +1173,12 @@ In source, `{ ... }` is a closure and `[a, b]` is a list. The items of a list in
 ### nothing, true, false
 
 ```
-32  nothing -> (nothing)
-33  true -> (bool)
-34  false -> (bool)
+nothing -> (nothing)
+true -> (bool)
+false -> (bool)
 ```
 
-Source forms only. The assembler emits opcodes 0, 2 and 1 for them.
+Source forms only. They compile to the core opcodes with the same names.
 
 ```cas
 say [@type(@nothing()), @true(), @false()]
@@ -1191,7 +1190,7 @@ nothing, true, and false
 ### parse-number
 
 ```
-35  parse-number  text -> (number)
+parse-number  text -> (number)
 ```
 
 Parses a decimal integer, ignoring surrounding whitespace. Faults if it isn't one, or doesn't fit in 64 bits.
@@ -1212,7 +1211,7 @@ say @parse-number("many")
 ### template
 
 ```
-36  template  parts:list -> (template)
+template  parts:list -> (template)
 ```
 
 Constructs a template. Parts are usually texts and closures. Nothing is rendered yet: `"You have [gold] coins."` compiles to a template of a text, a closure and a text.
@@ -1231,7 +1230,7 @@ You have 6 coins.
 ### char-from-code
 
 ```
-37  char-from-code  number -> (text)
+char-from-code  number -> (text)
 ```
 
 Returns the Unicode character with that code point. Faults if there is none.
@@ -1246,7 +1245,7 @@ say @char-from-code(233)
 ### render
 
 ```
-38  render  value -> (text)
+render  value -> (text)
 ```
 
 Converts a value to text. See 4.4.
@@ -1265,7 +1264,7 @@ You have 5 coins.
 ### concat-text
 
 ```
-39  concat-text  value... -> (text)
+concat-text  value... -> (text)
 ```
 
 Renders each operand and concatenates the results.
@@ -1280,7 +1279,7 @@ a12 and 3
 ### list
 
 ```
-40  list  value... -> (list)
+list  value... -> (list)
 ```
 
 Returns a list of the operands.
@@ -1295,7 +1294,7 @@ say @count(@list(5, @list(6, 7)))
 ### current-tokens
 
 ```
-41  current-tokens -> (stream)
+current-tokens -> (stream)
 ```
 
 Returns the stream now being executed. The library stores it in order to repeat a command.
@@ -1314,9 +1313,9 @@ when typing "echo", say @current-tokens()
 ### add, subtract, multiply
 
 ```
-42  add  a:number b:number -> (number)
-43  subtract  a:number b:number -> (number)
-44  multiply  a:number b:number -> (number)
+add  a:number b:number -> (number)
+subtract  a:number b:number -> (number)
+multiply  a:number b:number -> (number)
 ```
 
 Signed 64-bit arithmetic. Fault on overflow.
@@ -1337,7 +1336,7 @@ that number is too big
 ### divide
 
 ```
-45  divide  a:number b:number -> (number)
+divide  a:number b:number -> (number)
 ```
 
 Signed integer division, truncating towards zero. Faults if b is zero.
@@ -1358,7 +1357,7 @@ you can't divide by zero
 ### remainder
 
 ```
-46  remainder  a:number b:number -> (number)
+remainder  a:number b:number -> (number)
 ```
 
 Remainder of that division, with the sign of a. Faults if b is zero.
@@ -1373,7 +1372,7 @@ say [@remainder(7, 2), @remainder(-7, 2)]
 ### less
 
 ```
-47  less  a:number b:number -> (bool)  [eval only]
+less  a:number b:number -> (bool)  [eval only]
 ```
 
 Returns a < b. The other orderings are made from this and `not`.
@@ -1388,7 +1387,7 @@ true and false
 ### equal
 
 ```
-48  equal  a b -> (bool)  [eval only]
+equal  a b -> (bool)  [eval only]
 ```
 
 Tests whether two values are equal, as 4.3 defines it.
@@ -1411,7 +1410,7 @@ false
 ### not
 
 ```
-49  not  x -> (bool)  [lazy]
+not  x -> (bool)  [lazy]
 ```
 
 The opposite of a condition.
@@ -1437,7 +1436,7 @@ true
 ### type
 
 ```
-50  type  value -> (text)
+type  value -> (text)
 ```
 
 Returns the name of the value's type, as listed in 4.1.
@@ -1454,7 +1453,7 @@ number, list, template, and object
 ### if
 
 ```
-51  if  test then else? -> (any)  [lazy]
+if  test then else? -> (any)  [lazy]
 ```
 
 Chooses between two pieces of code.
@@ -1473,7 +1472,7 @@ Yes.
 ### while
 
 ```
-52  while  test body  [lazy]
+while  test body  [lazy]
 ```
 
 Repeats some code for as long as a condition is true. Each time, it evaluates `test`, stops if it is false, and asserts `body`. It does this in every mode.
@@ -1490,7 +1489,7 @@ say n
 ### run
 
 ```
-53  run  x -> (any)  [lazy]
+run  x -> (any)  [lazy]
 ```
 
 Runs x, and if that gives a closure, runs the closure.
@@ -1512,7 +1511,7 @@ true
 ### catch-stop
 
 ```
-54  catch-stop  body -> (bool)  [lazy]
+catch-stop  body -> (bool)  [lazy]
 ```
 
 Asserts `body`, in every mode. Returns true if it completes, or false if it was ended by `stop`. Faults and requests aren't caught.
@@ -1533,7 +1532,7 @@ false
 ### stop
 
 ```
-55  stop
+stop
 ```
 
 Unwinds to the innermost `catch-stop`. If there is none, ends the turn.
@@ -1554,7 +1553,7 @@ You wait.
 ### panic
 
 ```
-56  panic  message:text
+panic  message:text
 ```
 
 Raises a fault with this message.
@@ -1569,7 +1568,7 @@ the clock has no hands
 ### and
 
 ```
-57  and  a b -> (any)  [lazy]
+and  a b -> (any)  [lazy]
 ```
 
 Two conditions that must both be true.
@@ -1595,7 +1594,7 @@ false
 ### or
 
 ```
-58  or  a b -> (any)  [lazy] [eval only]
+or  a b -> (any)  [lazy] [eval only]
 ```
 
 Two conditions, of which one is enough.
@@ -1614,7 +1613,7 @@ true
 ### fact
 
 ```
-59  fact  test make? unmake? -> (any)  [lazy]
+fact  test make? unmake? -> (any)  [lazy]
 ```
 
 A condition that can be made true or false, with separate code for each. Most conditions in the library are made with this.
@@ -1644,7 +1643,7 @@ false
 ### deed
 
 ```
-60  deed  test perform? unmake? -> (any)  [lazy]
+deed  test perform? unmake? -> (any)  [lazy]
 ```
 
 Something that is done, such as an action. It answers every question as `fact` does. The difference is for the compiler: a `fact` makes something so, and a `deed` happens each time it is asserted.
@@ -1664,7 +1663,7 @@ It has rung.
 ### assert
 
 ```
-61  assert  x -> (any)  [lazy]
+assert  x -> (any)  [lazy]
 ```
 
 Asserts x, in every mode. What is in a text is evaluated, so these differ:
@@ -1688,7 +1687,7 @@ Done.
 ### address-of
 
 ```
-62  address-of  x -> (pointer)  [lazy]
+address-of  x -> (pointer)  [lazy]
 ```
 
 Locates x: returns a pointer to where it is kept, without reading it. It does this in every mode. These can be located:
@@ -1721,7 +1720,7 @@ this can be read, but not changed
 ### variable-address
 
 ```
-63  variable-address  v:variable -> (pointer)
+variable-address  v:variable -> (pointer)
 ```
 
 Converts a variable ID to a pointer to that variable. For productions with a parameter of kind `variable`, whose value is the ID and not the contents. Also accepts a pointer to a cell, and returns it unchanged.
@@ -1739,7 +1738,7 @@ say score
 ### property-address
 
 ```
-64  property-address  object:object key:property -> (pointer)
+property-address  object:object key:property -> (pointer)
 ```
 
 Returns a pointer to a property of an object. `key` can also be an object (5.3). `object` can be nothing if the property is in a relation; reading that gives nothing or an empty list.
@@ -1757,7 +1756,7 @@ say the box's weight
 ### peek
 
 ```
-65  peek  pointer -> (any)  [retract]
+peek  pointer -> (any)  [retract]
 ```
 
 Reads what is at a pointer. A property is looked up as in 5.1, so it can be inherited.
@@ -1781,7 +1780,7 @@ say @peek(@property-address(the box, weight))
 ### poke
 
 ```
-66  poke  pointer value  [writes]
+poke  pointer value  [writes]
 ```
 
 Stores the value at the pointer. A closure, or a parameter bound to one, is stored as a closure and not called. Triggers watches.
@@ -1804,8 +1803,8 @@ Indices start at 1. Except for the first four, these return new values and don't
 ### append, prepend
 
 ```
-67  append  pointer value  [writes]
-68  prepend  pointer value  [writes]
+append  pointer value  [writes]
+prepend  pointer value  [writes]
 ```
 
 Add the value to the end or the front of the list at the pointer. O(1), plus a copy if the list is shared, for example with an undo snapshot.
@@ -1823,7 +1822,7 @@ say queue
 ### pop-first
 
 ```
-69  pop-first  pointer -> (any)  [writes]
+pop-first  pointer -> (any)  [writes]
 ```
 
 Removes the first item of the list at the pointer, and returns it, forced. O(1), as above. Faults if the list is empty.
@@ -1841,7 +1840,7 @@ say queue
 ### remove
 
 ```
-70  remove  pointer value  [writes]
+remove  pointer value  [writes]
 ```
 
 Removes the first item equal to the value from the list at the pointer. Does nothing if there is none. O(n).
@@ -1858,7 +1857,7 @@ say queue
 ### flatten
 
 ```
-71  flatten  lists:list -> (list)
+flatten  lists:list -> (list)
 ```
 
 Concatenates a list of lists. One level only. Items that are nothing are skipped, and any other non-list faults.
@@ -1873,7 +1872,7 @@ say @flatten([[1, 2], nothing, [3]])
 ### map
 
 ```
-72  map  items:list name? body -> (list)  [retract]
+map  items:list name? body -> (list)  [retract]
 ```
 
 Does something for each item of a list. Evaluates, asserts or retracts `body` for each, as the `map` itself is, and returns a list of the results. The item is bound to the parameter `name`, or to `it` if no name is given. `for each` compiles to this.
@@ -1888,7 +1887,7 @@ say @map([1, 2, 3], {@it() * 2})
 ### filter
 
 ```
-73  filter  items:list name? test -> (list)
+filter  items:list name? test -> (list)
 ```
 
 Returns the items for which `test` is true. The item is bound as in `map`.
@@ -1903,7 +1902,7 @@ say @filter([1, 5, 9], {@it() > 3})
 ### concat-lists
 
 ```
-74  concat-lists  list... -> (list)
+concat-lists  list... -> (list)
 ```
 
 Concatenates its operands.
@@ -1918,7 +1917,7 @@ say @concat-lists([1, 2], [3], [])
 ### count
 
 ```
-75  count  items:list -> (number)
+count  items:list -> (number)
 ```
 
 Returns the length.
@@ -1933,7 +1932,7 @@ say @count([5, 6, 7])
 ### nth
 
 ```
-76  nth  items:list index:number -> (any)
+nth  items:list index:number -> (any)
 ```
 
 Returns the item at an index, or nothing if it is out of range.
@@ -1950,7 +1949,7 @@ nothing
 ### contains
 
 ```
-77  contains  items:list|text value -> (bool)  [eval only]
+contains  items:list|text value -> (bool)  [eval only]
 ```
 
 * Of a list: tests whether any item equals the value. O(n).
@@ -1968,7 +1967,7 @@ true and false
 ### slice-from
 
 ```
-78  slice-from  items:list index:number -> (list)
+slice-from  items:list index:number -> (list)
 ```
 
 Returns the items from an index to the end. An index below 1 is taken as 1.
@@ -1983,7 +1982,7 @@ say @slice-from([5, 6, 7], 2)
 ### range
 
 ```
-79  range  low:number high:number -> (list)
+range  low:number high:number -> (list)
 ```
 
 Returns the integers from low to high, inclusive. Empty if high < low. Faults above 1,000,000 items.
@@ -2000,7 +1999,7 @@ say @count(@range(5, 3))
 ### without
 
 ```
-80  without  items:list value -> (list)
+without  items:list value -> (list)
 ```
 
 Returns a copy without the first item equal to the value.
@@ -2015,7 +2014,7 @@ say @without([1, 2, 1], 1)
 ### shuffle
 
 ```
-81  shuffle  items:list -> (list)  [writes]
+shuffle  items:list -> (list)  [writes]
 ```
 
 Returns a random permutation (Fisher-Yates). It writes only the random number generator's state.
@@ -2030,7 +2029,7 @@ say @sort(@shuffle([1, 2, 3]))
 ### sort
 
 ```
-82  sort  items:list keys:list? -> (list)
+sort  items:list keys:list? -> (list)
 ```
 
 Stable ascending sort. If `keys` is given, it must be the same length, and item i is sorted by key i. Keys must be all numbers or all texts. Texts are compared without regard to case.
@@ -2047,7 +2046,7 @@ Fig, pear, and apple
 ### reverse
 
 ```
-83  reverse  items:list -> (list)
+reverse  items:list -> (list)
 ```
 
 Returns the items in reverse order.
@@ -2066,7 +2065,7 @@ Exact behaviour is defined by `english.rs`.
 ### indefinite
 
 ```
-84  indefinite  noun:text -> (text)
+indefinite  noun:text -> (text)
 ```
 
 Prefixes `a` or `an`.
@@ -2081,7 +2080,7 @@ an apple and a pear
 ### english-list
 
 ```
-85  english-list  items:list conjunction:text? -> (text)
+english-list  items:list conjunction:text? -> (text)
 ```
 
 Renders the items as a list in a sentence. The conjunction is "and" by default.
@@ -2098,7 +2097,7 @@ say @english-list([1, 2, 3], "or")
 ### possessive
 
 ```
-86  possessive  name:text plural:bool -> (text)
+possessive  name:text plural:bool -> (text)
 ```
 
 Appends `'s`, or `'` if `plural` is true and the name ends in s.
@@ -2113,8 +2112,8 @@ guard's and guards'
 ### singular-verb, plural-verb
 
 ```
-87  singular-verb  verb:text -> (text)
-88  plural-verb  verb:text -> (text)
+singular-verb  verb:text -> (text)
+plural-verb  verb:text -> (text)
 ```
 
 Convert between third person singular and plural.
@@ -2129,7 +2128,7 @@ takes and take
 ### mention
 
 ```
-89  mention  object
+mention  object
 ```
 
 Moves the object to the end of `mentioned`, from which pronouns are resolved. Does nothing during parsing, or if the operand isn't an object.
@@ -2137,7 +2136,7 @@ Moves the object to the end of `mentioned`, from which pronouns are resolved. Do
 ### mentioned
 
 ```
-90  mentioned -> (list)
+mentioned -> (list)
 ```
 
 Returns the recently mentioned objects, latest first.
@@ -2156,7 +2155,7 @@ coin and lamp
 ### read-only
 
 ```
-91  read-only -> (bool)
+read-only -> (bool)
 ```
 
 Returns true if writes are forbidden at present (8.4). Library code uses it to skip updating internal state, such as which `[one of]` text comes next.
@@ -2175,7 +2174,7 @@ false
 ### declare-variable
 
 ```
-92  declare-variable  name:text initial  [writes]
+declare-variable  name:text initial  [writes]
 ```
 
 Creates a global variable. Does nothing if it already exists. Faults if the name belongs to an object or property.
@@ -2203,7 +2202,7 @@ say coins
 ### declare-property
 
 ```
-93  declare-property  name:text adjective:bool? -> (property)  [writes]
+declare-property  name:text adjective:bool? -> (property)  [writes]
 ```
 
 Creates a property, or finds the existing one, and returns it. Faults if the name belongs to something else.
@@ -2222,7 +2221,7 @@ grey
 ### declare-object
 
 ```
-94  declare-object  name:text -> (object)  [writes]
+declare-object  name:text -> (object)  [writes]
 ```
 
 Creates an object, or finds the existing one, and returns it. A leading article is removed. If there was none, the object's `article` is set to empty text, and if it was `some`, to that. Returns nothing if the name belongs to a variable, and faults if it belongs to a property.
@@ -2242,7 +2241,7 @@ true
 ### declare-if-set
 
 ```
-95  declare-if-set  name:text  [writes]
+declare-if-set  name:text  [writes]
 ```
 
 Compiler use only. Proposes a global variable. It is created at the end of the declaration pass if the name is still unused and the statement parses as an assignment to it. Implements `gold is 5` at the top level.
@@ -2260,7 +2259,7 @@ say gold
 ### declare-verb
 
 ```
-96  declare-verb  name:text -> (object)  [writes]
+declare-verb  name:text -> (object)  [writes]
 ```
 
 `declare-object`, and also registers the object in `verbs` under that name, so that the parser recognises it as an action or event.
@@ -2275,7 +2274,7 @@ singing
 ### declare-relation
 
 ```
-97  declare-relation  name:property inverse name-many:bool inverse-many:bool loops:bool -> (property)  [writes]
+declare-relation  name:property inverse name-many:bool inverse-many:bool loops:bool -> (property)  [writes]
 ```
 
 Makes two properties a relation (5.2), and returns the inverse. `name` can also be an object used as a key (5.3); links already stored under it are kept. `inverse` is a property, the same property for an undirected relation, or nothing, which creates one with no entry in `names`. Does nothing if the same relation exists. Faults if any object already has either property, if either is in another relation, or if an undirected relation has different ends or has `loops` false.
@@ -2295,7 +2294,7 @@ coin
 ### instantiate
 
 ```
-98  instantiate  class:object -> (object)  [writes]
+instantiate  class:object -> (object)  [writes]
 ```
 
 Creates an object whose class is `class`, with the same name, and returns it.
@@ -2313,7 +2312,7 @@ false
 ### set-class
 
 ```
-99  set-class  object:object class:object -> (object)  [writes]
+set-class  object:object class:object -> (object)  [writes]
 ```
 
 Sets the object's class, and returns the object. Faults if this would create a cycle.
@@ -2332,7 +2331,7 @@ Sharp.
 ### is-instance
 
 ```
-100  is-instance  object class -> (bool)  [eval only]
+is-instance  object class -> (bool)  [eval only]
 ```
 
 Tests whether an object is of a class.
@@ -2352,7 +2351,7 @@ true and false
 ### instances
 
 ```
-101  instances  class:object -> (list)
+instances  class:object -> (list)
 ```
 
 Returns every object that inherits from `class`, directly or indirectly, except `class` itself. Subclasses are included, since they are objects.
@@ -2369,8 +2368,8 @@ weapon and sword
 ### it, set-it
 
 ```
-102  it -> (any)
-103  set-it  object:object -> (object)  [writes]
+it -> (any)
+set-it  object:object -> (object)  [writes]
 ```
 
 Read and write the `it` register (5.4). `set-it` returns its operand.
@@ -2390,7 +2389,7 @@ lamp
 ### name
 
 ```
-104  name  object:object -> (text)
+name  object:object -> (text)
 ```
 
 Returns the object's display name, without an article.
@@ -2406,7 +2405,7 @@ red pen
 ### proper
 
 ```
-105  proper  object:object -> (bool)
+proper  object:object -> (bool)
 ```
 
 Returns whether the object takes no article, which is when its `article` is empty text (5.1).
@@ -2423,7 +2422,7 @@ false and true
 ### rename
 
 ```
-106  rename  object:object name:text  [writes]
+rename  object:object name:text  [writes]
 ```
 
 Sets the display name, as writing the property `name` does. The identifier used in source is unaffected.
@@ -2440,7 +2439,7 @@ Excalibur
 ### alias
 
 ```
-107  alias  object:object name:text  [writes]
+alias  object:object name:text  [writes]
 ```
 
 Adds a name by which the player can refer to the object. For source, see `declare-alias`.
@@ -2460,7 +2459,7 @@ Taken.
 ### random
 
 ```
-108  random  low:number high:number -> (number)  [writes]
+random  low:number high:number -> (number)  [writes]
 ```
 
 Returns a uniformly distributed integer from low to high, inclusive. Faults if high < low.
@@ -2478,7 +2477,7 @@ true
 ### define
 
 ```
-109  define  nonterminal:text pattern:text body level:text? guard:text? test? strict?  [writes]
+define  nonterminal:text pattern:text body level:text? guard:text? test? strict?  [writes]
 ```
 
 Adds a production. `when typing` compiles to this, and so does a `def` inside other code.
@@ -2509,7 +2508,7 @@ You stretch 3 times.
 ### use
 
 ```
-110  use  file:text  [writes]
+use  file:text  [writes]
 ```
 
 Compiles and runs a source file. Does nothing if identical source has been loaded before.
@@ -2526,7 +2525,7 @@ spell twenty one
 ### tokenize
 
 ```
-111  tokenize  text -> (stream)
+tokenize  text -> (stream)
 ```
 
 Converts text to a stream, translating `#name` to a metacharacter as in source code. Typed input isn't given this treatment, so executing a tokenised input line gives the player access to whatever `root` allows source to do.
@@ -2534,7 +2533,7 @@ Converts text to a stream, translating `#name` to a metacharacter as in source c
 ### execute
 
 ```
-112  execute  stream -> (any)
+execute  stream -> (any)
 ```
 
 Parses the stream with `root` as the start symbol, and asserts the result. In a quoted text, `\#` stands for an ordinary `#`, which `tokenize` then translates:
@@ -2552,7 +2551,7 @@ You jump.
 ### retry
 
 ```
-113  retry  report:list choice -> (any)
+retry  report:list choice -> (any)
 ```
 
 Takes a parse failure report (8.5), replaces tokens 5 to 6 of its stream with one token representing `choice`, and executes the result. After "Which do you mean?", this reruns the command with the chosen object. This story always chooses the first:
@@ -2575,7 +2574,7 @@ You are carrying a red coin.
 ### split-command
 
 ```
-114  split-command  command:closure -> (list)
+split-command  command:closure -> (list)
 ```
 
 Splits a parsed command that has several objects in one parameter, as `take lamp and coin` does. Returns a list of pairs `[object, closure]`, where the closure performs the command on that object alone. Returns nothing if there was only one object. For `all`, objects used elsewhere in the command are left out.
@@ -2607,7 +2606,7 @@ You point.
 ### with-it
 
 ```
-115  with-it  value code -> (any)  [retract]
+with-it  value code -> (any)  [retract]
 ```
 
 Runs some code about something. `it` is set to the value while the code runs, and then put back.
@@ -2626,7 +2625,7 @@ say @with-it(4, {@it() + 1})
 ### bind-name
 
 ```
-116  bind-name  name:text -> (bool)
+bind-name  name:text -> (bool)
 ```
 
 Stores the item (5.4) under a name, for the `using` opcode to bind. Always returns true, so it can be placed in a condition without affecting the result. `someone (called thief)` compiles to a test that the item is a person, joined by `and` to `bind-name("thief")`.
@@ -2646,7 +2645,7 @@ check 4
 ### find
 
 ```
-117  find  items:list test -> (any)  [eval only]
+find  items:list test -> (any)  [eval only]
 ```
 
 Returns the first item for which `test` is true, with `it` set to the item. Returns nothing if there is none.
@@ -2661,7 +2660,7 @@ say @find([1, 5, 9], {@it() > 3})
 ### find-triggers
 
 ```
-118  find-triggers  test:closure variable:pointer -> (list)
+find-triggers  test:closure variable:pointer -> (list)
 ```
 
 Static analysis: finds which values of a variable could make a condition true, without calling it. The condition is inlined as in 7.8 and searched for comparisons of the variable with a constant. Returns a list of pairs `[value, tag]`, one for each alternative.
@@ -2694,7 +2693,7 @@ An empty list means the condition can never be true. The library uses this to in
 ### find-past-triggers
 
 ```
-119  find-past-triggers  test:closure variable:pointer -> (list)
+find-past-triggers  test:closure variable:pointer -> (list)
 ```
 
 The same analysis inside a condition's `search-history` calls, for those that search the whole history of completed actions. Returns the values the variable is compared with there.
@@ -2711,7 +2710,7 @@ take
 ### trigger-tag
 
 ```
-120  trigger-tag  tag -> (bool)
+trigger-tag  tag -> (bool)
 ```
 
 Returns true. Its only purpose is to be found by `find-triggers`.
@@ -2728,7 +2727,7 @@ late
 ### run-rules
 
 ```
-121  run-rules  rules:list general-first:bool -> (bool)
+run-rules  rules:list general-first:bool -> (bool)
 ```
 
 Runs a rulebook. Each rule is a list `[test, body, instead]`: two closures and a bool.
@@ -2764,7 +2763,7 @@ true
 ### watch
 
 ```
-122  watch  test body  [writes]
+watch  test body  [writes]
 ```
 
 Registers a watch (7.7): `body` is asserted each time `test` changes from false to true.
@@ -2783,7 +2782,7 @@ for each n in [6, 7, 1, 8], x is n
 ### watch-each
 
 ```
-123  watch-each  test body  [writes]
+watch-each  test body  [writes]
 ```
 
 Registers a watch that is evaluated separately for every object, with `it` set to the object in both `test` and `body`.
@@ -2805,7 +2804,7 @@ Lamp lights up.
 ### begin-watching
 
 ```
-124  begin-watching  [writes]
+begin-watching  [writes]
 ```
 
 Activates watches and memories. Until this is executed, writes don't trigger them. The library calls it once the story has been initialised.
@@ -2827,7 +2826,7 @@ x is 7
 ### turn
 
 ```
-125  turn -> (number)
+turn -> (number)
 ```
 
 Returns the turn counter.
@@ -2846,7 +2845,7 @@ when typing "time", say @turn()
 ### record-action
 
 ```
-126  record-action  succeeded:bool action:list  [writes]
+record-action  succeeded:bool action:list  [writes]
 ```
 
 Adds an entry to the action history, or updates the entry with an equal list. Stores the current turn as the last attempt and, if `succeeded` is true, as the last success. The library's lists are `[action, actor, object, second object]`. The next example uses `[action, object]`.
@@ -2854,7 +2853,7 @@ Adds an entry to the action history, or updates the entry with an equal list. St
 ### search-history
 
 ```
-127  search-history  which:text since:number variables:list test -> (bool)  [eval only]
+search-history  which:text since:number variables:list test -> (bool)  [eval only]
 ```
 
 Tests whether any past action satisfies a condition. `variables` is a list of pointers to global variables, one for each element of the recorded lists. For each entry whose last success was on turn `since` or after:
@@ -2887,7 +2886,7 @@ true
 ### just-happened
 
 ```
-128  just-happened  test:closure -> (bool)  [eval only]
+just-happened  test:closure -> (bool)  [eval only]
 ```
 
 Evaluates `test`. Returns true if it is true and a `search-history` inside it was satisfied by the current action, the one the variables hold now. Distinguishes "the player has just taken the crown" from "took it at some time".
@@ -2912,7 +2911,7 @@ true and true
 ### was-true-since
 
 ```
-129  was-true-since  object:object memory:number turn:number -> (bool)  [eval only]
+was-true-since  object:object memory:number turn:number -> (bool)  [eval only]
 ```
 
 Returns true if a memory's condition (7.7) is true of the object now, or was at any time since that turn. `memory` is an index assigned by the compiler. Implements `the lamp was lit`.
@@ -2935,7 +2934,7 @@ true
 ### past-of
 
 ```
-130  past-of  action:object participle:text  [writes]
+past-of  action:object participle:text  [writes]
 ```
 
 Registers an irregular past participle for an action, so that `has shewn` parses as `showing`.
@@ -2966,7 +2965,7 @@ They clap.
 ### print-line
 
 ```
-131  print-line  value
+print-line  value
 ```
 
 Renders the value to the output, followed by a newline.
@@ -2981,7 +2980,7 @@ Renders the value to the output, followed by a newline.
 ### print
 
 ```
-132  print  value
+print  value
 ```
 
 Renders the value to the output.
@@ -2989,7 +2988,7 @@ Renders the value to the output.
 ### end-line
 
 ```
-133  end-line
+end-line
 ```
 
 Outputs a newline, unless the output is empty or already ends with one.
@@ -3009,7 +3008,7 @@ Three.
 ### begin-turn
 
 ```
-134  begin-turn
+begin-turn
 ```
 
 Increments the turn counter, and marks the current line as a turn for undo. Permitted during parsing.
@@ -3027,7 +3026,7 @@ say @turn()
 ### fix-random-seed
 
 ```
-135  fix-random-seed  [writes]
+fix-random-seed  [writes]
 ```
 
 Sets `fixed_dice`, so that play always starts with seed 1. For testing.
@@ -3045,11 +3044,11 @@ when typing "roll", say @random(1, 6)
 ### undo, restart, quit, save, restore
 
 ```
-136  undo  [writes]
-137  restart  [writes]
-138  quit  [writes]
-139  save  [writes]
-140  restore  [writes]
+undo  [writes]
+restart  [writes]
+quit  [writes]
+save  [writes]
+restore  [writes]
 ```
 
 End the turn, and request that operation from the host (section 9). Code after them isn't executed.
@@ -3085,7 +3084,7 @@ Undone.
 ### input
 
 ```
-141  input -> (text)  [writes]
+input -> (text)  [writes]
 ```
 
 Passes any pending output to the host, blocks until the host supplies a line, and returns it with surrounding whitespace removed. The line isn't parsed. Execution then continues within the same turn, so undo returns to before the whole turn. If there is no more input, requests `quit`. Faults if the host doesn't support it, as during compilation.
@@ -3109,7 +3108,7 @@ Signed, Viv.
 ### characters
 
 ```
-142  characters  text -> (list)
+characters  text -> (list)
 ```
 
 Renders the operand and returns a list of its Unicode characters, each as a text. An accent that is a character of its own is separate from its letter.
@@ -3126,7 +3125,7 @@ a,  , and 2
 ### join
 
 ```
-143  join  items:list separator:text -> (text)
+join  items:list separator:text -> (text)
 ```
 
 Renders each item and concatenates the results, with the separator between them. The result for an empty list is an empty text.
@@ -3143,8 +3142,8 @@ torrap
 ### uppercase, lowercase
 
 ```
-144  uppercase  text -> (text)
-145  lowercase  text -> (text)
+uppercase  text -> (text)
+lowercase  text -> (text)
 ```
 
 Renders the operand and converts it with the Unicode case mappings, which can change its length.
@@ -3163,7 +3162,7 @@ hello
 ### declare-owner
 
 ```
-146  declare-owner  property class:object  [writes]
+declare-owner  property class:object  [writes]
 ```
 
 Restricts a property to instances of a class. Called again for the same property, it adds another class. Setting the property on any other object to a value other than nothing or false then faults. In compilation that is reported once everything has been read, with the line that set it, so the class can be declared later. Reading it isn't restricted.
@@ -3185,7 +3184,7 @@ the mat's suit is "hearts"
 ### declare-plural
 
 ```
-147  declare-plural  class:object plural:text? -> (object)  [writes]
+declare-plural  class:object plural:text? -> (object)  [writes]
 ```
 
 Gives a class a second name, which is looked up in source only when nothing else has that name. Without a plural, the usual English one is worked out. Returns the class. `card is a class` compiles to a call of this and `declare-object`.
@@ -3207,7 +3206,7 @@ Grik
 ### link-address
 
 ```
-148  link-address  from by to -> (pointer)
+link-address  from by to -> (pointer)
 ```
 
 Returns a pointer to the value carried by a link (5.2). `by` is a relation, which can be an object used as a key. If it is `ends[1]`, the pointer is to the same value as from the other end. If either object is nothing, reading the pointer gives nothing and writing it faults. Writing nothing removes the value.
@@ -3228,7 +3227,7 @@ say @peek(@link-address(York, road, Leeds))
 ### link-values
 
 ```
-149  link-values  from -> (list)
+link-values  from -> (list)
 ```
 
 Returns the values carried by the links from an object, in any relation, without duplicates. A directed link counts only from the object at the start of it. Empty for nothing.
@@ -3249,7 +3248,7 @@ say @link-values(York)
 ### path
 
 ```
-150  path  from to by:list cost -> (any)
+path  from to by:list cost -> (any)
 ```
 
 Finds the cheapest path between two objects along the links of any of the relations in `by`, using Dijkstra's algorithm. Returns `[cost, steps]`, where each step is `[relation, object it leads to]`, or nothing if there is no path. The path from an object to itself costs 0 and has no steps. If either object is nothing, returns nothing.
@@ -3280,7 +3279,7 @@ Hull
 ### declare-alias
 
 ```
-151  declare-alias  object:text written:text  [writes]
+declare-alias  object:text written:text  [writes]
 ```
 
 Gives an object a second name in source, which is looked up only when nothing else has that name. `object` is the name of the object, which may be declared later. If there is never an object of that name, or if the alias is given to several, the alias means nothing. `written` is the alias as it is in source, in its quotes. If it isn't in quotes, or has a hole in it, this does nothing.
@@ -3303,7 +3302,7 @@ lamp
 ### begin-from
 
 ```
-152  begin-from  test subject rank:number list:list -> (any)  [lazy] [retract]
+begin-from  test subject rank:number list:list -> (any)  [lazy] [retract]
 ```
 
 A condition that says where to look for what it is true of. It promises that whenever `test` is true, `subject` is in `list`, and nothing checks that.
@@ -3315,7 +3314,7 @@ A condition that says where to look for what it is true of. It promises that whe
 ### beginning
 
 ```
-153  beginning  test:closure -> (any)  [eval only]
+beginning  test:closure -> (any)  [eval only]
 ```
 
 Finds a list that contains every object for which `test` could be true, without testing any. Returns nothing if `test` doesn't give one.
@@ -3350,7 +3349,7 @@ nothing
 ### command-objects
 
 ```
-154  command-objects  command:closure -> (list)
+command-objects  command:closure -> (list)
 ```
 
 Returns the objects that the player named in a parsed command, in the order of its parameters. An object named with a pronoun counts, and so does one in a parameter of a production that fills one of the command's own. The command isn't executed.
@@ -3376,8 +3375,8 @@ See also `equal` and `contains`.
 ### starts-with, ends-with
 
 ```
-155  starts-with  text start:text -> (bool)  [eval only]
-156  ends-with  text end:text -> (bool)  [eval only]
+starts-with  text start:text -> (bool)  [eval only]
+ends-with  text end:text -> (bool)  [eval only]
 ```
 
 Renders both operands, and tests whether the first begins or ends with the second. Case matters. Every text starts and ends with the empty text.
@@ -3394,7 +3393,7 @@ true and false
 ### is-empty
 
 ```
-157  is-empty  items:list|text -> (bool)  [eval only]
+is-empty  items:list|text -> (bool)  [eval only]
 ```
 
 Tests whether a list has no items, or whether a text or template renders as the empty text. Unlike the truth of a template (4.2), this renders it.
@@ -3416,8 +3415,8 @@ These are for descriptions, which are tests that have code of the author's in th
 ### item, with-item
 
 ```
-158  item -> (any)
-159  with-item  value code -> (any)  [retract]
+item -> (any)
+with-item  value code -> (any)  [retract]
 ```
 
 `item` reads the item, or `it` if there is none. `with-item` runs `code` with the item set to the value, and then puts it back. `it` stays as it was. The code is evaluated, asserted, retracted or inspected as the `with-item` is.
@@ -3434,8 +3433,8 @@ say @with-item(5, {@with-it(4, {[@it(), @item()]})})
 ### filter-items, find-item
 
 ```
-160  filter-items  items:list test -> (list)
-161  find-item  items:list test -> (any)  [eval only]
+filter-items  items:list test -> (list)
+find-item  items:list test -> (any)  [eval only]
 ```
 
 The same as `filter` and `find`, except that they set the item and leave `it` as it was.
@@ -3454,8 +3453,8 @@ say @with-it(4, {@find-item([1, 5, 9], {@item() > @it()})})
 ### catch-return, return
 
 ```
-162  catch-return  exit:pointer body -> (any)  [lazy]
-163  return  value exit:pointer
+catch-return  exit:pointer body -> (any)  [lazy]
+return  value exit:pointer
 ```
 
 `catch-return` executes `body` in the current mode and returns its value. `return` unwinds to the innermost `catch-return` with the same exit, which then returns `value` instead. An exit is any pointer, and is only compared. If no `catch-return` with that exit is being executed, `return` faults.
@@ -3481,7 +3480,7 @@ The compiler makes both from `return`. A body that has one in it becomes a block
 ### typed-line
 
 ```
-164  typed-line -> (text)
+typed-line -> (text)
 ```
 
 Returns the last line given to the machine as a command, without the spaces at either end. It is empty before the first, and isn't part of the `World`. A line read by `input` is not a command. Unlike `current-tokens`, it is the same while a parse failure is reported, or a stored command is executed.
@@ -3498,7 +3497,7 @@ What is Wibble  wobble?
 ### execute-source
 
 ```
-165  execute-source  source:text -> (list)  [writes]
+execute-source  source:text -> (list)  [writes]
 ```
 
 Compiles and runs text as a source file: the declaration pass, then its statements, in order. Objects it declares are then set up as those of the story were when play began. Returns `[value, mistake]`. `value` is what the last statement returned. `mistake` is nothing, or a text that says what is wrong.
@@ -3528,8 +3527,8 @@ The host plays sounds, if it can, and finds the files. A story can't tell whethe
 ### play-sound, stop-sounds
 
 ```
-166  play-sound  file:text volume:number  [writes]
-167  stop-sounds  [writes]
+play-sound  file:text volume:number  [writes]
+stop-sounds  [writes]
 ```
 
 Ask the host to play a file once, over whatever else is playing, or to stop everything these have started. The requests are passed to it in order, with the output. They aren't part of the `World`.
@@ -3537,7 +3536,7 @@ Ask the host to play a file once, over whatever else is playing, or to stop ever
 ### play-music
 
 ```
-168  play-music  file:text|nothing volume:number  [writes]
+play-music  file:text|nothing volume:number  [writes]
 ```
 
 Sets `music`, which the host plays over and over, in place of what was playing. Nothing means none. The host compares it with what is playing whenever it is given output, so one that is set and replaced within a turn isn't heard, and undo, restart and restore bring back the music there was.
@@ -3597,21 +3596,6 @@ opcode:u8  argc:varint  (length:varint operand)*    lazy
 
 Lazy host calls have a byte length before each operand, so that operands can be skipped.
 
-### Example
-
-```cas
-guesses is 0
-def in root: #play-start = guesses += 1
-```
-```bytes
- 0  42 02        poke, argc 2
- 2  3e 01 02       address-of, argc 1, operand length 2
- 5  06 00            variable 0
- 7  2a 02          add, argc 2
- 9  06 00            variable 0
-11  03 02            number 1
-```
-
 ## Appendix B. Story file format
 
 Story files (`.cax`) and saves are the same:
@@ -3628,7 +3612,7 @@ chunks: [[u8]]        // each a serialised Chunk; elsewhere, an index into this
 world:  [u8]          // a serialised World
 ```
 
-A host call is identified by its name. Its opcode in a file is whatever `calls` says, and need not be the one in section 12, which is only what this version writes. A reader that numbers them differently has to renumber the code in each chunk. It must reject a file that uses a host call it doesn't have. Opcodes below 32 are the same in every file.
+A host call is identified by its name. Its byte in a file is whatever `calls` says, which can differ from one version to another. A reader that numbers them differently has to renumber the code in each chunk. It must reject a file that uses a host call it doesn't have. The bytes of the core opcodes are the same in every file, and are in `code.rs`.
 
 A chunk refers only to earlier chunks. Postcard encodes integers as in appendix A, a `u8` or bool as one byte, sequences with a varint length first, options as 0 or 1 and the value, structs as their fields in order, and enums as a varint discriminant and the fields. The types are in `world.rs` and `code.rs`.
 
