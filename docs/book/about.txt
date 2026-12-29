@@ -65,7 +65,7 @@ When the player goes over 21, the game calls the routine with "Bust!" for the fi
 ```from games/blackjack.cas
     if score of hand > 21, finish "Bust!" winning -stake
 ```
-A routine returns the value of its last line, and CA has no `return` statement. The routine that adds up a hand ends with the variable `sum`, and so returns it:
+A routine returns the value of its last line, so it only needs a `return` statement to end sooner. The routine that adds up a hand ends with the variable `sum`, and so returns it:
 ```from games/blackjack.cas
 def score of (holder) {
   let sum be total worth of holder's contents

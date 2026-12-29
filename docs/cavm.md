@@ -1,10 +1,10 @@
 # The CalmAdventure Virtual Machine
 
-Specification, format 26.
+Specification, format 27.
 
 1. Overview
 2. Statistics
-3. Comparison with other machines
+3. Costs and benefits
 4. Values
 5. Machine state
 6. Instruction encoding
@@ -153,31 +153,9 @@ cargo run --release --example collide -- 2000 1
 
 `cargo run --release --example image -- games/house.cas` gives the size of each image, and how long a story takes with and without it.
 
-## 3. Comparison with other machines
+## 3. Costs and benefits
 
-The others were not benchmarked. Their entries come from their specifications, except for the last row, which is general knowledge.
-
-| | CAVM | Z-machine | Glulx | T3 (TADS 3) | Å-machine (Dialog) |
-| --- | --- | --- | --- | --- | --- |
-| Architecture | expression tree | stack and variables | stack and memory | stack | registers, unification |
-| Word | typed values, 64-bit integers | 16-bit | 32-bit | typed values, 32-bit integers | 16-bit tagged |
-| Opcodes | 153 | 121 over all versions | 150 | 157 | not counted |
-| Addressable memory | no | yes | yes | no | partly |
-| Maximum story | none set | 128, 256 or 512 KB by version | 4 GB | 32-bit offsets | not checked |
-| Memory management | reference counting | manual | manual, with `malloc` | garbage collection | heaps reset on backtracking |
-| Parsing | full grammar in the VM | tokeniser and dictionary | in the story | in the story | tokeniser and dictionary |
-| Undo | persistent snapshots | state copy | state copy | change log | state copy |
-| Implementations | one | many | several | few | several |
-
-**Z-machine.** A conventional 16-bit processor with a built-in object tree, dictionary and text compression. Grammar, rules and the world model are compiled code in each story. The CAVM implements these in the machine, which makes stories smaller and the machine far harder to reimplement. The Z-machine's object tree is fixed; the CAVM's containment is an ordinary relation (5.2), declared by the library.
-
-**Glulx.** A 32-bit version of the same idea, with I/O delegated to Glk. It is a general compilation target, which the CAVM isn't. Glulx is versioned for backward compatibility and has feature queries. The CAVM rejects any file whose format number differs from its own.
-
-**T3.** The closest in level: typed values, managed objects and closures, and undo in the VM. Its instruction set is a conventional stack machine's. Undo is a log of changes since each savepoint. The CAVM keeps complete states instead, sharing unmodified parts between them with copy-on-write.
-
-**Å-machine.** Puts Dialog's unification and backtracking into the instruction set, as the CAVM does with evaluation modes and parsing. It is designed to fit 8-bit computers.
-
-**Costs of this design**
+**Costs**
 
 * Dispatch is a recursive call per instruction, and parameters are looked up by name, so computation is slow.
 * State has no program counter or call stack in it, so saving is only possible between turns, and not while `input` waits.
@@ -189,8 +167,6 @@ The others were not benchmarked. Their entries come from their specifications, e
 * Bytecode decompiles directly to an expression tree (`ca list`).
 * Mode errors are found at compile time.
 * A fault aborts one turn and can't corrupt memory.
-
-Sources: [Z-Machine Standards Document 1.1](https://inform-fiction.org/zmachine/standards/current/index.html), [Glulx specification](https://eblong.com/zarf/glulx/Glulx-Spec.html), [T3 VM technical documentation](https://www.tads.org/t3doc/doc/techman/t3spec.htm), [Å-machine specification 0.3](https://www.linusakesson.net/dialog/aamachine/aam-specification-0.3.txt) (not the latest).
 
 ## 4. Values
 

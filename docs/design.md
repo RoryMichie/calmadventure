@@ -535,6 +535,6 @@ A closure can be examined without being run. `@find-triggers(condition, pointer)
 * `>` and the like need numbers, so `(x) is heavy` can only be used with what has a weight. Give the class one.
 * Numbers are whole.
 * `act is taking` tests whether `act` is doing the taking, as `the guard is taking` does. To test which action a variable holds, put the action first: `taking is act`. To put one in a variable, say `act is the action taking`.
-* There are no doors, light, clothing or conversation in the library.
+* There is no light, clothing or conversation in the library.
 * A line that begins with the word `else` or `elif` is always part of the statement above it, so nothing whose name begins with either can be declared at the start of a line.
 * An error in the middle of a long block can name what was expected without saying which pattern wanted it.

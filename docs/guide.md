@@ -1423,8 +1423,6 @@ It stopped.
 Done.
 ```
 
-There is no way to return a value early. Arrange the routine as `if` and `else` instead, so that the value is on the last line of whichever part runs.
-
 ## Getting a line from the player
 
 `ask` prints a question, waits for a line, and returns it as a text:
