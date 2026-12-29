@@ -7,13 +7,15 @@ Specification, format 28.
 3. Costs and benefits
 4. Values
 5. Machine state
-6. Instruction encoding
+6. Reading the examples
 7. Execution
 8. Parsing
 9. Turns, undo and saving
-10. Story file format
+10. Packing
 11. Core opcodes
 12. Host calls
+
+Appendices: A, encoding; B, story file format.
 
 The implementation in `src/` is authoritative. `tests/spec.rs` checks opcode numbers, names and flags against it.
 
@@ -406,54 +408,9 @@ result = low + ((z as u128 * (high - low + 1)) >> 64)
 
 Additions and multiplications wrap at 64 bits, except the last line.
 
-## 6. Instruction encoding
+## 6. Reading the examples
 
-```
-instruction = opcode:u8  immediate*  operand*
-operand     = instruction
-```
-
-### 6.1 Immediates
-
-* **varint**: unsigned, LEB128 (seven bits to a byte, least significant first, high bit set on all but the last).
-* **signed varint**: zigzag encoded, `(n << 1) ^ (n >> 63)`, then as a varint.
-* **name**, **value**: a varint index into the chunk's name table or value table.
-
-### 6.2 Chunks
-
-```
-struct Chunk { bytes: [u8], names: [name], values: [value] }
-```
-
-A definition's code is one chunk. A closure's code is a chunk and an offset into it.
-
-### 6.3 Host calls
-
-```
-opcode:u8  argc:varint  operand*            strict
-opcode:u8  argc:varint  (length:varint operand)*    lazy
-```
-
-Lazy host calls have a byte length before each operand, so that operands can be skipped.
-
-### 6.4 Example
-
-```cas
-guesses is 0
-def in root: #play-start = guesses += 1
-```
-```bytes
- 0  42 02        poke, argc 2
- 2  3e 01 02       address-of, argc 1, operand length 2
- 5  06 00            variable 0
- 7  2a 02          add, argc 2
- 9  06 00            variable 0
-11  03 02            number 1
-```
-
-### 6.5 Reading the examples
-
-All the examples from here on are tested. A story is followed by one of these:
+All the examples are tested. A story is followed by one of these:
 
 * what it prints when it is compiled, since top-level statements are executed then
 * the error it stops with
@@ -638,29 +595,9 @@ Cloning copies only references. Objects and tables are copied when first written
 
 `random` is set to the host's seed when play starts, or to 1 if `fixed_dice` is set.
 
-## 10. Story file format
+## 10. Packing
 
-Story files (`.cax`) and saves are the same:
-
-1. The bytes `CalmAdventure 28`, then a newline. The number is the format. Readers must reject any other.
-2. A Brotli stream.
-
-The decompressed data is a [postcard](https://postcard.jamesmunns.com/wire-format) tuple:
-
-```
-names:  [text]        // elsewhere a name is an index into this
-calls:  [(u8, text)]  // the opcode of each host call that is used, and its name
-chunks: [[u8]]        // each a serialised Chunk; elsewhere, an index into this
-world:  [u8]          // a serialised World
-```
-
-A host call is identified by its name. Its opcode in a file is whatever `calls` says, and need not be the one in section 12, which is only what this version writes. A reader that numbers them differently has to renumber the code in each chunk. It must reject a file that uses a host call it doesn't have. Opcodes below 32 are the same in every file.
-
-A chunk refers only to earlier chunks. Postcard encodes integers as in 6.1, a `u8` or bool as one byte, sequences with a varint length first, options as 0 or 1 and the value, structs as their fields in order, and enums as a varint discriminant and the fields. The types are in `world.rs` and `code.rs`.
-
-The format number changes whenever any serialised type or core opcode changes, or a host call becomes lazy or strict. Adding or renumbering host calls doesn't change it.
-
-The packer transforms the compiler's output:
+A story file is the world that the compiler left, after the packer has made it smaller and quicker:
 
 * Small definitions are inlined. Only this produces `again`, `once` and `later`.
 * Unreachable definitions are emptied, but keep their index.
@@ -672,7 +609,22 @@ If a story can compile source at run time, nothing is removed as unreachable. Th
 
 ## 11. Core opcodes
 
-Each entry gives the opcode, its name, its immediates, and its operands in brackets. `mode` is the mode the instruction is executed in. Names are as `ca list` prints them. In the examples (6.5), the number on each line is the instruction's offset in its chunk, and operands are indented. A name after `@` is a host call.
+These hold code together: constants, variables, parameters, calls and blocks. The compiler makes them, and source has no names for them.
+
+Each entry gives the opcode, its name, its immediates, and its operands in brackets. `mode` is the mode the instruction is executed in. Names are as `ca list` prints them. In the examples (section 6), the number on each line is the instruction's offset in its chunk, and operands are indented. A name after `@` is a host call.
+
+This is how they answer the questions in 1.2. Each entry describes evaluating it, and asserting it is the same unless the entry mentions `mode`.
+
+| Opcode | retract | locate | inspect | search |
+| --- | --- | --- | --- | --- |
+| constants, `object` | fault | fault | a known value | nothing |
+| `list` | fault | fault | a list of what its items are | nothing |
+| `variable` | retracts a closure in it, or faults | the variable | the variable | nothing |
+| `hole`, `held`, `passed` | `hole` does as `variable` does | what it holds is located | what it holds | searches a closure in it |
+| `call` | retracts the body | locates the body, or faults if `define` made it or there are several versions | the body, or only the call if there are several versions | searches the body, or nothing if there are several versions |
+| `block` of one statement | as for the statement | as for the statement | as for the statement | as for the statement |
+| any other `block` | fault | fault | implied only by the same block, or by nothing if it has a `let` | nothing |
+| `using`, `again`, `once` | as for the operand | as for the operand | as for the operand | as for the operand |
 
 ### nothing, false, true
 
@@ -1206,6 +1158,8 @@ An entry can say how the call answers each of the questions in 1.2. For one that
 * **inspect**: a requirement that is implied only by the same call with the same operands.
 * **search**: nothing, so every object has to be tested.
 
+When `parse-number`, `type`, `template`, `equal` or `nth` is inspected and its operands are constants, the result is worked out and used in its place.
+
 Operand conventions:
 
 * `text` accepts any value, and renders it.
@@ -1213,7 +1167,7 @@ Operand conventions:
 * `code`, `test` and `body` are closures, called by the instruction.
 * Any other mismatch of type, or a missing operand, faults.
 
-In source, `{ ... }` is a closure and `[a, b]` is a list. The items of a list in brackets are evaluated, so a list with closures in it is written `@list({ ... }, { ... })`. Section 6.5 describes the examples.
+In source, `{ ... }` is a closure and `[a, b]` is a list. The items of a list in brackets are evaluated, so a list with closures in it is written `@list({ ... }, { ... })`. Section 6 describes the examples.
 
 ### 12.1 Constants, text and construction
 
@@ -1503,7 +1457,11 @@ number, list, template, and object
 51  if  test then else? -> (any)  [lazy]
 ```
 
-Evaluates `test`, then executes `then` or `else` in the current mode and returns its value. Returns nothing if the test is false and there is no `else`.
+Chooses between two pieces of code.
+
+* **evaluate**: evaluates `test`, then `then` or `else`, and returns its value. Returns nothing if the test is false and there is no `else`.
+* **assert**, **retract**: the test is still evaluated, but the branch is asserted or retracted.
+* **inspect**: with no `else`, or one that is always false, requires both `test` and `then`. If `then` is always true, requires `test` or `else`. Otherwise it is implied only by the same `if`.
 
 ```cas
 say @if(1 < 2, "Yes.", @panic("This isn't executed."))
@@ -1518,7 +1476,7 @@ Yes.
 52  while  test body  [lazy]
 ```
 
-Repeats: evaluates `test`, stops if it is false, asserts `body`.
+Repeats some code for as long as a condition is true. Each time, it evaluates `test`, stops if it is false, and asserts `body`. It does this in every mode.
 
 ```cas
 n is 1
@@ -1535,7 +1493,10 @@ say n
 53  run  x -> (any)  [lazy]
 ```
 
-Executes x in the current mode, forcing the result.
+Runs x, and if that gives a closure, runs the closure.
+
+* **evaluate**, **assert**, **retract**: does that to x.
+* **inspect**, **search**: the same as for x.
 
 ```cas
 x is 4
@@ -1554,7 +1515,7 @@ true
 54  catch-stop  body -> (bool)  [lazy]
 ```
 
-Asserts `body`. Returns true if it completes, or false if it was ended by `stop`. Faults and requests aren't caught.
+Asserts `body`, in every mode. Returns true if it completes, or false if it was ended by `stop`. Faults and requests aren't caught.
 
 ```cas
 finished is @catch-stop({
@@ -1637,7 +1598,11 @@ false
 58  or  a b -> (any)  [lazy] [eval only]
 ```
 
-Short-circuit disjunction. Returns true if a is true, otherwise the value of b. Faults when asserted or retracted, since it isn't determined which is meant.
+Two conditions, of which one is enough.
+
+* **evaluate**: evaluates a. If it is true, returns true without executing b. Otherwise returns the value of b.
+* **assert**, **retract**: faults, since it can't tell which of them is meant.
+* **inspect**: requires either, so it implies only what both of them do.
 
 ```cas
 say @or(1 < 2, @panic("This isn't executed."))
@@ -1682,7 +1647,7 @@ false
 60  deed  test perform? unmake? -> (any)  [lazy]
 ```
 
-Executes identically to `fact`. It marks an action, which has an effect each time it is asserted, where a `fact` establishes a state. The compiler treats the two differently.
+Something that is done, such as an action. It answers every question as `fact` does. The difference is for the compiler: a `fact` makes something so, and a `deed` happens each time it is asserted.
 
 ```cas
 rung is false
@@ -1702,7 +1667,7 @@ It has rung.
 61  assert  x -> (any)  [lazy]
 ```
 
-Asserts x, whatever the current mode. What is in a text is evaluated, so these differ:
+Asserts x, in every mode. What is in a text is evaluated, so these differ:
 
 ```cas
 x is 0
@@ -1726,12 +1691,12 @@ Done.
 62  address-of  x -> (pointer)  [lazy]
 ```
 
-Returns a pointer to the storage that x denotes, without reading it. x must be an lvalue:
+Locates x: returns a pointer to where it is kept, without reading it. It does this in every mode. These can be located:
 
-* a global variable or a `let` variable
-* `peek(p)`, which gives p
-* a parameter bound to a closure or pointer: resolved through it
-* a call to a definition whose body is an lvalue
+* a global variable, or one made by `let`
+* `peek` of a pointer, which gives the pointer
+* a parameter that holds a pointer, or a closure of anything here
+* a call of a definition whose body is anything here
 
 Faults for anything else.
 
@@ -1911,7 +1876,7 @@ say @flatten([[1, 2], nothing, [3]])
 72  map  items:list name? body -> (list)  [retract]
 ```
 
-Calls `body` for each item, in the current mode, and returns a list of the results. The item is bound to the parameter `name`, or to `it` if no name is given. `for each` compiles to this.
+Does something for each item of a list. Evaluates, asserts or retracts `body` for each, as the `map` itself is, and returns a list of the results. The item is bound to the parameter `name`, or to `it` if no name is given. `for each` compiles to this.
 
 ```cas
 say @map([1, 2, 3], {@it() * 2})
@@ -2370,7 +2335,10 @@ Sharp.
 100  is-instance  object class -> (bool)  [eval only]
 ```
 
-Returns true if `object` is `class`, or inherits from it directly or indirectly. False if either operand isn't an object.
+Tests whether an object is of a class.
+
+* **evaluate**: true if `object` is `class`, or inherits from it directly or indirectly. False if either isn't an object.
+* **inspect**: implies the same test for every class that `class` inherits from. This is how a rule about a crown goes before one about any treasure.
 
 ```cas
 weapon is a subclass of item
@@ -2642,7 +2610,11 @@ You point.
 115  with-it  value code -> (any)  [retract]
 ```
 
-Calls `code` with `it` set to the value, in the current mode, then restores `it`.
+Runs some code about something. `it` is set to the value while the code runs, and then put back.
+
+* **evaluate**, **assert**, **retract**: does that to `code`.
+* **inspect**: the same as for `code`, with `it` as the value.
+* **search**: the same, if the value is what is being searched for. Otherwise nothing.
 
 ```cas
 say @with-it(4, {@it() + 1})
@@ -2658,6 +2630,8 @@ say @with-it(4, {@it() + 1})
 ```
 
 Stores the item (5.4) under a name, for the `using` opcode to bind. Always returns true, so it can be placed in a condition without affecting the result. `someone (called thief)` compiles to a test that the item is a person, joined by `and` to `bind-name("thief")`.
+
+* **inspect**: true, so a name makes no difference to which rule goes first. Code inspected after it knows what the name stands for.
 
 ```cas
 def at comparison: it is called (name: naming) = @bind-name(name)
@@ -2891,6 +2865,8 @@ Tests whether any past action satisfies a condition. `variables` is a list of po
 
 Returns true at the first success. If `which` is "tried", the last attempt is used in place of the last success. An action equal to the variables' current values is tested first, then the rest from the latest.
 
+* **inspect**: implies another `search-history` with the same `which` and `since`, if its `test` implies the other's. Having taken a crown implies having taken a treasure.
+
 ```cas
 act is ""
 what is ""
@@ -2915,6 +2891,8 @@ true
 ```
 
 Evaluates `test`. Returns true if it is true and a `search-history` inside it was satisfied by the current action, the one the variables hold now. Distinguishes "the player has just taken the crown" from "took it at some time".
+
+* **inspect**: the same as for `test`.
 
 ```cas
 act is ""
@@ -3328,7 +3306,11 @@ lamp
 152  begin-from  test subject rank:number list:list -> (any)  [lazy] [retract]
 ```
 
-Runs `test` in the current mode and returns its value. The other operands are never executed by this. They are for `beginning`, and say that whenever `test` is true, `subject` is in `list`.
+A condition that says where to look for what it is true of. It promises that whenever `test` is true, `subject` is in `list`, and nothing checks that.
+
+* **evaluate**, **assert**, **retract**: does that to `test`. The other operands aren't executed.
+* **inspect**: the same as for `test`.
+* **search**: gives `list` and `rank`, if `subject` is what is being searched for.
 
 ### beginning
 
@@ -3438,7 +3420,7 @@ These are for descriptions, which are tests that have code of the author's in th
 159  with-item  value code -> (any)  [retract]
 ```
 
-`item` reads the item, or `it` if there is none. `with-item` calls `code` with the item set to the value, in the current mode, then restores it. `it` stays as it was.
+`item` reads the item, or `it` if there is none. `with-item` runs `code` with the item set to the value, and then puts it back. `it` stays as it was. The code is evaluated, asserted, retracted or inspected as the `with-item` is.
 
 ```cas
 say @with-it(4, {@with-item(5, {[@it(), @item()]})})
@@ -3580,3 +3562,74 @@ Ding.
 >hush
 Silence.
 ```
+
+## Appendix A. Encoding
+
+Code is stored as bytes, in prefix order: an opcode, its immediates, then its operands, each an instruction itself.
+
+```
+instruction = opcode:u8  immediate*  operand*
+operand     = instruction
+```
+
+The bytes hold the whole tree, so the machine can turn them back into one when it has to look into code.
+
+### Immediates
+
+* **varint**: unsigned, LEB128 (seven bits to a byte, least significant first, high bit set on all but the last).
+* **signed varint**: zigzag encoded, `(n << 1) ^ (n >> 63)`, then as a varint.
+* **name**, **value**: a varint index into the chunk's name table or value table.
+
+### Chunks
+
+```
+struct Chunk { bytes: [u8], names: [name], values: [value] }
+```
+
+A definition's code is one chunk. A closure's code is a chunk and an offset into it.
+
+### Encoding of host calls
+
+```
+opcode:u8  argc:varint  operand*            strict
+opcode:u8  argc:varint  (length:varint operand)*    lazy
+```
+
+Lazy host calls have a byte length before each operand, so that operands can be skipped.
+
+### Example
+
+```cas
+guesses is 0
+def in root: #play-start = guesses += 1
+```
+```bytes
+ 0  42 02        poke, argc 2
+ 2  3e 01 02       address-of, argc 1, operand length 2
+ 5  06 00            variable 0
+ 7  2a 02          add, argc 2
+ 9  06 00            variable 0
+11  03 02            number 1
+```
+
+## Appendix B. Story file format
+
+Story files (`.cax`) and saves are the same:
+
+1. The bytes `CalmAdventure 28`, then a newline. The number is the format. Readers must reject any other.
+2. A Brotli stream.
+
+The decompressed data is a [postcard](https://postcard.jamesmunns.com/wire-format) tuple:
+
+```
+names:  [text]        // elsewhere a name is an index into this
+calls:  [(u8, text)]  // the opcode of each host call that is used, and its name
+chunks: [[u8]]        // each a serialised Chunk; elsewhere, an index into this
+world:  [u8]          // a serialised World
+```
+
+A host call is identified by its name. Its opcode in a file is whatever `calls` says, and need not be the one in section 12, which is only what this version writes. A reader that numbers them differently has to renumber the code in each chunk. It must reject a file that uses a host call it doesn't have. Opcodes below 32 are the same in every file.
+
+A chunk refers only to earlier chunks. Postcard encodes integers as in appendix A, a `u8` or bool as one byte, sequences with a varint length first, options as 0 or 1 and the value, structs as their fields in order, and enums as a varint discriminant and the fields. The types are in `world.rs` and `code.rs`.
+
+The format number changes whenever any serialised type or core opcode changes, or a host call becomes lazy or strict. Adding or renumbering host calls doesn't change it.
