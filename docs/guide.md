@@ -1144,6 +1144,7 @@ def (text) backwards = characters of text reversed joined by ""
 say "parrot" backwards
 say "Yes, this is swell." with "s" as "sh"
 say count of characters of "parrot"
+say first of "hello there" split by " "
 say "red, green, blue" split by ", " joined by " / "
 say "([trimmed "  polly "])"
 when typing "tell parrot [words: rest]", say "[uppercase words]! Squawk!"
@@ -1152,6 +1153,7 @@ when typing "tell parrot [words: rest]", say "[uppercase words]! Squawk!"
 torrap
 Yesh, thish ish shwell.
 6
+hello
 red / green / blue
 (polly)
 ```

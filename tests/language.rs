@@ -941,6 +941,18 @@ fn a_verb_can_be_contracted_onto_a_pronoun() {
 }
 
 #[test]
+fn a_routine_takes_more_if_it_could_not_take_less() {
+    let split = "\"b a c\" split by \" \"";
+    assert_eq!(says(&format!("say first of {split}\nsay count of {split} + 1\nsay last of {split}")), "b\n4\nc\n");
+    assert_eq!(play(&format!("when typing \"go\", say first of {split}"), 1, &["go"]), ["b"]);
+    assert_eq!(says(&format!("say count of {split} where it is \"a\"\nif first of {split} is \"b\", say \"yes\"")), "1\nyes\n");
+    // What could take less still does
+    assert_eq!(says("L is [[2, 1], [4, 3]]\nsay first of L sorted\nsay lowercase \"A B\" split by \" \"\nsay characters of \"ab\" reversed joined by \"\""), "1 and 2\na and b\nba\n");
+    // And if nothing would do, it is still a mistake
+    error("say first of \"b a\" with \"b\" as \"c\"");
+}
+
+#[test]
 fn nouns_and_verbs_go_with_the_last_number() {
     let source = "the plural of cherub is cherubim\nthe plural of man at arms is men at arms\ncoins is 0\ndef gauge = \"[coins] coin[s]\"\n\
         def tally (n) {\n  coins is n\n  say \"[gauge] [is] here, [coins] box[s] [are] and [coins] lady[s] [is/are]. [coins] cherub[s] [haven't] sung to [coins] man at arms[s].\"\n  \

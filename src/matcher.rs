@@ -249,6 +249,14 @@ fn either(start: usize, end: usize, a: &Rc<Node>, b: &Rc<Node>) -> Rc<Node> {
     if unique.len() == 1 { unique.remove(0) } else { Rc::new(Node::Choice { start, end, options: unique }) }
 }
 
+/// Whether something could go in the last hole of a pattern.
+fn suits(vm: &mut Vm, def: usize, args: &mut Vec<(Name, Arg)>, hole: &Name, arg: &Arg) -> bool {
+    args.push((*hole, arg.clone()));
+    let suits = vm.unsuited(def, args).is_none();
+    args.pop();
+    suits
+}
+
 impl Matcher {
     pub fn new(input: Rc<Vec<Sym>>, locals: Vec<Name>) -> Matcher {
         Matcher {
@@ -828,7 +836,19 @@ impl Matcher {
                     }
                     _ => Level::MAX,
                 };
-                for (end, arg, more) in self.hole(vm, kind, elems, i, pos, locals, args, latest, start) {
+                let mut found = self.hole(vm, kind, elems, i, pos, locals, args, latest, start);
+                let is_routine = i + 1 == elems.len() && latest == CALL_LEVEL && group == phrase();
+                if is_routine && !found.is_empty() && !found.iter().any(|(_, arg, _)| suits(vm, index, args, name, arg)) {
+                    // First of "a b" split by " ": some text has no first, so
+                    // it is of as much more as it takes for there to be one
+                    let mut wider = self.hole(vm, kind, elems, i, pos, locals, args, INFIX, start);
+                    wider.retain(|(_, arg, _)| suits(vm, index, args, name, arg));
+                    if let Some(least) = wider.iter().map(|(end, ..)| *end).min() {
+                        wider.retain(|(end, ..)| *end == least);
+                        found = wider;
+                    }
+                }
+                for (end, arg, more) in found {
                     args.push((name.clone(), arg));
                     next(self, vm, end, more, args);
                     args.pop();
