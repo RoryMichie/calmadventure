@@ -94,6 +94,12 @@ fn a_statement_can_begin_in_a_block() {
 fn a_name_goes_on_from_its_first_words() {
     let all = after(HOUSE, "move the iron k|");
     assert_eq!((all[0].name.as_str(), all[0].back, all[0].fits), ("iron key", 5, true));
+    // So does a pattern, from as many of its words as are there
+    let all = after(HOUSE, "play |");
+    assert_eq!((named(&all, "play sound").back, named(&all, "play sound").fits), (5, true));
+    assert!(!after(HOUSE, "the |").iter().any(|item| item.back > 0), "an article begins nothing");
+    assert_eq!(told(HOUSE, "play so|und \"a\"").unwrap().0, "play sound");
+    assert_eq!(named(&after(HOUSE, "story |"), "story author").back, 6);
     // Only from the start of a word
     assert_eq!(named(&after(HOUSE, "move the environ k|"), "iron key").back, 0);
 }

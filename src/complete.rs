@@ -148,6 +148,23 @@ fn words_from(elems: &[Elem], which: usize) -> Vec<String> {
     begins.into_iter().filter(is_worth).map(|first| format!("{first}{rest}").trim_end().to_string()).collect()
 }
 
+/// How many words of a pattern are straight before one of its elements, with
+/// no hole between: the "play" of "play sound".
+fn words_before(elems: &[Elem], which: usize) -> usize {
+    let straight = elems[..which].iter().rev().take_while(|e| matches!(e, Elem::Literal(_) | Elem::Either(_) | Elem::Space));
+    straight.filter(|e| !matches!(e, Elem::Space)).count()
+}
+
+/// The last words of a line, if they are enough to know a name by. An
+/// article before them is no part of it.
+fn last_words(line: &str, count: usize) -> &str {
+    let starts: Vec<usize> = line.char_indices().filter(|(at, c)| !c.is_whitespace() && !line[..*at].ends_with(|c: char| !c.is_whitespace())).map(|(at, _)| at).collect();
+    let mut starts = starts[starts.len().saturating_sub(count)..].iter();
+    let is_article = |at: &&usize| ARTICLES.iter().any(|article| line[**at..].split_whitespace().next().is_some_and(|word| is_same(word, article)));
+    let words = starts.find(|at| !is_article(at)).map_or("", |at| &line[*at..]);
+    if words.trim_end().chars().count() >= 3 && words.ends_with(' ') { words } else { "" }
+}
+
 /// What kinds of name could go at a place, by what was waiting there.
 #[derive(Default)]
 struct Fitting {
@@ -449,10 +466,13 @@ impl Known {
 
         // The words of patterns. Several can go on with the same ones
         let used = if explain { self.used(&text[from..to]) } else { Vec::new() };
-        let mut words: Vec<(String, Vec<Stop>)> = Vec::new();
+        let mut words: Vec<((String, usize), Vec<Stop>)> = Vec::new();
         for stop in &here.stops {
-            for text in words_from(&self.vm.world.defs[stop.def].elems, stop.elem) {
-                if ARTICLES.contains(&&*text) || (explain && !is_there(&text, 0)) {
+            let elems = &self.vm.world.defs[stop.def].elems;
+            let begun = last_words(&line, words_before(elems, stop.elem));
+            for rest in words_from(elems, stop.elem) {
+                let text = (format!("{begun}{rest}"), begun.len());
+                if ARTICLES.contains(&&*rest) || (explain && !is_there(&text.0, text.1)) {
                     continue;
                 }
                 match words.iter_mut().find(|(known, _)| *known == text) {
@@ -462,7 +482,7 @@ impl Known {
                 }
             }
         }
-        for (name, mut stops) in words {
+        for ((name, back), mut stops) in words {
             let fits = |stop: &Stop| {
                 let level = self.vm.world.defs[stop.def].level;
                 stop.elem > 0 || here.fitting.bindings.iter().any(|binding| binding.is_none_or(|binding| level < STATEMENT && binding.fits(level)))
@@ -472,13 +492,14 @@ impl Known {
             let def = &self.vm.world.defs[stop.def];
             let more = if others == 0 { String::new() } else { format!(", and {others} more") };
             let about = self.said_of(format!("{}{more}", def.head), &def.file, file);
-            let often = name.split(' ').map(|word| common.get(word).copied().unwrap_or(0)).min().unwrap_or(0).min(40);
+            let often = name[back..].split(' ').map(|word| common.get(word).copied().unwrap_or(0)).min().unwrap_or(0).min(40);
             let goes_on = def.elems[..stop.elem].iter().any(|e| matches!(e, Elem::Literal(text) if !ARTICLES.iter().any(|article| chars(article) == *text)));
             let opens = stop.elem == 0 && here.fitting.bindings.contains(&None);
             let score = if used.contains(&stop.def) { 100 } else { often + if opens || goes_on { 60 } else { 30 } };
             let comment = self.texts.get(&*def.file).and_then(|text| comment(text, def.line));
             let length = name.len();
-            items.push((Item { fits: fits(stop), name, about, comment, score, back: 0 }, length));
+            let back = name[..back].encode_utf16().count();
+            items.push((Item { fits: fits(stop), name, about, comment, score, back }, length));
         }
         if explain {
             // All of "carried by", and not just the "carried"
