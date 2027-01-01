@@ -34,6 +34,9 @@ failing-rules is a property
 
 def in declaration: (name: fresh) is an event = @declare-verb(name)
 def in declaration: (name: fresh) is an action of (who: rest) = @declare-verb(name)
+def in autocomplete: (name: fresh) is an event = @autocomplete-offer(name, {@list(reasonableness of actions, "event")})
+def in autocomplete: (name: fresh) is an action of (who: line) = @autocomplete-offer(name, {@list(reasonableness of actions, "action of [who]")})
+def reasonableness of actions = if @ends-with(@typed-line(), "when") or @ends-with(@typed-line(), "before") or @ends-with(@typed-line(), "trying to") or @ends-with(@typed-line(), "tries to") {90} else {20}
 def at comparison: (what) is an action of (who) = what is an action and what's performer is who
 // "Act is taking" is true if act is performing it, so an action is put in a
 // variable with: act is the action taking

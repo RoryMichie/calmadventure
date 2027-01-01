@@ -1672,6 +1672,22 @@ A pattern's level is its precedence. The list of levels is at the top of `kernel
 
 `design.md` has the rest, including how to define something that can be both a statement and an expression.
 
+### Names for an editor
+
+An editor such as Intfic can list what could be written at the cursor. It knows the words of your patterns already. If you make a new way to declare something, tell it about the names with a pattern in the group `autocomplete`, which every line is matched with once the whole story has been read:
+
+```cas
+def in declaration: (name: fresh) is a spell costing (n: digits) = @declare-object(name)
+def (spell) is a spell costing (n: digits) = say "[spell]: [n]"
+def in autocomplete: (name: fresh) is a spell costing (n: digits) = @autocomplete-offer(name, "spell for [n]")
+frotz is a spell costing 5
+```
+```says
+Frotz: 5
+```
+
+Now `frotz, spell for 5` is in the list. In place of the text you can put code in braces, which is run each time the list is wanted. It returns a list of two things: how reasonable the name is there, out of 100, and the text. `@typed-line()` is the line so far. In `objects.cai`, this is how adjectives go to the top after `is`.
+
 ### New grammar during play
 
 A `def` in a block takes effect when the block runs. This teaches the player a word:

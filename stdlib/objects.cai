@@ -11,6 +11,41 @@ def in declaration: (name: fresh) is a property = @declare-property(name)
 def in declaration: (owner: fresh)'s (name: fresh) is (value: rest) = @declare-property(name)
 def in declaration: (owner: fresh)'s (name: fresh) \= (value: rest) = @declare-property(name)
 def in declaration: (name: fresh) is the inverse of (other: rest) = @declare-property(name)
+// To an editor, a thing is what its declaration says: "item in the study".
+// Of all there is to put after "is", "is a" or "'s", these are the likeliest.
+def in autocomplete: (name: fresh) is (article: a-or-an) (class: line) = @autocomplete-offer(name, class)
+def in autocomplete: (name: fresh) is a class = @autocomplete-offer(name, {@list(reasonableness of classes, "class")})
+def in autocomplete: (name: fresh) is a subclass of (parent: line) = @autocomplete-offer(name, {@list(reasonableness of classes, "subclass of [parent]")})
+def in autocomplete: (name: fresh) is an adjective = offer adjective name
+def in autocomplete: (name: fresh) is an adjective of (class: line) = @autocomplete-offer(name, {@list(reasonableness of adjectives, "adjective of [class]")})
+def in autocomplete: (names: offered-adjectives) are adjectives
+def in autocomplete: (names: offered-adjectives) are adjectives of (class: line)
+def in autocomplete: (name: fresh) is a property = offer property name
+def in autocomplete: (name: fresh) is a property of (class: line) = @autocomplete-offer(name, {@list(reasonableness of properties, "property of [class]")})
+def in autocomplete: (names: offered-properties) are properties
+def in autocomplete: (names: offered-properties) are properties of (class: line)
+def in autocomplete: (owner: fresh)'s (name: fresh) is (value: rest) = @autocomplete-offer(name, {@list(reasonableness of properties, "property of [owner]")})
+def in autocomplete: (name: fresh) is the inverse of (other: line) = @autocomplete-offer(name, {@list(reasonableness of properties, "inverse of [other]")})
+def in autocomplete: (verbs: raw) mean/means (name: fresh) = offer property name
+def in autocomplete: (name: fresh) relates (ends: line) = @autocomplete-offer(name, {@list(reasonableness of properties, "relation of [ends]")})
+def in autocomplete: (name: fresh) relates (ends: raw except ,), with inverse (other: fresh) = offer name and other relating ends
+def in autocomplete: (name: fresh) relates (ends: raw except ,), with inverse (other: fresh), without loops = offer name and other relating ends
+def in offered-adjectives: (name: fresh) = offer adjective name
+def in offered-adjectives: (name: fresh), (rest: offered-adjectives) = offer adjective name
+def in offered-adjectives: (name: fresh) and (rest: offered-adjectives) = offer adjective name
+def in offered-properties: (name: fresh) = offer property name
+def in offered-properties: (name: fresh), (rest: offered-properties) = offer property name
+def in offered-properties: (name: fresh) and (rest: offered-properties) = offer property name
+def offer adjective (name) = @autocomplete-offer(name, {@list(reasonableness of adjectives, "adjective")})
+def offer property (name) = @autocomplete-offer(name, {@list(reasonableness of properties, "property")})
+def offer (name) and (other) relating (ends) {
+  @autocomplete-offer(name, {@list(reasonableness of properties, "relation of [ends]")})
+  @autocomplete-offer(other, {@list(reasonableness of properties, "inverse of [name], a relation of [ends]")})
+}
+def reasonableness of classes = if @ends-with(@typed-line(), " a") or @ends-with(@typed-line(), " an") {90} else {30}
+def reasonableness of adjectives = if @ends-with(@typed-line(), " is") or @ends-with(@typed-line(), " not") {90} else {30}
+def reasonableness of properties = if @ends-with(@typed-line(), "'s") {90} else {30}
+
 def (name: property) is an adjective = nothing
 def (name: property) is a property = nothing
 

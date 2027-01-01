@@ -214,6 +214,9 @@ impl Vm {
 
     /// What to say about where a statement stopped.
     pub(crate) fn hint(&mut self, matcher: &mut Matcher, stuck: &Stuck, wanted: Vec<Wanted>) -> String {
+        if self.quiet {
+            return String::new();
+        }
         let at = (stuck.start, stuck.at, self.world.defs.len());
         if let Some(known) = self.hinted.as_ref().filter(|known| Rc::ptr_eq(&known.input, &matcher.input) && known.at == at) {
             return known.said.clone();

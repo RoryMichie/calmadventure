@@ -136,6 +136,17 @@ pub struct Far {
 pub const ARTICLES: &[&str] = &["the", "a", "an", "some"];
 const MAX_NAME_WORDS: usize = 8;
 
+/// An element of a pattern that there was nothing left for.
+#[derive(Debug, Clone)]
+pub struct Stop {
+    pub def: usize,
+    pub elem: usize,
+    /// The holes around it, for `names_in_force`.
+    pub locals: usize,
+    /// Whether a statement would begin there.
+    pub opens: bool,
+}
+
 /// A position, a group, and which locals are in force.
 type Key = (usize, Name, usize);
 
@@ -188,6 +199,10 @@ pub struct Matcher {
     letters: u64,
     /// One past the last place each word asked about begins there, or 0.
     last: QuickMap<Name, usize>,
+    /// What a `declarations` hole matches each statement in it with.
+    pub pass: Name,
+    /// What had nothing left for it, while someone wants to know.
+    pub stops: Option<Vec<Stop>>,
     nothing: Rc<Vec<Reading>>,
     busy: QuickSet<Key>,
     /// What a group being matched has given so far, for when matching it
@@ -252,6 +267,8 @@ impl Matcher {
             memo: Default::default(),
             unsettled: 0,
             thorough: false,
+            stops: None,
+            pass: "declaration".into(),
             nothing: Rc::default(),
             busy: Default::default(),
             seeds: Default::default(),
@@ -309,6 +326,12 @@ impl Matcher {
         let mut other = Matcher::new(self.input.clone(), self.locals[1].clone());
         (other.runs_now, other.lines, other.thorough) = (self.runs_now, self.lines.clone(), true);
         other
+    }
+
+    /// The same one, to find all that could go on from the end of its stream.
+    pub fn listing(mut self) -> Matcher {
+        (self.thorough, self.stops) = (true, Some(Vec::new()));
+        self
     }
 
     /// Another for a stream that is this one with something changed in it.
@@ -753,6 +776,12 @@ impl Matcher {
             add(out, start, Reading { end: pos, level: def.1.level, score, node, verb: self.verb });
             return;
         };
+        if pos >= self.input.len() {
+            if let Some(stops) = &mut self.stops {
+                let opens = i == 0 && group == phrase() && (start == self.from || self.statement == Some(start));
+                stops.push(Stop { def: index, elem: i, locals, opens });
+            }
+        }
         let mut next = |me: &mut Matcher, vm: &mut Vm, end: usize, more: Score, args: &mut Vec<(Name, Arg)>| {
             me.sequence(vm, def, group, i + 1, end, locals, args, score.plus(more), out, start)
         };
@@ -1214,6 +1243,12 @@ impl Matcher {
                 let mut locals = locals;
                 loop {
                     at = self.skip_lines(vm, at);
+                    if self.at(at).is_none() && self.stops.is_some() {
+                        let outer = self.statement.replace(at);
+                        self.group(vm, at, phrase(), locals);
+                        self.statement = outer;
+                        return Vec::new();
+                    }
                     if self.at(at).is_none() || follow.is_some_and(|l| self.literal(at, l)) {
                         break;
                     }
@@ -1256,7 +1291,8 @@ impl Matcher {
                     if self.at(at).is_none() || follow.is_some_and(|l| self.literal(at, l)) {
                         break;
                     }
-                    let readings = self.group(vm, at, &"declaration".into(), 0);
+                    let pass = self.pass;
+                    let readings = self.group(vm, at, &pass, 0);
                     found.extend(best(at, &readings).map(|r| r.node));
                     at = self.statement_end(vm, at, follow);
                 }

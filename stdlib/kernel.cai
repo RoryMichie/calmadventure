@@ -368,6 +368,20 @@ def in declaration: (name: fresh) is (value: rest) = @declare-if-set(name)
 def in declaration: (name: fresh) is a random (value: rest) = @declare-if-set(name)
 def in declaration: (name: fresh) \= (value: rest) = @declare-if-set(name)
 
+// What an editor lists while a story is being written. Once all of it has been
+// read, every statement is matched with this group too, and whatever that
+// offers is a name with what it is. In place of a text that can be code, run
+// when the list is wanted, for a list of how reasonable the name is there, out
+// of 100, and what it is. @typed-line() is then the line so far, and "it" is
+// what the name means.
+def in autocomplete: compile {(inside: declarations)}
+def in autocomplete: (name: variable) is (value: rest) = @autocomplete-offer(name, "variable")
+def in autocomplete: (name: variable) is a (type: offered-type) = @autocomplete-offer(name, type)
+def in offered-type: number = "number variable"
+def in offered-type: text = "text variable"
+def in offered-type: list = "list variable"
+def in offered-type: bool = "true or false variable"
+
 // Types of value. A template is a text that hasn't been rendered, so it
 // counts as one. These give the names @type uses.
 

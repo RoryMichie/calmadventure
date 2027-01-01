@@ -444,6 +444,19 @@ A turn isn't recorded as it is played. To look into the last one, it is played a
 
 A story file lacks what play can't reach, so the patterns in it are only some of them, and nothing new can be read, such as a template. `ca build --debug` and `ca glk story.cas --debug` keep everything, and `whole` is then true in each response. The story plays the same, only slower.
 
+## Completion
+
+`complete.rs` says what could be written at a place in a source, for an editor. It has a story's files as they are in the editor, saved or not, and two things to go by:
+
+* The group `autocomplete` says what there is. When a story has been read, every statement in it and in its library is matched with that group, and its patterns offer names with `@autocomplete-offer`. A new way of declaring something needs a pattern there as well as in `declaration`. `tests/complete.rs` checks that the library offers everything in the example games.
+* The matcher says what fits. What is before the place is matched, and it notes every element of a pattern that there was nothing left for (`Matcher::stops`). A hole among those says which kinds of name can go there, and a word can be written itself. So nothing has to be tried.
+
+What fits comes first, then what is most reasonable. That is up to the offer, and for a word it is mostly how often the source has it.
+
+The statement around the place is left out while the rest is read, as it is seldom finished, and mistakes elsewhere are passed over. What it would declare is declared after that, for reading it only, so that `The lamp is a` can go on. The story is kept until something outside that statement changes: reading one takes about 30 milliseconds, and each place after that takes two.
+
+F1 asks for what is at a place instead. Then the statement is read too, to see which pattern a word is used for.
+
 ## Rules
 
 ```

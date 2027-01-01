@@ -4,6 +4,7 @@
 mod article;
 pub mod code;
 pub mod command;
+pub mod complete;
 mod debug;
 mod depends;
 mod leaving;

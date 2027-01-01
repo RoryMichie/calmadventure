@@ -93,6 +93,8 @@ host_calls! {
     TypedLine "typed-line", ExecuteSource "execute-source",
     // Sound, which the host plays
     PlaySound "play-sound", StopSounds "stop-sounds", PlayMusic "play-music",
+    // For an editor
+    AutocompleteOffer "autocomplete-offer",
 }
 
 use HostCall::*;
@@ -141,6 +143,7 @@ impl HostCall {
         matches!(
             self,
             PrintLine | Print | EndLine | DeclareOwner | Alias | Rename | RecordAction | Define | Watch | WatchEach | PlaySound | StopSounds | PlayMusic
+                | AutocompleteOffer
         )
     }
 
@@ -164,7 +167,7 @@ impl HostCall {
 pub fn takes_code(call: HostCall, index: usize, count: usize) -> bool {
     match call {
         Map | Filter => index + 1 == count,
-        Poke | WithIt | WithItem | Find | FindItem | FilterItems => index == 1,
+        Poke | WithIt | WithItem | Find | FindItem | FilterItems | AutocompleteOffer => index == 1,
         Define => index == 2 || index == 5,
         Type | FindTriggers | FindPastTriggers | JustHappened | SplitCommand | CommandObjects | Beginning => index == 0,
         Watch | WatchEach => true,
@@ -559,6 +562,21 @@ impl Vm {
                 let name = plain_name(&args.text(self)?);
                 if !self.world.names.contains_key(&name) {
                     self.perhaps.push(name);
+                }
+                Ok(Value::Nothing)
+            }
+            // Nobody is listening but an editor
+            AutocompleteOffer => {
+                let name = match args.next()? {
+                    Value::Variable(id) => {
+                        let is_it = |entity: &Entity| matches!(entity, Entity::Variable(other) if *other == id);
+                        self.world.names.iter().find(|(_, entity)| is_it(entity)).map(|(name, _)| name.clone()).unwrap_or_default()
+                    }
+                    name => self.render(&name)?,
+                };
+                let about = args.values.next().filter(|about| *about != Value::Nothing);
+                if let Some(offers) = &mut self.offers {
+                    offers.add(&name, about);
                 }
                 Ok(Value::Nothing)
             }

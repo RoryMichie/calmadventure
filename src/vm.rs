@@ -94,7 +94,7 @@ pub fn fault<T>(message: impl Into<String>) -> Result<T, Signal> {
 pub const RELATING: [&str; 2] = ["relating", "unrelating"];
 
 /// Groups that may be empty: those the VM looks in by name, and those above.
-const KNOWN_GROUPS: &[&str] = &["phrase", "root", "declaration", "whitespace", "delimited", "continuing", "tail", "command", "pronoun", "string", RELATING[0], RELATING[1]];
+const KNOWN_GROUPS: &[&str] = &["phrase", "root", "declaration", "autocomplete", "whitespace", "delimited", "continuing", "tail", "command", "pronoun", "string", RELATING[0], RELATING[1]];
 
 const MOST_MENTIONED: usize = 64;
 
@@ -191,6 +191,16 @@ pub struct Vm {
     pub(crate) sources: Option<Vec<(PathBuf, Option<u64>)>>,
     /// The images looked for beside the source.
     pub(crate) images: HashMap<PathBuf, Option<&'static [u8]>>,
+    /// What an editor has of the files of a story, by where they are, in
+    /// place of what is there. See `complete`.
+    pub(crate) unsaved: HashMap<String, String>,
+    /// The files read, while someone wants them.
+    pub(crate) read: Option<Vec<crate::complete::Read>>,
+    /// Where `@autocomplete-offer` puts things, while someone wants them.
+    pub(crate) offers: Option<crate::complete::Offers>,
+    /// Whether nobody will see what is said of mistakes, so that it needn't
+    /// be worked out.
+    pub(crate) quiet: bool,
     /// Where all that is run is written down, while someone wants it.
     pub(crate) trace: Option<Box<Trace>>,
 }
@@ -249,6 +259,10 @@ impl Vm {
             only_library: false,
             sources: None,
             images: HashMap::new(),
+            unsaved: HashMap::new(),
+            read: None,
+            offers: None,
+            quiet: false,
             trace: None,
         }
     }

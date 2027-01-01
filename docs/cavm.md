@@ -3632,6 +3632,31 @@ Ding.
 Silence.
 ```
 
+### autocomplete-offer
+
+```
+autocomplete-offer  name:text|variable about:text|closure?
+```
+
+Offers a name to an editor that is completing source. Anywhere else it does nothing. An article at the start of `name` is removed.
+
+It is for the group `autocomplete`. After a source has been read, each of its statements and its libraries' is matched with that group, as in the declaration pass, but with every name already declared. If a name is offered more than once, the first counts, and libraries go before the story.
+
+`about` says what the name is. A closure is run each time a list is wanted. It returns either that text, or a list of how reasonable the name is at that place, from 0 to 100, and the text. 0 leaves the name out, and 50 is usual. While it runs, `it` is what the name means, and `typed-line` is the line before the place. It can't change the `World`. If it faults, or there is no `about`, the kind of name is used: object, property or variable.
+
+Whether a name can go at that place at all isn't for this to say, as the matcher knows.
+
+```cas
+def in autocomplete: the spell (name: word) costs (n: digits) = @autocomplete-offer(name, {
+  @list(if @ends-with(@typed-line(), "cast") {90} else {10}, "a spell for [n]")
+})
+def the spell (name: word) costs (n: digits) = say "[name]: [n]"
+the spell frotz costs 5
+```
+```says
+frotz: 5
+```
+
 ## Appendix A. Encoding
 
 Code is stored as bytes, in prefix order: an opcode, its immediates, then its operands, each an instruction itself.

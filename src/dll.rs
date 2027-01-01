@@ -8,6 +8,10 @@
 //! * `output` is what it said, if it wasn't playing.
 //! * `error` is what went wrong, or null.
 //!
+//! `complete` is for an editor, and plays nothing. It is sent what
+//! `complete::Asked` has, and answers each with
+//! `{"type": "complete", "items": [...]}`, for as long as there are more.
+//!
 //! Nothing here calls the other program. It asks for the next message when
 //! it likes, so it can be unloaded and loaded again while this stays.
 //!
@@ -15,6 +19,7 @@
 //! each to be closed once.
 
 use crate::command::{load, run, what_for};
+use crate::complete::Completer;
 use crate::stop::{stop_by, Stopped};
 use serde_json::{json, Value};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -48,6 +53,19 @@ fn work(args: &[String], input: Receiver<String>, output: Sender<String>) -> (St
             crate::glk::talk(world, seed, messages, send).map_err(|e| e.to_string())
         });
         return (String::new(), played.err());
+    }
+    if args == ["complete"] {
+        let mut completer = Completer::default();
+        for message in input {
+            let items = match serde_json::from_str(&message) {
+                Ok(asked) => completer.complete(&asked),
+                Err(why) => return (String::new(), Some(format!("that isn't something to complete: {why}"))),
+            };
+            if output.send(json!({ "type": "complete", "items": items }).to_string()).is_err() {
+                break;
+            }
+        }
+        return Default::default();
     }
     let mut said = Vec::new();
     let done = run(&args, what_for, &mut said).unwrap_or_else(|| Err(format!("there is nothing to do called {}", args.join(" "))));
@@ -234,6 +252,20 @@ mod tests {
             assert_eq!(game.next().unwrap(), json!({ "type": "ended", "output": "", "error": null }));
             assert!(game.next().is_none());
         }
+    }
+
+    #[test]
+    fn an_editor_can_ask_again_and_again() {
+        let editor = Open::new(&["complete"]);
+        for (line, wanted) in [("say gol", "gold"), ("say sil", "silver")] {
+            let text = format!("use ministdlib.cai\ngold is 5\nsilver is 6\n{line}");
+            editor.send(json!({ "files": [{ "name": "a.cas", "path": null, "text": text }], "folder": null, "current": 0, "at": text.len() }));
+            let answer = editor.next().unwrap();
+            assert_eq!(answer["type"], "complete");
+            assert!(answer["items"].as_array().unwrap().iter().any(|item| item["name"] == wanted && item["fits"] == true), "{answer}");
+        }
+        editor.send(json!({}));
+        assert!(editor.next().unwrap()["error"].is_string());
     }
 
     #[test]

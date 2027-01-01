@@ -228,6 +228,13 @@ impl Vm {
         self.finish()
     }
 
+    /// Read a story as far as its second pass, and no further: nothing in a
+    /// body is looked at until it is wanted.
+    pub(crate) fn read_text(&mut self, text: &str, name: &str) {
+        self.begin();
+        self.run_source(text, name);
+    }
+
     /// What is read before every story.
     pub(crate) fn begin(&mut self) {
         self.unfit = Some(Vec::new());
@@ -316,7 +323,8 @@ impl Vm {
         let path = self.dir.join(file);
         let base = Path::new(file).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         // The program's own images have nothing in them from anywhere else
-        let beside = if self.only_library { None } else { std::fs::read_to_string(&path).ok() };
+        let unsaved = self.unsaved.get(&crate::complete::place(&path)).cloned();
+        let beside = if self.only_library { None } else { unsaved.or_else(|| std::fs::read_to_string(&path).ok()) };
         if let Some(sources) = &mut self.sources {
             sources.push((path.clone(), beside.as_ref().map(|text| hash(text.as_bytes()))));
         }
@@ -341,6 +349,9 @@ impl Vm {
         let input = Rc::new(input);
         let print = self.fingerprint(&input);
         if Rc::make_mut(&mut self.world.seen).insert(print) {
+            if let Some(read) = &mut self.read {
+                read.push((file.into(), text.replace("\r\n", "\n").into()));
+            }
             // Whatever stopped it is in the errors
             let _ = self.read_through(input, file, false);
         }
