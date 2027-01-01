@@ -240,7 +240,7 @@ Red Ball
 Red Ball and Rex
 ```
 
-This works for any routine that is some words and then one hole, your own included, and for several in a row. They can go after `its`, `whose`, `each item's` and `sorted by` too. You can't set a property this way.
+This works for any routine that is some words and then one hole, your own included, and for several in a row. They can go after `its`, `whose`, `each item's` and `sorted by` too, and after a dot: `Rex.lowercase name`. You can't set a property this way.
 
 A class has one parent, or none if it `is a class`. For something that cuts across classes, use an adjective, which any object can have.
 

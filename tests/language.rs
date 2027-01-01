@@ -964,6 +964,10 @@ fn a_routine_can_go_before_a_property_that_something_has() {
         assert_eq!(told(&format!("say all items {condition}\nif there is an item {condition}, say \"yes\"\nsay count of Lamps {condition}")), "coin\nyes\n1\n", "{condition}");
     }
     assert_eq!(told("say Lamps sorted by lowercase name\ngem is a subclass of item\nRuby is a gem\nOpal is a gem\nsay each gem's uppercase name"), "Axe, coin, and Red Lamp\nRUBY and OPAL\n");
+    // And after a dot, unless it is something to do
+    assert_eq!(told("say Red Lamp.lowercase name\nsay \"[coin.shouted trimmed uppercase note] [(Lamps where it.lowercase name is \"axe\")]\"\nif coin.uppercase name is \"COIN\", say coin.name"), "red lamp\nOLD.! Axe\ncoin\n");
+    let source = "The den is a room\nplay begins here\nThe lamp is an item in the den\ndef take (x) = \"[x] taken\"\nwhen typing \"go\" {\n  player.take lamp\n  say lamp.take name\n}";
+    assert_eq!(play(source, 1, &["go"]), ["Taken.\nlamp taken"]);
     // One with those very words comes first
     assert_eq!(told("def (x)'s lowercase name = 6\nsay the coin's lowercase name"), "6\n");
     assert!(error(&format!("{things}the coin's lowercase name is \"x\"")).contains("can be read, but not changed"));

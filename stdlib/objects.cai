@@ -242,6 +242,7 @@ def at call: (name: of-property) of (owner) = @peek(@property-address(owner, nam
 // The same, for those used to it. If the word is an action too, as open is,
 // box.open is the box doing it: see actions.cai.
 def at postfix: (owner).(name: property) = @peek(@property-address(owner, name))
+def at postfix: (owner).(what: prefixed) = @with-it(owner, what)
 def its (name: property) = @peek(@property-address(@it(), name))
 def at comparison: (x) is (adjective: property) = @fact(@peek(@property-address(x, adjective)), @poke(@property-address(x, adjective), true), @poke(@property-address(x, adjective), false))
 
