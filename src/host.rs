@@ -51,7 +51,7 @@ host_calls! {
     Range "range", Without "without", Shuffle "shuffle", Sort "sort", Reverse "reverse",
     // English
     Indefinite "indefinite", EnglishList "english-list", Possessive "possessive",
-    SingularVerb "singular-verb", PluralVerb "plural-verb", Mention "mention", Mentioned "mentioned", ReadOnly "read-only",
+    SingularVerb "singular-verb", PluralVerb "plural-verb", Mention "mention", Mentioned "mentioned", LastNumber "last-number", MakePlural "make-plural", ReadOnly "read-only",
     // The world
     DeclareVariable "declare-variable", DeclareProperty "declare-property", DeclareObject "declare-object",
     DeclareIfSet "declare-if-set", DeclareVerb "declare-verb", DeclareRelation "declare-relation", Instantiate "instantiate", SetClass "set-class",
@@ -74,7 +74,7 @@ host_calls! {
     Characters "characters", Join "join", Uppercase "uppercase", Lowercase "lowercase",
     Split "split", Replace "replace", Trim "trim", NumberOrNothing "number-or-nothing",
     // Classes
-    DeclareOwner "declare-owner", DeclarePlural "declare-plural",
+    DeclareOwner "declare-owner", DeclarePlural "declare-plural", DeclareNoun "declare-noun",
     // Links
     LinkAddress "link-address", LinkValues "link-values", Path "path",
     // Names in source
@@ -117,7 +117,7 @@ impl HostCall {
             DeclareVariable | DeclareIfSet | DeclareProperty | DeclareObject | DeclareVerb | DeclareRelation | Instantiate | SetClass | Poke | Append
                 | Prepend | PopFirst | Remove | SetIt | Rename | Alias | Random | Shuffle | Define | Use | Watch | WatchEach
                 | BeginWatching | RecordAction | PastOf | FixRandomSeed | Undo | Restart | Quit | Save | Restore | Input | DeclareOwner
-                | DeclarePlural | DeclareAlias | ExecuteSource | PlaySound | StopSounds | PlayMusic
+                | DeclarePlural | DeclareNoun | DeclareAlias | ExecuteSource | PlaySound | StopSounds | PlayMusic
         )
     }
 
@@ -551,6 +551,12 @@ impl Vm {
             }
             // The latest first
             Mentioned => list(self.world.mentioned.iter().rev().map(|id| Value::Object(*id)).collect()),
+            LastNumber => Ok(self.number.map_or(Value::Nothing, Value::Number)),
+            // What is being rendered does it, as it has the word
+            MakePlural => {
+                self.make_plural = true;
+                Ok(Value::Nothing)
+            }
             // Whether this is only being asked, so that nothing may change
             ReadOnly => truth(self.matching > 0),
 
@@ -750,19 +756,38 @@ impl Vm {
                 if let Some(article) = self.world.article.filter(|_| !self.world.plurals.values().any(|c| *c == class)) {
                     self.world.object_mut(class).props.remove(&article);
                 }
+                let noun = plain_name(&self.world.objects[class as usize].name);
                 match args.values.next() {
                     Some(plural) => {
                         let plural = plain_name(&self.render(&plural)?);
                         self.adding_name(&plural);
-                        Rc::make_mut(&mut self.world.plurals).insert(plural, class);
+                        Rc::make_mut(&mut self.world.plurals).insert(plural.clone(), class);
+                        Rc::make_mut(&mut self.world.nouns).insert(noun, plural);
                     }
                     None => {
-                        let plural = plain_name(&crate::english::plural(&self.world.objects[class as usize].name));
+                        let plural = plain_name(&english::plural(&self.world.objects[class as usize].name));
                         self.adding_name(&plural);
                         Rc::make_mut(&mut self.world.plurals).entry(plural).or_insert(class);
+                        // It can have been given one before it was a class
+                        if let Some(plural) = self.world.nouns.get(&noun).cloned() {
+                            self.adding_name(&plural);
+                            Rc::make_mut(&mut self.world.plurals).insert(plural, class);
+                        }
                     }
                 }
                 Ok(Value::Object(class))
+            }
+            DeclareNoun => {
+                let noun = plain_name(&args.text(self)?);
+                let plural = plain_name(&args.text(self)?);
+                if let Some(Entity::Object(class)) = self.world.names.get(&noun).copied() {
+                    if self.world.plurals.values().any(|c| *c == class) {
+                        self.adding_name(&plural);
+                        Rc::make_mut(&mut self.world.plurals).insert(plural.clone(), class);
+                    }
+                }
+                Rc::make_mut(&mut self.world.nouns).insert(noun, plural);
+                Ok(Value::Nothing)
             }
             It => Ok(self.world.it.clone().unwrap_or(Value::Nothing)),
             SetIt => {
@@ -1045,7 +1070,11 @@ impl Vm {
             PrintLine | Print => {
                 let value = args.next()?;
                 let mut out = String::new();
-                self.render_into(&value, &mut out, true)?;
+                // Something in a quote can print another
+                let outer = (self.number.take(), self.respelled.take());
+                let result = self.render_into(&value, &mut out, true);
+                (self.number, self.respelled) = outer;
+                result?;
                 self.out.push_str(&out);
                 if call == PrintLine {
                     self.out.push('\n');

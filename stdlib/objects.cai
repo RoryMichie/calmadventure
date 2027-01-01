@@ -242,12 +242,13 @@ def at comparison: (x) is (adjective: property) = @fact(@peek(@property-address(
 
 // Classes. A class is an object that others inherit properties from. Its
 // plural means the same as its name does, unless something else is called
-// that: properties of cards, all instances of cards.
+// that: properties of cards, all instances of cards. A noun that isn't a class
+// can be given a plural too, for [s] in text.
 
 def in declaration: (name: fresh) is a class = @declare-plural(@declare-object(name))
 def in declaration: (name: fresh) is a subclass of (parent: rest) = @declare-plural(@declare-object(name))
-def in declaration: the plural of (name: fresh) is (plural: line) = @declare-plural(@declare-object(name), plural)
-def the plural of (class) is (plural: line) = nothing
+def in declaration: the plural of (name: fresh) is (plural: line) = @declare-noun(name, plural)
+def the plural of (name: fresh) is (plural: line) = nothing
 
 abstract is a property
 def at comparison: (x) is a class = @fact(x is abstract, {

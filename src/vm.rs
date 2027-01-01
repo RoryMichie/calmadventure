@@ -138,6 +138,13 @@ pub struct Vm {
     /// `rooms where there is a lamp in it`, this is each lamp, and `it` is
     /// still the room.
     pub(crate) item: Option<Value>,
+    /// The last number in what is being printed, for what comes after it to
+    /// agree with.
+    pub(crate) number: Option<i64>,
+    /// Whether the word before the hole being rendered is to be made plural,
+    /// and where the last that was begins.
+    pub(crate) make_plural: bool,
+    pub(crate) respelled: Option<usize>,
     /// Whether what `@search-history` last found is what is being done now.
     pub(crate) struck: bool,
     /// Whether `@search-history` need only look at what is being done now.
@@ -234,6 +241,9 @@ impl Vm {
             depth: 0,
             named: BTreeMap::new(),
             item: None,
+            number: None,
+            make_plural: false,
+            respelled: None,
             struck: false,
             only_current: false,
             reads: None,
@@ -797,7 +807,12 @@ impl Vm {
 
     pub fn render(&mut self, value: &Value) -> Result<String, Signal> {
         let mut out = String::new();
-        self.render_into(value, &mut out, false)?;
+        // Nothing in this is printed yet, and places in it aren't places in
+        // what is
+        let outer = (self.number, self.respelled);
+        let result = self.render_into(value, &mut out, false);
+        (self.number, self.respelled) = outer;
+        result?;
         Ok(out)
     }
 
@@ -807,7 +822,10 @@ impl Vm {
         match value {
             Value::Nothing => {}
             Value::Bool(truth) => out.push_str(if *truth { "true" } else { "false" }),
-            Value::Number(number) => out.push_str(&number.to_string()),
+            Value::Number(number) => {
+                self.number = Some(*number);
+                out.push_str(&number.to_string());
+            }
             Value::Text(text) => out.push_str(text),
             Value::Object(id) => {
                 self.looked_at(Read::Name(*id));
@@ -820,7 +838,11 @@ impl Vm {
                 self.render_into(&value, out, saying)?;
             }
             Value::Code(_) | Value::Cell(_) => {
+                self.make_plural = false;
                 let value = self.run(value.clone())?;
+                if std::mem::take(&mut self.make_plural) {
+                    self.respelled = Some(english::make_plural(out, &self.world.nouns));
+                }
                 self.render_into(&value, out, saying)?;
             }
             Value::List(items) => {
@@ -850,11 +872,19 @@ impl Vm {
                         continue;
                     }
                     let from = out.len();
+                    let earlier = self.respelled.take();
                     let result = self.render_into(part, out, saying);
                     if result.is_err() {
                         (self.world.it, self.item) = outer;
                         self.depth -= 1;
                         return result;
+                    }
+                    // The word before it may have been changed, and is as it
+                    // was written, capital or not
+                    let respelled = self.respelled;
+                    self.respelled = respelled.into_iter().chain(earlier).min();
+                    if respelled.is_some_and(|at| at < from) {
+                        continue;
                     }
                     let before = out[..from].trim_end_matches(['"', '\'']);
                     let trimmed = before.trim_end();

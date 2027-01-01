@@ -274,7 +274,7 @@ At the top level, `chips is 100` declares a variable if nothing else in the file
 
 `suit is a property of cards`, or `wild is an adjective of animals`, says which class one belongs to. Giving it to anything else is an error, when the story is compiled if it is done there, and otherwise in play. Reading it is never an error, and nor is retracting it: `the mat's suit` is nothing, and `the mat is not wild` changes nothing. It can be said more than once, for several classes. In the library, `open`, `openable`, `locked`, `lockable`, `fixed`, `scenery`, `edible` and `matching key` belong to items.
 
-A class can be called by its plural wherever its name could be, unless something else has that name: a variable, object, routine or hole does. It is worked out from the name, and `the plural of octopus is octopodes` adds another.
+A class can be called by its plural wherever its name could be, unless something else has that name: a variable, object, routine or hole does. It is worked out from the name, and `the plural of octopus is octopodes` adds another. That line doesn't make octopus a class or an object. It only gives the noun a plural, which the class has too if there is one, whichever line comes first.
 
 `the large bedroom is also called "bedroom"` gives an object a second name, for the player and for source, above that line as well as below it. In source it gives way as a plural does, so a story can have a variable `n` though north is also called that. A name that several objects are called by this is only for the player. Source never takes part of a name for the whole, or declaring a small bedroom would change what `bedroom` meant elsewhere. One made in play, or with a hole in it, is only for the player too.
 
@@ -326,6 +326,8 @@ A class whose article is `""`, as `person`'s is, only says so of objects that ar
 `[the actor takes]` is read as a name and a verb, and not as a test of whether the actor takes something.
 
 `[, takes]`, `[and takes]` and `[, and takes]` give another verb to whoever had the last one, and mention them as a pronoun would. The words that can be there are the group `conjunction`, and `def in conjunction: plus = "plus"` adds one. The variable `last subject` holds who that was, and not `@mentioned()`, so that objects named in between make no difference. `last agreement` is whether the verb was as it is with *they*: a name and a pronoun can differ in that for the same person. `[about x]` changes neither.
+
+`[s]` and the verbs in the group `counted-verb` go with the last number. The renderer keeps that, for one `say` at a time, as it isn't a fact about the world: undo and saving leave it out. A template inside another shares its number, and `text of` keeps its own. `[s]` has to change a word that has been rendered already, so it is `@make-plural()`, which asks the renderer to do it once the hole is done.
 
 ## Lists
 

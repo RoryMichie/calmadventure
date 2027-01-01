@@ -1,6 +1,7 @@
 //! What the VM knows of English: -ing forms, lists, and articles.
 
 pub use crate::article::indefinite;
+use std::collections::BTreeMap;
 
 /// Bases whose -ing form the rules below get wrong.
 const IRREGULAR: &[(&str, &str)] = &[
@@ -242,6 +243,25 @@ pub fn plural(noun: &str) -> String {
     }
     let hisses = ["s", "x", "z", "ch", "sh"].iter().any(|end| lower.ends_with(end));
     format!("{noun}{}", if hisses { "es" } else { "s" })
+}
+
+/// Make the noun that some text ends with plural, and say where it begins. Any
+/// that were given a plural come first, and the longest of them.
+pub fn make_plural(text: &mut String, nouns: &BTreeMap<String, String>) -> usize {
+    let start = |noun: &str| {
+        let (from, _) = text.char_indices().rev().nth(noun.chars().count().checked_sub(1)?)?;
+        let whole = !text[..from].ends_with(char::is_alphanumeric);
+        (whole && text[from..].to_lowercase() == noun).then_some(from)
+    };
+    let given = nouns.iter().filter_map(|(noun, form)| Some((start(noun)?, form.clone()))).min();
+    let (from, form) = given.unwrap_or_else(|| {
+        let from = text.char_indices().rev().take_while(|(_, c)| c.is_alphanumeric() || *c == '\'').last().map_or(text.len(), |(at, _)| at);
+        (from, plural(&text[from..]))
+    });
+    let form = if text[from..].starts_with(char::is_uppercase) { capital(&form) } else { form };
+    text.truncate(from);
+    text.push_str(&form);
+    from
 }
 
 pub fn list(items: &[String], and: &str) -> String {

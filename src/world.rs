@@ -469,6 +469,9 @@ pub struct World {
     /// Classes by their plurals. Anything in `names` hides one, so that a
     /// story can still have a variable called cards.
     pub plurals: Rc<BTreeMap<String, u32>>,
+    /// The plurals of nouns that were given one, for text. A noun needn't be
+    /// the name of anything.
+    pub nouns: Rc<BTreeMap<String, String>>,
     /// What objects are also called, and the names of those that are.
     /// Anything in `names` or `plurals` hides one, and one that is of
     /// several objects is of no use in source.

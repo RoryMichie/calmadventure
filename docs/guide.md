@@ -279,6 +279,8 @@ say all instances of octopodes
 Inky
 ```
 
+The same line works for a noun that isn't a class, for use [in text](#numbers-in-text).
+
 If something else in your story has the same name as a plural, such as a variable called `cards`, the name means that instead.
 
 ### Plural objects
@@ -976,6 +978,33 @@ when typing "wait here", say "[about the guard]As [they turn] round, [the guard 
 >wait here
 As they turn round, the guard sees you.
 ```
+
+### Numbers in text
+
+Put `[s]` straight after a noun, and it is plural unless the last number in brackets was 1. `[is]`, `[was]`, `[has]` and `[does]` go with the number too, as do `[isn't]` and the rest:
+
+```cas
+the plural of cherub is cherubim
+
+def tally (coins), (cherubs) {
+	say "[coins] coin[s] [is] in the box[if coins is not 1]es[end if]."
+	say "There [are for cherubs] [cherubs] cherub[s] here, and [cherubs] lady[s]."
+}
+tally 1, 1
+tally 3, 2
+```
+```says
+1 coin is in the box.
+There is 1 cherub here, and 1 lady.
+3 coins are in the boxes.
+There are 2 cherubim here, and 2 ladies.
+```
+
+* `[s]` changes the whole word where it has to, so `person[s]` is "people". If it gets one wrong, give the plural yourself, as with `cherub`.
+* The verbs can be written in either form or both: `[is]`, `[are]` and `[is/are]` are the same.
+* `[s for x]` and `[is for x]` go with `x`. Use them if the number comes later, or if there is another in between: `[taken] of the [total] coin[s] [is for taken] gone`.
+* Only a number in brackets counts, and only in the same text. Using `[s]` before there is one is a mistake.
+* `[s]` is this even if you have a variable called `s`. Write `[(s)]` for the variable.
 
 ### Text that varies
 

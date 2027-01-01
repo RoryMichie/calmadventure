@@ -941,6 +941,40 @@ fn a_verb_can_be_contracted_onto_a_pronoun() {
 }
 
 #[test]
+fn nouns_and_verbs_go_with_the_last_number() {
+    let source = "the plural of cherub is cherubim\nthe plural of man at arms is men at arms\ncoins is 0\ndef gauge = \"[coins] coin[s]\"\n\
+        def tally (n) {\n  coins is n\n  say \"[gauge] [is] here, [coins] box[s] [are] and [coins] lady[s] [is/are]. [coins] cherub[s] [haven't] sung to [coins] man at arms[s].\"\n  \
+        say \"There [was for coins] [coins] of my [count of [1, 2]] hat[s]. Person[s for coins] [if coins > 0]fish[s for coins] bat[s for coins][end if].\"\n  say \"Coin[s for coins]\"\n}\n\
+        tally 1\ntally 3\ntally 0";
+    assert_eq!(says(source), "1 coin is here, 1 box is and 1 lady is. 1 cherub hasn't sung to 1 man at arms.\nThere was 1 of my 2 hats. Person fish bat.\nCoin\n\
+        3 coins are here, 3 boxes are and 3 ladies are. 3 cherubim haven't sung to 3 men at arms.\nThere were 3 of my 2 hats. People fish bats.\nCoins\n\
+        0 coins are here, 0 boxes are and 0 ladies are. 0 cherubim haven't sung to 0 men at arms.\nThere were 0 of my 2 hats. People .\nCoins\n");
+}
+
+#[test]
+fn a_number_is_only_for_the_text_it_is_in() {
+    let missing = "no number has been printed in this text yet";
+    assert!(error("say 3\nsay \"coin[s]\"").contains(missing));
+    assert!(error("say \"[text of \"[3]\"] coin[s]\"").contains(missing));
+    assert!(error("say \"coin[s for \"x\"]\"").contains("only a number can be agreed with"));
+    // One printed on the way makes no difference
+    assert_eq!(says("def aside {\n  say \"[1] aside[s]\"\n  \"\"\n}\nsay \"[3] [aside]coin[s]\""), "1 aside\n3 coins\n");
+    assert_eq!(says("s is 5\nsay \"[(s)] coin[s]\""), "5 coins\n");
+}
+
+#[test]
+fn a_noun_can_be_given_a_plural_before_or_after_it_is_a_class() {
+    let class = "octopus is a subclass of item";
+    let plural = "the plural of octopus is octopodes";
+    for lines in [[class, plural], [plural, class]] {
+        let source = format!("{}\nInky is an octopus\nsay \"[all instances of octopodes], [2] octopus[s]\"", lines.join("\n"));
+        assert_eq!(says(&source), "Inky, 2 octopodes\n");
+    }
+    // One that isn't a class is still free to be something else
+    assert_eq!(says("the plural of coin is coinage\ncoin is 2\nsay \"[coin] coin[s]\""), "2 coinage\n");
+}
+
+#[test]
 fn a_pronoun_alone_is_about_whoever_was_named_last() {
     let source = format!("{CREW}when typing \"meet\", say \"[The Vox] meets [the Kim]. [They] and [Vox.they] nod.\"\nwhen taking the milk, say \"[They are] cold.\"\nwhen someone waits, say \"[They sigh].\"");
     assert_eq!(play(&source, 1, &["meet", "x vox", "take milk", "wait"]), [

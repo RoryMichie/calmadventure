@@ -117,6 +117,52 @@ def silent mention of (x) {
   ""
 }
 
+// What goes with a number: "[coins] coin[s] [is] missing". It is the last that
+// was printed in the same text, or the one after "for": "There [is for coins]
+// [coins] coin[s]". [s] makes the word before it plural, and not always with
+// an s. Each verb can be in either form, or both.
+
+def in text-part: [s] = {plural ending for number just printed}
+def in text-part: [s for (n: closure)] = {plural ending for n}
+def in text-part: [(verb: counted-verb)] = {verb counting number just printed}
+def in text-part: [(verb: counted-verb) for (n: closure)] = {verb counting n}
+
+def in counted-verb: is = "is"
+def in counted-verb: are = "is"
+def in counted-verb: is\/are = "is"
+def in counted-verb: isn't = "isn't"
+def in counted-verb: aren't = "isn't"
+def in counted-verb: isn't\/aren't = "isn't"
+def in counted-verb: was = "was"
+def in counted-verb: were = "was"
+def in counted-verb: was\/were = "was"
+def in counted-verb: wasn't = "wasn't"
+def in counted-verb: weren't = "wasn't"
+def in counted-verb: wasn't\/weren't = "wasn't"
+def in counted-verb: has = "has"
+def in counted-verb: have = "has"
+def in counted-verb: has\/have = "has"
+def in counted-verb: hasn't = "hasn't"
+def in counted-verb: haven't = "hasn't"
+def in counted-verb: hasn't\/haven't = "hasn't"
+def in counted-verb: does = "does"
+def in counted-verb: do = "does"
+def in counted-verb: does\/do = "does"
+def in counted-verb: doesn't = "doesn't"
+def in counted-verb: don't = "doesn't"
+def in counted-verb: doesn't\/don't = "doesn't"
+
+def number just printed {
+  if @last-number() is nothing, @panic("no number has been printed in this text yet, so there is nothing to agree with. If it comes later, say which it is, as in \[s for coins\] or \[is for coins\]")
+  @last-number()
+}
+def (n) is a single one {
+  if type of n is not "number", @panic("only a number can be agreed with, and [n] isn't one")
+  n is 1
+}
+def plural ending for (n) = if n is a single one {""} else {@make-plural()}
+def (verb) counting (n) = if n is a single one {verb} else {@plural-verb(verb)}
+
 def forms of (set) {
   if type of set is not "list" or count of set is not 5 {
     @panic("I don't know the pronouns [set]. They can be it, he, she, they or plural, or a list of five to use in place of they, them, their, theirs and themself")

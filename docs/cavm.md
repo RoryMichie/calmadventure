@@ -321,6 +321,7 @@ struct World {
   links: {(object, property, object): value}  // values carried by links, see 5.2
   owners: {property: [object]}    // classes a property is restricted to
   plurals: {text: object}         // second names for classes, used if `names` has none
+  nouns: {text: text}             // plurals that nouns were given, for text
   aliases: {text: [text]}         // second names for objects, and the names of those, used if neither has one
   name: property?                 // the property called name, see 5.1
   article: property?              // the property called article, see 5.1
@@ -2173,6 +2174,36 @@ say @mentioned()
 coin and lamp
 ```
 
+### last-number
+
+```
+last-number -> (number?)
+```
+
+Returns the last number rendered directly into the text being printed, or nothing if there hasn't been one. Each `print` or `print-line` starts with none, and has its own if it happens inside another. Numbers in text made by `render`, or by anything else that renders its operands, don't count outside it. It isn't part of the world.
+
+```cas
+say "[3] and [@last-number() + 1]"
+```
+```says
+3 and 4
+```
+
+### make-plural
+
+```
+make-plural
+```
+
+Only for code in a template. When the code returns, the noun at the end of the text rendered so far is made plural, by `nouns` in the world if that has it, and otherwise by the usual rules of English. A capital is kept.
+
+```cas
+say "Two box[@make-plural()]"
+```
+```says
+Two boxes
+```
+
 ### read-only
 
 ```
@@ -3266,6 +3297,22 @@ the mat's suit is "hearts"
 "suit" belongs to cards, and the mat isn't one
 ```
 
+### declare-noun
+
+```
+declare-noun  noun:text plural:text  [writes]
+```
+
+Gives a noun a plural for `make-plural` to use. If the noun is the name of a class, or later becomes one, this also does what `declare-plural` does.
+
+```cas
+@declare-noun("cherub", "cherubim")
+say "Two cherub[@make-plural()]"
+```
+```says
+Two cherubim
+```
+
 ### declare-plural
 
 ```
@@ -3710,7 +3757,7 @@ Lazy host calls have a byte length before each operand, so that operands can be 
 
 Story files (`.cax`) and saves are the same:
 
-1. The bytes `CalmAdventure 28`, then a newline. The number is the format. Readers must reject any other.
+1. The bytes `CalmAdventure 29`, then a newline. The number is the format. Readers must reject any other.
 2. A Brotli stream.
 
 The decompressed data is a [postcard](https://postcard.jamesmunns.com/wire-format) tuple:
