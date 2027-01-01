@@ -46,7 +46,8 @@ def (items) listed = @english-list(each of items as one, indefinite name of one)
 // those are the only five that all differ: [they], [them], [their] hat, the
 // hat is [theirs], [themself]. [Vox.they] is about Vox, and [they] is about
 // whatever was named last. In a description it is what is described. A verb
-// can go with it: [they look] is "she looks" or "you look".
+// can go with it: [they look] is "she looks" or "you look", and [they're] is
+// "she's" or "you're".
 
 pronouns is a property // the name of a set, or a list of five
 
@@ -60,6 +61,8 @@ def in text-part: [(form: pronoun-form)] = {pronoun form for whoever was mention
 def in text-part: [(who: closure).(form: pronoun-form)] = {pronoun form for who}
 def in text-part: [they (verb: raw except ])] = {pronoun for whoever was mentioned with verb}
 def in text-part: [(who: closure).they (verb: raw except ])] = {pronoun for who with verb}
+def in text-part: [they'(verb: raw except ])] = {pronoun for whoever was mentioned contracted with verb}
+def in text-part: [(who: closure).they'(verb: raw except ])] = {pronoun for who contracted with verb}
 
 def whoever was mentioned {
   if @mentioned() is empty, @panic("nobody has been named yet, so there is nobody for a pronoun to be about")
@@ -69,9 +72,9 @@ def pronoun (n) for (x) {
   @mention(x)
   item n of (if x is player {["you", "you", "your", "yours", "yourself"]} else {forms of x's pronouns})
 }
-def pronoun for (x) with (verb) {
-  @concat-text(pronoun 1 for x, " ", agreement of verb with x, (x is several or x's pronouns is "they"))
-}
+def pronoun for (x) with (verb) = @concat-text(pronoun 1 for x, " ", pronoun agreement of verb with x)
+def pronoun for (x) contracted with (verb) = @concat-text(pronoun 1 for x, pronoun agreement of (@concat-text("'", verb)) with x)
+def pronoun agreement of (verb) with (x) = agreement of verb with x, (x is several or x's pronouns is "they")
 
 // Another verb for whoever had the last one: "[The actor opens] the bag[, gets]
 // a lamp from it[, and lights] it." Which form it takes depends on whether

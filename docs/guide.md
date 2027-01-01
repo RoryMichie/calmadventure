@@ -940,7 +940,7 @@ You bow, and you have to hold on to your hat.
 The guard bows, and they have to hold on to their hat.
 ```
 
-After a name, the verb can be as it is with *she* or with *they*, whichever reads better: `[The guards nod]` and `[The guards nods]` say the same. After a pronoun, write it as it is with *they*. It has to be in the present. Any word that can't be anything else is taken for a verb, so a mistyped name can end up in the text: `[the lamp colour]` says "the lamp colours". `report` says something only if the player did it or can see who did.
+After a name, the verb can be as it is with *she* or with *they*, whichever reads better: `[The guards nod]` and `[The guards nods]` say the same. After a pronoun, write it as it is with *they*. That can be a contraction: `[they're]` is "she's", "they're" or "you're", and `[they've]`, `[they'll]` and `[they'd]` work too. It has to be in the present. Any word that can't be anything else is taken for a verb, so a mistyped name can end up in the text: `[the lamp colour]` says "the lamp colours". `report` says something only if the player did it or can see who did.
 
 Only the first verb in the brackets changes. To give the same person another, begin the brackets with a comma, or with `and`, `but`, `or`, `nor` or `yet`:
 

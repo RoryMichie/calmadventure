@@ -108,6 +108,8 @@ const VERB_PAIRS: &[(&str, &str)] = &[
     ("die", "dies"), ("lie", "lies"), ("tie", "ties"), ("untie", "unties"), ("vie", "vies"),
     ("ache", "aches"), ("focus", "focuses"), ("quiz", "quizzes"),
     ("tiptoe", "tiptoes"), ("toe", "toes"), ("hoe", "hoes"), ("shoe", "shoes"), ("canoe", "canoes"),
+    // What is left of are and have in they're and they've
+    ("'re", "'s"), ("'ve", "'s"),
 ];
 
 /// How many of those, from the first, could only be verbs in either form.
@@ -116,7 +118,7 @@ const SURE_PAIRS: usize = 10;
 /// Verbs that are the same for anyone.
 const SAME_FOR_ALL: &[&str] = &[
     "can", "could", "will", "would", "shall", "should", "may", "might", "must", "had", "did", "can't", "cannot", "couldn't", "won't",
-    "wouldn't", "shouldn't", "mustn't", "hadn't", "didn't",
+    "wouldn't", "shouldn't", "mustn't", "hadn't", "didn't", "'ll", "'d",
 ];
 
 /// Adverbs that don't end in ly, or are too short to be known by it.

@@ -930,6 +930,17 @@ fn pronouns_and_verbs_go_with_whoever_they_are_about() {
 }
 
 #[test]
+fn a_verb_can_be_contracted_onto_a_pronoun() {
+    let source = format!("{CREW}when typing \"all\" {{\n  for each who in [Vox, Zed, Kim, guards, player, milk] {{\n    say \"[about who][They're] here, [they've] sat, [they'll] go and [they'd] stay. [Who.they're slowly leaving][, and wave].\"\n  }}\n}}");
+    assert_eq!(play(&source, 1, &["all"]), ["She's here, she's sat, she'll go and she'd stay. She's slowly leaving, and waves.\n\
+        Xe's here, xe's sat, xe'll go and xe'd stay. Xe's slowly leaving, and waves.\n\
+        They're here, they've sat, they'll go and they'd stay. They're slowly leaving, and wave.\n\
+        They're here, they've sat, they'll go and they'd stay. They're slowly leaving, and wave.\n\
+        You're here, you've sat, you'll go and you'd stay. You're slowly leaving, and wave.\n\
+        It's here, it's sat, it'll go and it'd stay. It's slowly leaving, and waves."]);
+}
+
+#[test]
 fn a_pronoun_alone_is_about_whoever_was_named_last() {
     let source = format!("{CREW}when typing \"meet\", say \"[The Vox] meets [the Kim]. [They] and [Vox.they] nod.\"\nwhen taking the milk, say \"[They are] cold.\"\nwhen someone waits, say \"[They sigh].\"");
     assert_eq!(play(&source, 1, &["meet", "x vox", "take milk", "wait"]), [
