@@ -132,7 +132,7 @@ A `many` hole matches its group over and over, each straight after the last, unt
 
 Some holes read their words as if they were others, so that a fact is only written once. `its` puts `@item()` first, `whose` puts `its`, and `past` puts `@item() is`. `becoming` reads `becomes` as `is`, and `denied` leaves out the `not` of `is not`, `was not` or `has not`, or of their plurals. They take one fact, without any `and`.
 
-A `kept` hole holds the number of a memory of its fact, for `@was-true-since`. Names introduced in a `private` hole can't be used outside it. `using <hole>` after a group puts the names introduced in an earlier hole in scope in this one, which is how the body of `when typing "take [item: held]"` can say `item`.
+A `kept` hole holds the number of a memory of its fact, for `@was-true-since`. Names introduced in a `private` hole can't be used outside it. `using <hole>` after a group puts the names introduced in an earlier hole in scope in this one, which is how the body of `when typing "take [item: held]"` can say `item`. For more than one, there are commas between them, as the body of `reduce` has `using so far, item`.
 
 ## Statements and expressions
 

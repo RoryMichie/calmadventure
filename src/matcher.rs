@@ -970,7 +970,12 @@ impl Matcher {
             Kind::Group { group, each: true, .. } => self.several(vm, pos, group, locals),
             Kind::Group { group, unrun, binding, many: false, knowing, its, becoming, past, whose, denied, .. } => {
                 let (locals, named) = match knowing {
-                    Some(name) => self.knowing(vm, name, elems, args, locals),
+                    // `using a, b` is what both of two earlier holes introduce
+                    Some(names) => names.split(", ").fold((locals, Vec::new()), |(locals, mut named), name| {
+                        let (locals, more) = self.knowing(vm, &name.into(), elems, args, locals);
+                        named.extend(more);
+                        (locals, named)
+                    }),
                     None => (locals, Vec::new()),
                 };
                 let returning = matches!(kind, Kind::Group { returning: true, .. });

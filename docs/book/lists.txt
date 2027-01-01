@@ -177,6 +177,30 @@ Read a line like this from the inside outwards. The fourth doubles every price, 
 
 There are no variables in it that count or collect, and so nothing to set to zero first, and no way to forget to.
 
+*** Reducing
+Totalling a list, finding its largest item and joining its words are all the same job with different details. Each begins with some value, and goes through the list, making a new value from the old one and the next item. The routine `reduce` does that job, and is given the details:
+```cas
+use stdlib.cai
+prices is [3, 8, 5]
+say reduce prices from 0 as sum and price, sum + price
+say reduce prices from 1 as product and price, product * price
+say reduce prices from 0 as best and price, larger of best and price
+say reduce ["tea", "rope", "salt"] from "the end" as rest and word, "[word], then [rest]"
+say reduce prices from [] as others and price, [price] joined to others
+```
+```says
+16
+120
+8
+Salt, then rope, then tea, then the end
+5, 8, and 3
+```
+After `from` comes the value to begin with, which is also the result for an empty list. The two names after `as` stand for the value so far and for the next item, and the code after the comma says what the value is to be now. In the first line, `sum` is 0 and then 3 and then 11, and the result is 16.
+
+The value can be anything, including text or another list. The last line builds a list in which the prices are the other way round.
+
+Use `total of` and its companions where they do what is wanted, since they say it more plainly. Use `reduce` for the rest.
+
 *** Lists of objects
 Everything above works on objects, which have properties to be chosen and sorted by. The words `all crates` are a list like any other:
 ```cas
@@ -213,7 +237,7 @@ tea and spice
 With a property's name in front of them, `total`, `highest` and `lowest` look at that property of each object, and `sorted by` puts the objects in order of it.
 
 ** Routines That Call Themselves
-The routines above go through a list for you. When none of them does what is wanted, there are two choices. One is a loop with a variable, which is how the kernel itself adds up a list:
+The routines above go through a list for you. `reduce` will do most of what they don't. Underneath, there are two ways to go through a list. One is a loop with a variable, which is how the kernel itself adds up a list:
 ```from stdlib/kernel.cai
 def total of (items) {
   let sum be 0
@@ -223,7 +247,7 @@ def total of (items) {
 ```
 This is perfectly good. The variable belongs to the routine, and nothing outside it can tell that anything changed.
 
-The other choice is recursion, in which a routine is defined in terms of itself. The total of a list is its first item plus the total of the rest, and the total of nothing is 0. That can be written down almost as it was said, once there is a routine for the rest of a list:
+The other way is recursion, in which a routine is defined in terms of itself. The total of a list is its first item plus the total of the rest, and the total of nothing is 0. That can be written down almost as it was said, once there is a routine for the rest of a list:
 ```cas
 use stdlib.cai
 def rest of (items) = @slice-from(items, 2)
@@ -316,7 +340,7 @@ say apply large to 5
 ```
 
 ** Names of Your Own
-A closure that uses `it` is short, but `it` can only stand for one thing. The routines `each of` and `those of` let the caller choose a name, and a routine of your own can do the same. The pattern needs two holes: one of the kind `fresh`, for the name, and one for the code, with `using` to say that the code may use it:
+A closure that uses `it` is short, but `it` can only stand for one thing. The routines `each of`, `those of` and `reduce` let the caller choose their names, and a routine of your own can do the same. The pattern needs two holes: one of the kind `fresh`, for the name, and one for the code, with `using` to say that the code may use it:
 ```cas
 use stdlib.cai
 def keep (x: fresh) from (items) if (test: closure question using x) = @filter(items, x, test)
@@ -329,35 +353,7 @@ say change price in [3, 8, 5], price + 1
 4, 5, and 6
 4, 9, and 6
 ```
-These are `those of` and `each of` under other names, and the opcodes `@filter` and `@map` are what those are made from. The first thing that each opcode needs is a list, the second is the name, and the third is the code to run with that name standing for each item.
-
-*** Folding
-Adding up a list, finding its largest item and joining its words are all the same job with different details. Each begins with some value, and goes through the list, making a new value from the old one and the next item. In functional programming this is called a fold. The standard library has no routine for it, but a game can add one:
-```cas
-use stdlib.cai
-def fold (items) from (start) as (x: fresh) (step: tail using x) {
-  let sofar be start
-  each of items as one, sofar = first of @with-it(sofar, {@map(@list(one), x, step)})
-  sofar
-}
-
-prices is [3, 8, 5]
-say fold prices from 0 as price, it + price
-say fold prices from 1 as price, it * price
-say fold prices from 0 as price, larger of it and price
-say fold ["tea", "rope", "salt"] from "the end" as word, text of "[word], then [it]"
-say fold prices from [] as price, [price] joined to it
-```
-```says
-16
-120
-8
-salt, then rope, then tea, then the end
-5, 8, and 3
-```
-The caller says what the new value is. In the code, the name stands for the next item, and `it` is the value so far. The line in the middle of the definition looks odd, because it has to supply both at once: `@with-it` provides `it`, and `@map`, working on a list of one item, provides the name.
-
-The fourth one builds text, and needs `text of`. A quote with code in it is a template, as the last chapter described, and would not run the code until it was printed, by which time `word` and `it` would no longer mean what they did. The routine `text of` runs it at once.
+These are `those of` and `each of` under other names, and the opcodes `@filter` and `@map` are what those are made from. The first thing that each opcode needs is a list, the second is the name, and the third is the code to run with that name standing for each item. Code that uses two such names has a comma between them in the pattern, as `using sofar, item`.
 
 ** In a Game
 Here is the Wren taking on cargo. The hold has limited room, and the captain wants the most valuable load that fits:
@@ -423,7 +419,7 @@ That is 55 tonnes, worth 180 credits.
 ```
 Making a plan changes nothing, so it is in the group `always` and does not take a turn. The "undo" takes back the jettisoning.
 
-The routine `load from` has a loop and two variables in it, because each choice depends on the ones before. It is still functional from the outside: it is given a list and a number, returns a new list, and changes nothing in the game. Everything that the command needs to know about the result, it then asks of the list.
+The routine `load from` has a loop and two variables in it, because each choice depends on the ones before. It could be written with `reduce`, but would have to carry both the chosen crates and the room left from one crate to the next, and the loop is easier to read. The routine is still functional from the outside: it is given a list and a number, returns a new list, and changes nothing in the game. Everything that the command needs to know about the result, it then asks of the list.
 
 This is a good arrangement to aim for. Let routines work things out and return them, and let commands and rules make the changes. A routine that changes nothing can be called as often as you like, from anywhere, and tried in the debugger without consequences.
 

@@ -1905,6 +1905,21 @@ say @filter([1, 5, 9], {@it() > 3})
 5 and 9
 ```
 
+### reduce
+
+```
+reduce  items:list start so-far item body -> (any)
+```
+
+Makes one value from a list. `body` is evaluated for each item, with the value so far bound to the parameter `so-far` and the item to `item`, and what it returns is the value so far for the next. It begins as `start`, which is also the result for an empty list.
+
+```cas
+say @reduce([1, 2, 3], 0, "sum", "n", {@add(1, 2)})
+```
+```says
+3
+```
+
 ### concat-lists
 
 ```

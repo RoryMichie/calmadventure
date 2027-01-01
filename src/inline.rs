@@ -76,7 +76,7 @@ fn is_plain(node: &Node) -> bool {
         Node::Host { name, .. } => matches!(
             name,
             ParseNumber | Template | CharFromCode | Render | ConcatText | List | Add | Subtract | Multiply | Divide | Remainder | Less | Equal
-                | Not | Type | Map | Filter | ConcatLists | Flatten | Count | Contains | SliceFrom | Range | Without | Shuffle | Sort | Reverse
+                | Not | Type | Map | Filter | Reduce | ConcatLists | Flatten | Count | Contains | SliceFrom | Range | Without | Shuffle | Sort | Reverse
                 | Indefinite | EnglishList | Possessive | SingularVerb | PluralVerb | Mentioned | ReadOnly | DeclareObject | Instantiate
                 | IsInstance | Instances | Name | Proper | Random | Turn | SearchHistory | JustHappened | WasTrueSince | PrintLine | Print | Poke
                 | While | CatchStop | AddressOf | Input | Characters | Join | Uppercase | Lowercase
@@ -660,7 +660,7 @@ impl Filling<'_> {
             _ if name.is_form() => return None,
             // One with a name for each item gives that to the code it runs,
             // which could then hide another
-            (Map | Filter, [_, _, code]) if !matches!(**code, Node::Local(_) | Node::Packet(_) | Node::Passed(_)) => return None,
+            (Map | Filter, [_, _, code]) | (Reduce, [_, _, _, _, code]) if !matches!(**code, Node::Local(_) | Node::Packet(_) | Node::Passed(_)) => return None,
             // Each is worked out in turn, as they would have been before the
             // call, and only then is any that is a packet run
             _ if args.iter().enumerate().all(|(index, n)| self.is_value(n) && !takes_code(name, index, args.len())) => {

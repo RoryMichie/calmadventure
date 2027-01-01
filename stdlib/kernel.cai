@@ -290,6 +290,10 @@ def (items) sorted = @sort(items)
 def (items) reversed = @reverse(items)
 def (items) without (x) = @without(items, x)
 def (items) joined to (more) = @concat-lists(items, more)
+// One value from all the items: reduce prices from 0 as sum and price, sum +
+// price. The first name is for the value so far, which begins as the start,
+// and the code gives the next one.
+def at call: reduce (items) from (start) as (so far: fresh) and (item: fresh) (body: tail using so far, item) = @reduce(items, start, so far, item, body)
 def at call: each of (items) as (item: fresh) (body: tail using item) = @map(items, item, body)
 // Each item is "it" to the test. The longer form gives it a name, for when
 // one test is inside another.

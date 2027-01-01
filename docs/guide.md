@@ -421,6 +421,21 @@ say average of [1, 5, 9] + 1
 6
 ```
 
+### Making one value from a list
+
+`reduce` goes through a list, making a new value from the one so far and the next item. Name both after `as`. The value after `from` is the one to begin with, and is the result for an empty list:
+
+```cas
+say reduce [1, 5, 9] from 0 as sum and n, sum + n
+say reduce ["a", "b", "c"] from "" as so far and letter, "[letter][so far]"
+say reduce [] from 7 as most and n, larger of most and n
+```
+```says
+15
+Cba
+7
+```
+
 ### Going through a list
 
 `for each` takes a description of what you want, and then a name for it in brackets:

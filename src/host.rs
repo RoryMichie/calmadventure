@@ -47,7 +47,7 @@ host_calls! {
     AddressOf "address-of", VariableAddress "variable-address", PropertyAddress "property-address", Peek "peek", Poke "poke",
     // Lists
     Append "append", Prepend "prepend", PopFirst "pop-first", Remove "remove", Flatten "flatten", Map "map",
-    Filter "filter", ConcatLists "concat-lists", Count "count", Nth "nth", Contains "contains", SliceFrom "slice-from",
+    Filter "filter", Reduce "reduce", ConcatLists "concat-lists", Count "count", Nth "nth", Contains "contains", SliceFrom "slice-from",
     Range "range", Without "without", Shuffle "shuffle", Sort "sort", Reverse "reverse",
     // English
     Indefinite "indefinite", EnglishList "english-list", Possessive "possessive",
@@ -166,7 +166,7 @@ impl HostCall {
 /// a hole is handed over as what the hole holds, and not run.
 pub fn takes_code(call: HostCall, index: usize, count: usize) -> bool {
     match call {
-        Map | Filter => index + 1 == count,
+        Map | Filter | Reduce => index + 1 == count,
         Poke | WithIt | WithItem | Find | FindItem | FilterItems | AutocompleteOffer => index == 1,
         Define => index == 2 || index == 5,
         Type | FindTriggers | FindPastTriggers | JustHappened | SplitCommand | CommandObjects | Beginning => index == 0,
@@ -364,6 +364,19 @@ impl Vm {
                     }
                 }
                 list(out)
+            }
+            Reduce => {
+                let items = args.list()?;
+                let mut so_far = args.next()?;
+                let names: Rc<[crate::name::Name]> = Rc::new([plain_name(&args.text(self)?).into(), plain_name(&args.text(self)?).into()]);
+                let body = args.next()?;
+                for item in items.iter() {
+                    so_far = match &body {
+                        Value::Code(code) => self.run_code(code, Some((names.clone(), vec![so_far, item.clone()])), Mode::Evaluate)?,
+                        value => value.clone(),
+                    };
+                }
+                Ok(so_far)
             }
             ConcatLists => {
                 let mut out = Vec::new();
