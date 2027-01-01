@@ -89,6 +89,14 @@ fn code(vm: Vm) -> String {
     out
 }
 
+/// What was said, with no line numbers after the names of the library's
+/// files, as those change whenever it does.
+fn unnumbered(said: &str) -> String {
+    let mut parts = said.split(".cai:");
+    let first = parts.next().unwrap().to_string();
+    parts.fold(first, |out, part| out + ".cai" + part.trim_start_matches(|c: char| c.is_ascii_digit()))
+}
+
 /// What an example gives, in the form the file shows it.
 fn run(start: &str, source: &str, kind: &str, wanted: &str) -> Result<String, String> {
     let mut vm = Vm::default();
@@ -98,7 +106,8 @@ fn run(start: &str, source: &str, kind: &str, wanted: &str) -> Result<String, St
     if let ("fails", Err(error)) = (kind, &result) {
         // Without where that was
         let why = error.lines().next().unwrap();
-        return Ok(why.strip_prefix(&format!("{FILE}:")).and_then(|w| w.split_once(": ")).map_or(why, |(_, why)| why).to_string() + "\n");
+        let why = why.strip_prefix(&format!("{FILE}:")).and_then(|w| w.split_once(": ")).map_or(why, |(_, why)| why);
+        return Ok(unnumbered(why) + "\n");
     }
     result?;
     Ok(match kind {

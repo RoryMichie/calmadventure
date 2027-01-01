@@ -307,7 +307,57 @@ when typing "tune in", say "'This is the Gannet, asking for help,' [one of]says 
 ```
 The code in the braces is run for each character, which it calls `c`, and what it returns goes into a new list. About one character in four becomes a hyphen, and spaces are left alone.
 
-The kernel also has `uppercase` and `lowercase`, as in `uppercase message`. Like `characters of`, they run the code in a template first, so what they return is plain text.
+The kernel also has `uppercase` and `lowercase`, as in `uppercase message`, and `trimmed`, which removes any spaces from both ends. Like `characters of`, they run the code in a template first, so what they return is plain text. The same is true of everything in the rest of this section.
+
+*** Splitting and replacing
+Often the parts that matter are longer than one character. The routine `split by` returns a list of the pieces of text that are between one separator and the next. The separators themselves are left out:
+```cas more
+manifest is "tea, rope, spare planets"
+when typing "check cargo" {
+  for each crate in manifest split by ", ", say "One crate of [crate]."
+}
+```
+```play
+>check cargo
+One crate of tea.
+One crate of rope.
+One crate of spare planets.
+```
+It is the opposite of `joined by`. If a text is split, and the pieces are joined with the same separator, the result is the text that you began with.
+
+To put one piece of text in place of another, use `(text) with (old) as (new)`. It changes every place where the old text appears:
+```cas more
+when typing "read manifest", say "The manifest says: [manifest with "rope" as "unusually long snakes"]."
+```
+```play
+>read manifest
+The manifest says: tea, unusually long snakes, spare planets.
+```
+The variable `manifest` is not changed by this. Capital letters matter to both routines, so neither would find "Rope" here.
+
+*** Numbers in text
+The routine `ask` prints a question, and returns the next line that the player types. That line is text, even if the player typed a number, and text can't be added to anything. The routine `number from` returns the number that is in a piece of text, or `nothing` if the text is not a number:
+```cas more
+when typing "order tea" {
+  let crates be number from ask "How many crates?"
+  if crates is nothing {
+    say "'In figures, please,' says the supplier."
+  } else {
+    say "'With the one you have, that makes [crates + 1],' says the supplier."
+  }
+}
+```
+```play
+>order tea
+How many crates?
+>12
+'With the one you have, that makes 13,' says the supplier.
+>order tea
+How many crates?
+>lots
+'In figures, please,' says the supplier.
+```
+It is best to ask whether the result `is nothing`, as this command does. The shorter `if crates` would be false for 0 as well, which is a perfectly good number.
 
 ** Brackets of Your Own
 Most new brackets need no work. Any routine that returns text can be called in brackets, as `visitor` was at the beginning of the chapter, and so can one with holes, as in `[report from Juno]`. What a routine can't do is apply to the text between two sets of brackets. At present, the whole of a radio message goes through static, including the words that aren't being spoken. It would be better to write `[static]` where the noise begins and `[clear]` where it ends.
@@ -330,7 +380,6 @@ The two lines do different things:
 Almost everything that a game prints goes through the routine `say`, and `say` can be replaced. This is how to change the way that a whole game talks. Suppose that the air on the Wren is running out:
 ```cas more
 air is 10
-def (text) with (old) as (new) = each of characters of text as c {if c is old {new} else {c}} joined by ""
 replace def say (text) = @print-line(if air > 0 {text} else {"[text with " " as "... "]"})
 when typing "open the vent" {
   say "It wasn't a vent."

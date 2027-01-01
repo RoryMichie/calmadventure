@@ -1092,16 +1092,16 @@ Capitals matter in all of these. To ignore them, use `lowercase`, and write the 
 
 ### Changing what a text says
 
-`characters of` takes a text apart into a list, and `joined by` puts a list together with something between each. In the middle, it is a list like any other. There are also `uppercase` and `lowercase`.
+`characters of` takes a text apart into a list, and `joined by` puts a list together with something between each. In the middle, it is a list like any other. `split by` is the opposite of `joined by`: it makes a list of what is between the separators. `with ... as` puts one piece of text in place of another, wherever it is. There are also `uppercase`, `lowercase`, and `trimmed`, which takes the spaces off both ends.
 
 ```cas
 def (text) backwards = characters of text reversed joined by ""
-def (text) with (old) as (new) = each of characters of text as c {if c is old {new} else {c}} joined by ""
 
 say "parrot" backwards
 say "Yes, this is swell." with "s" as "sh"
 say count of characters of "parrot"
-say ["red", "green", "blue"] joined by " / "
+say "red, green, blue" split by ", " joined by " / "
+say "([trimmed "  polly "])"
 when typing "tell parrot [words: rest]", say "[uppercase words]! Squawk!"
 ```
 ```says
@@ -1109,11 +1109,14 @@ torrap
 Yesh, thish ish shwell.
 6
 red / green / blue
+(polly)
 ```
 ```play
 >tell parrot hello there
 HELLO THERE! Squawk!
 ```
+
+Capitals matter to `split by` and `with ... as`, as they do to `contains`. Two separators in a row have an empty text between them.
 
 All of these render a template first, so the result is text that won't change.
 
@@ -1444,7 +1447,30 @@ What name?
 You write Viv in careful letters.
 ```
 
-It is `@input()` with a question before it. The line isn't read as a command, so anything can be typed. It is all part of one turn, and `undo` afterwards goes back to before `sign the book`. The game can't be saved until the turn is over, so don't make a whole game out of `ask`: use commands, which can be.
+What it returns is text, even if it is "12". `number from` gives the number that is in a text, or nothing if that isn't what it is. Only digits will do, and not "twelve". Ask whether it `is nothing`, since 0 is false:
+
+```cas
+when typing "donate" {
+  let amount be number from ask "How much?"
+  if amount is nothing {
+    say "That's not an amount."
+  } else {
+    say "You give [amount], and think about giving [amount * 2]."
+  }
+}
+```
+```play
+>donate
+How much?
+>12
+You give 12, and think about giving 24.
+>donate
+How much?
+>plenty
+That's not an amount.
+```
+
+`ask` is `@input()` with a question before it. The line isn't read as a command, so anything can be typed. It is all part of one turn, and `undo` afterwards goes back to before `sign the book`. The game can't be saved until the turn is over, so don't make a whole game out of `ask`: use commands, which can be.
 
 ## Sounds and music
 
@@ -1553,7 +1579,7 @@ The library is made of routines too, and your game can have its own in place of 
 def status line = "Score: 0"
 ```
 ```fails
-"status line" is already defined at world.cai:224; write "replace def" to take its place
+"status line" is already defined at world.cai; write "replace def" to take its place
 ```
 
 `replace def` says that you mean to. The old routine is gone, and everything that called it calls yours, the library included. It is like overriding a method, except that there is no calling the old one. The heading has to be the same as the old one's, and if there is no such routine, that is an error too.

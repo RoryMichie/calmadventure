@@ -72,6 +72,7 @@ host_calls! {
     Input "input",
     // Inside text
     Characters "characters", Join "join", Uppercase "uppercase", Lowercase "lowercase",
+    Split "split", Replace "replace", Trim "trim", NumberOrNothing "number-or-nothing",
     // Classes
     DeclareOwner "declare-owner", DeclarePlural "declare-plural",
     // Links
@@ -131,7 +132,7 @@ impl HostCall {
             Nothing | True | False | ParseNumber | Template | CharFromCode | Render | ConcatText | List | Add | Subtract | Multiply
                 | Divide | Remainder | Less | Equal | Not | Type | If | Run | ConcatLists | Count | Nth | Contains | SliceFrom
                 | Indefinite | EnglishList | And | Or | Characters | Join | Uppercase | Lowercase
-                | StartsWith | EndsWith | IsEmpty
+                | StartsWith | EndsWith | IsEmpty | Split | Replace | Trim | NumberOrNothing
         )
     }
 
@@ -291,6 +292,22 @@ impl Vm {
             }
             Uppercase => Ok(Value::Text(args.text(self)?.to_uppercase().into())),
             Lowercase => Ok(Value::Text(args.text(self)?.to_lowercase().into())),
+            // Joining the pieces with the separator always gives the text
+            // back, so with an empty one they are the characters
+            Split => {
+                let (text, separator) = (args.text(self)?, args.text(self)?);
+                if separator.is_empty() {
+                    return list(text.chars().map(|c| Value::Text(c.to_string().into())).collect());
+                }
+                list(text.split(&*separator).map(|piece| Value::Text(piece.into())).collect())
+            }
+            // The empty text is everywhere, so it is never replaced
+            Replace => {
+                let (text, old, new) = (args.text(self)?, args.text(self)?, args.text(self)?);
+                Ok(Value::Text(if old.is_empty() { text } else { text.replace(&*old, &new) }.into()))
+            }
+            Trim => Ok(Value::Text(args.text(self)?.trim().into())),
+            NumberOrNothing => Ok(args.text(self)?.trim().parse().map_or(Value::Nothing, Value::Number)),
             List => list(args.values.collect()),
             CurrentTokens => Ok(Value::Stream(self.stream.clone())),
 

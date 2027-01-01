@@ -124,7 +124,7 @@ Hello, Viv.
 | | |
 | --- | --- |
 | Core opcodes | 23 |
-| Host calls | 137 |
+| Host calls | 141 |
 | Mean instruction length | 2.2 bytes, immediates included |
 | Deepest expression in the sample stories | 17 |
 
@@ -3155,6 +3155,70 @@ say @lowercase("HELLO")
 ```says
 STRASSE 2
 hello
+```
+
+### split
+
+```
+split  text separator:text -> (list)
+```
+
+Renders both operands, and returns a list of the pieces of the first that are between occurrences of the second. Case matters. Pieces can be empty, and there is always one more of them than there are separators. If the separator is the empty text, the result is that of `characters`. `join` with the same separator always gives the text back.
+
+```cas
+say @split("red, green, blue", ", ")
+say @count(@split(",a,", ","))
+```
+```says
+red, green, and blue
+3
+```
+
+### replace
+
+```
+replace  text old:text new:text -> (text)
+```
+
+Renders the operands, and replaces every occurrence of `old` with `new`, from left to right. Case matters. What has been put in isn't searched again. If `old` is the empty text, nothing is replaced.
+
+```cas
+say @replace("the cat sat", "at", "og")
+```
+```says
+the cog sog
+```
+
+### trim
+
+```
+trim  text -> (text)
+```
+
+Renders the operand and removes whitespace from both ends.
+
+```cas
+say "<[@trim("  two words ")]>"
+```
+```says
+<two words>
+```
+
+### number-or-nothing
+
+```
+number-or-nothing  text -> (number|nothing)
+```
+
+The same as `parse-number`, but returns nothing where that would fault. Test the result with `is nothing`, since 0 is false.
+
+```cas
+say @number-or-nothing(" 42 ") + 1
+say @type(@number-or-nothing("many"))
+```
+```says
+43
+nothing
 ```
 
 ### 12.13 Classes

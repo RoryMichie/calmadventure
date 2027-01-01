@@ -3088,6 +3088,34 @@ fn text_can_be_taken_apart() {
     assert!(error("say 5 joined by \"x\"").contains("list"));
 }
 
+#[test]
+fn text_can_be_split_and_replaced() {
+    // Between bars, so that empty pieces and spaces can be seen
+    let pieces = |code: &str| says(&format!("gold is 5\nsay \"<[{code} joined by \"|\"]>\""));
+    for (code, wanted) in [
+        ("\"a, b, c\" split by \", \"", "<a|b|c>\n"),
+        ("\",a,,b,\" split by \",\"", "<|a||b|>\n"),
+        ("\"abc\" split by \"x\"", "<abc>\n"),
+        ("\"h\u{e9}[gold]\" split by \"\"", "<h|\u{e9}|5>\n"),
+        ("\"1[gold]2[gold]3\" split by gold", "<1|2|3>\n"),
+    ] {
+        assert_eq!(pieces(code), wanted, "{code}");
+    }
+    assert_eq!(says("say count of (\"\" split by \",\")\nsay count of (\"\" split by \"\")"), "1\n0\n");
+    assert_eq!(says("for each word in \"one two\" split by \" \", say word"), "one\ntwo\n");
+
+    let source = "gold is 5\nsay \"the cat sat\" with \"at\" as \"og\"\nsay \"aaa\" with \"aa\" as \"b\"\nsay \"[gold] coins\" with gold as (gold + 1)\nsay \"abc\" with \"\" as \"x\"\nsay \"abc\" with \"b\" as \"\"\nsay \"<[trimmed \"  a b [gold] \"]>\"";
+    assert_eq!(says(source), "the cog sog\nba\n6 coins\nabc\nac\n<a b 5>\n");
+}
+
+#[test]
+fn a_number_can_be_looked_for_in_text() {
+    let source = "gold is 5\nfor each n in [\" 42 \", \"-7\", \"0\", \"1[gold]\", 8, \"ten\", \"\", \"4 2\", \"1.5\", \"99999999999999999999\"] {\n  let found be number from n\n  say if found is nothing {\"none\"} else {found + 1}\n}";
+    assert_eq!(says(source), "43\n-6\n1\n16\n9\nnone\nnone\nnone\nnone\nnone\n");
+    // This has the same words in it
+    assert_eq!(says("say a random number from 3 to 3"), "3\n");
+}
+
 const CARDS: &str = "card is a subclass of entity\nsuit, rank and worth are properties of cards\nThe mat is an item\n";
 
 #[test]

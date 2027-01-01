@@ -213,7 +213,7 @@ impl Vm {
         match (call, args) {
             (True | False | Less | Equal | Not | And | Or | IsInstance | Contains | StartsWith | EndsWith | IsEmpty | SearchHistory | WasTrueSince | JustHappened, _) => Gives::TRUTH,
             (ParseNumber | Add | Subtract | Multiply | Divide | Remainder | Count | Random | Turn | Template | Render | ConcatText | CharFromCode | Type | Name
-                | Join | Uppercase | Lowercase | Indefinite | EnglishList | Possessive | TypedLine, _) => Gives::PLAIN,
+                | Join | Uppercase | Lowercase | Replace | Trim | NumberOrNothing | Indefinite | EnglishList | Possessive | TypedLine, _) => Gives::PLAIN,
             (Instantiate, _) => Gives::OBJECT,
             (Instances | FilterItems | Mentioned, _) => Gives::OBJECTS,
             // As many or fewer of the same
@@ -224,7 +224,7 @@ impl Vm {
                 let all = args.iter().fold(Gives::NEVER, |all, list| all.or(self.node_gives(list, holes, depth)));
                 if all == Gives::OBJECTS { all } else { Gives::LIST }
             }
-            (List | ConcatLists | Map | Range | Flatten | Characters | LinkValues | ExecuteSource, _) => Gives::LIST,
+            (List | ConcatLists | Map | Range | Flatten | Characters | Split | LinkValues | ExecuteSource, _) => Gives::LIST,
             (Nth, [items, ..]) => if self.node_gives(items, holes, depth) == Gives::OBJECTS { Gives::OBJECT } else { Gives::ANYTHING },
             (Fact | Deed | BeginFrom | Run, [ask, ..]) => self.node_gives(ask, holes, depth),
             (WithIt | WithItem, [_, code]) => self.node_gives(code, holes, depth),

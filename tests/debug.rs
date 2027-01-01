@@ -115,7 +115,7 @@ fn everything_is_in_the_tree() {
         assert_eq!(game.line(&round), "up, object, attic");
         // and so is a pattern
         let pile = ["pattern pile", "phrase", "(x) + (y)", "x, hole, phrase", "(x) * (y)", "y, hole, phrase", "if (test: question) (body: tail using test),"];
-        assert!(game.line(&pile).ends_with(", kernel.cai line 232"));
+        assert!(unnumbered(&game.line(&pile)).ends_with(", kernel.cai"));
         let things = game.at(&["pattern pile", "command", "examine", "item, hole, visible"]);
         assert_eq!(game.texts(&things), ["player", "lamp", "box", "Bob"]);
     });
@@ -190,12 +190,13 @@ fn the_last_turn_can_be_gone_over() {
         // Its command is a deployment, with holes, and with what it deployed
         let turn = game.open("turn")[1]["key"].as_str().unwrap().to_string();
         let command = game.open(&turn)[0].clone();
-        assert_eq!(command["text"], "ask, returned true, commands.cai line 43");
+        assert_eq!(unnumbered(command["text"].as_str().unwrap()), "ask, returned true, commands.cai");
         let command = command["key"].as_str().unwrap();
         assert_eq!(game.texts(command), ["holes", "deployed"]);
         let inside: Vec<String> = game.open(command).iter().map(|node| node["key"].as_str().unwrap().into()).collect();
         assert_eq!(game.texts(&inside[0]), ["line: ask"]);
-        assert_eq!(game.texts(&inside[1]), ["obey ask, returned true, parser.cai line 9"]);
+        let deployed = game.texts(&inside[1]);
+        assert_eq!(deployed.iter().map(|text| unnumbered(text)).collect::<Vec<_>>(), ["obey ask, returned true, parser.cai"]);
         // and that made no difference to the game
         assert!(game.0.turn("ask").contains("Viv"));
 
@@ -205,8 +206,17 @@ fn the_last_turn_can_be_gone_over() {
     });
 }
 
-/// The chapter on the debugger has some of the log in it, with the lines of
-/// the library that it was at.
+/// A line of the tree without the line number it ends with. Those of the
+/// library change whenever it does, so nothing here or in the book has them.
+fn unnumbered(text: &str) -> &str {
+    match text.rsplit_once(" line ") {
+        Some((before, number)) if number.parse::<usize>().is_ok() => before,
+        _ => text,
+    }
+}
+
+/// The chapter on the debugger has some of the log in it, without the line
+/// numbers.
 #[test]
 fn the_book_has_the_log_as_it_is() {
     with_stack(|| {
@@ -221,12 +231,12 @@ fn the_book_has_the_log_as_it_is() {
         }
         let mut found = HashMap::new();
         game.all("turn", &mut found);
-        let told: Vec<&str> = rest.lines().filter(|line| line.contains(".cai line ")).collect();
+        let told: Vec<&str> = rest.lines().filter(|line| line.contains(", ") && line.ends_with(".cai")).collect();
         assert!(told.len() > 5);
         for line in told {
             let what = line.rsplit_once(',').unwrap().0;
             let near: Vec<&String> = found.values().filter(|text| text.starts_with(what)).collect();
-            assert!(near.iter().any(|text| *text == line), "the book has \"{line}\", and the log has {near:#?}");
+            assert!(near.iter().any(|text| unnumbered(text) == line), "the book has \"{line}\", and the log has {near:#?}");
         }
     });
 }

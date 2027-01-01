@@ -199,17 +199,17 @@ The last thing that the game said was that the needle pointed to 3. Nothing has 
 Press Enter on a line to change its value. The change is made in the same way as if the game had made it, so rules about it will run, and typing "undo" takes it back.
 
 *** The Opcode Log: what did the last turn do?
-The Opcode Log has everything that the last turn did, as a tree of the patterns that were triggered. Inside each one is a line called "deployed", which has the patterns that it triggered itself. If you type "pressure -", the cursor will go to the line that lowered the pressure:
+The Opcode Log has everything that the last turn did, as a tree of the patterns that were triggered. Inside each one is a line called "deployed", which has the patterns that it triggered itself. If you type "pressure -", the cursor will go to the line that lowered the pressure. Each line ends with the file and the line number of the pattern. The numbers are left out here, because they change whenever the library does:
 ```
-pressure -= 1, kernel.cai line 388
+pressure -= 1, kernel.cai
 ```
 Press Left Arrow to find out what that was part of, and keep pressing it to go further out. These are some of the lines on the way, with the innermost first:
 ```
-if true pressure -= 1, kernel.cai line 232
-happen every turn, returned true, actions.cai line 317
-end of turn, returned true, actions.cai line 318
-take a turn to notice objects of gauge; gauge, returned true, commands.cai line 45
-gauge, returned true, commands.cai line 43
+if true pressure -= 1, kernel.cai
+happen every turn, returned true, actions.cai
+end of turn, returned true, actions.cai
+take a turn to notice objects of gauge; gauge, returned true, commands.cai
+gauge, returned true, commands.cai
 ```
 Read from the bottom, these lines tell the story. The player typed "gauge". The library took a turn to carry it out, and came to the end of the turn. That ran the rule that begins with `each turn`, and the rule lowered the pressure.
 
