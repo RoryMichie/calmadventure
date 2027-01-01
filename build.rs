@@ -49,6 +49,8 @@ mod relation;
 mod run;
 #[path = "src/source.rs"]
 mod source;
+#[path = "src/stop.rs"]
+mod stop;
 #[path = "src/trace.rs"]
 mod trace;
 #[path = "src/vm.rs"]

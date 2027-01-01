@@ -420,7 +420,11 @@ A file has the line each part came from, for messages about mistakes. `ca build 
 
 ## Playing for another program
 
-`ca glk story.cax` plays over the part of RemGlk's JSON protocol that a game of lines needs (`glk.rs`), which is how Intfic runs it. There is a window for the story and one for the status line, and the other program is asked which file to save in or restore.
+`ca glk story.cax` plays over the part of RemGlk's JSON protocol that a game of lines needs (`glk.rs`). There is a window for the story and one for the status line, and the other program is asked which file to save in or restore.
+
+Intfic has no `ca`, but the same thing as a DLL (`dll.rs`), since starting a program took longer than compiling most stories does. `ca_start` takes the arguments that `ca` would, as JSON, and does what they say on a thread of its own. `ca_send` and `ca_next` pass the messages, and the last to come is `{"type": "ended", "output": "...", "error": null}`. It never calls the other program back, which asks for messages when it likes.
+
+With no process to kill, a thread has to end itself. `stop.rs` has a flag for each, and whatever could go on for ever looks at it each time round: calling a pattern, `while`, matching, and the checks of a compile. A new loop that a story could keep going needs `stop::check()` too. A panic ends only its session.
 
 The status line is what the root pattern `#status` prints. A story changes it with `replace def status line = "[location of player]"`.
 

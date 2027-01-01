@@ -72,6 +72,7 @@ impl Vm {
     /// Go into a call, a packet or a template. Whatever comes back to itself
     /// has to go through one of those.
     pub(crate) fn deeper(&mut self) -> Result<(), Signal> {
+        crate::stop::check();
         if self.depth >= MAX_DEPTH {
             return fault("this went too deep; something is probably calling itself for ever");
         }
@@ -383,6 +384,7 @@ impl Vm {
             }
             (HostCall::While, _) => {
                 while self.part_true(chunk, first, env)? {
+                    crate::stop::check();
                     self.part(chunk, second, env, Mode::Assert)?;
                 }
                 Ok(Value::Nothing)

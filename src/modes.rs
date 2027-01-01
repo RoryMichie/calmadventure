@@ -134,6 +134,8 @@ impl Checker {
 
     /// Whether it is wrong both to assert something and to evaluate it.
     fn either(&mut self, vm: &mut Vm, node: &Rc<Node>, inside: &mut Inside) -> Checked {
+        // Each inside another takes twice as long
+        crate::stop::check();
         let outer = std::mem::take(&mut inside.needs);
         let asserted = self.check(vm, node, ASSERT, inside);
         let result = if asserted.is_ok() { Ok(()) } else { self.check(vm, node, EVALUATE, inside).or(asserted) };

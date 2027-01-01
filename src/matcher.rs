@@ -536,6 +536,7 @@ impl Matcher {
         if !self.thorough && !vm.heads(group).first.has(self.at(pos).map_or(END, lower)) {
             return self.nothing.clone();
         }
+        crate::stop::check();
         let key = (pos, group.clone(), locals);
         if let Some(known) = self.memo.get(&pos).into_iter().flatten().find(|k| k.group == *group && k.locals == locals) {
             self.unsettled += known.unsettled as usize;

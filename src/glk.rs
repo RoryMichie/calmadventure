@@ -42,7 +42,7 @@ enum Want {
 /// without the turn being over.
 struct Link {
     messages: Box<dyn Iterator<Item = serde_json::Result<Value>>>,
-    output: Box<dyn Write>,
+    output: Box<dyn FnMut(&Value) -> Result<()>>,
     gen: i64,
     /// What was typed, until it has been shown after its prompt.
     typed: Option<String>,
@@ -137,7 +137,7 @@ impl Link {
     }
 
     fn send(&mut self, message: &Value) {
-        if let Err(error) = writeln!(self.output, "{message}").and_then(|_| self.output.flush()) {
+        if let Err(error) = (self.output)(message) {
             self.failed = Some(error);
         }
     }
@@ -157,10 +157,16 @@ fn show(link: &RefCell<Link>, game: &mut Game, said: &str) {
 }
 
 /// Play a story until it ends or there is nothing more to read.
-pub fn play(story: World, seed: u64, input: impl BufRead + 'static, output: impl Write + 'static) -> Result<()> {
+pub fn play(story: World, seed: u64, input: impl BufRead + 'static, mut output: impl Write + 'static) -> Result<()> {
+    let send = move |message: &Value| writeln!(output, "{message}").and_then(|_| output.flush());
+    talk(story, seed, serde_json::Deserializer::from_reader(input).into_iter(), send)
+}
+
+/// The same, whatever way the messages come and go.
+pub fn talk(story: World, seed: u64, messages: impl Iterator<Item = serde_json::Result<Value>> + 'static, send: impl FnMut(&Value) -> Result<()> + 'static) -> Result<()> {
     let link = Rc::new(RefCell::new(Link {
-        messages: Box::new(serde_json::Deserializer::from_reader(input).into_iter()),
-        output: Box::new(output),
+        messages: Box::new(messages),
+        output: Box::new(send),
         gen: 0,
         typed: None,
         status: String::new(),

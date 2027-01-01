@@ -9,9 +9,11 @@ publish = false
 name = "ca"
 path = "src/main.rs"
 
+# Also a DLL, which Intfic uses: see src/dll.rs
 [lib]
 name = "calmadventure"
 path = "src/lib.rs"
+crate-type = ["rlib", "cdylib"]
 
 [dependencies]
 serde = { version = "1", features = ["derive", "rc"] }
