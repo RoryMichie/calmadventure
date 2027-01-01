@@ -3,7 +3,7 @@
 
 mod either;
 
-use calmadventure::library::{kept, write_image, WHOLE};
+use calmadventure::library::{kept, write_image, Made, WHOLE};
 use calmadventure::source::{write_library, LIBRARY};
 use calmadventure::with_stack;
 use either::{compile, compile_in, difference};
@@ -114,7 +114,7 @@ fn told(folder: &Path, source: &str) -> String {
 }
 
 /// Make the image of a library in a folder.
-fn make(folder: &Path, library: &str) -> Result<PathBuf, String> {
+fn make(folder: &Path, library: &str) -> Result<Made, String> {
     let library = folder.join(library);
     with_stack(move || write_image(&library))
 }
@@ -127,7 +127,8 @@ fn a_library_can_have_an_image_beside_it() {
     let folder = folder("beside");
     std::fs::write(folder.join("mine.cai"), MINE).unwrap();
     std::fs::write(folder.join("more.cai"), "def extra = \"one\"\n").unwrap();
-    let image = make(&folder, "mine.cai").unwrap();
+    let image = folder.join("mine.image");
+    assert_eq!(make(&folder, "mine.cai"), Ok(Made::Written(image.clone())));
     let first = std::fs::read(&image).unwrap();
     assert_eq!(told(&folder, STORY), "Mine.\n2! // Loud\n4 one\n");
     assert!(std::fs::read(&image).unwrap() == first);
@@ -165,6 +166,55 @@ fn the_whole_library_can_be_changed() {
     std::fs::write(folder.join("kernel.cai"), format!("{}\ndef my own = \"Mine\"\n", library("kernel.cai"))).unwrap();
     make(&folder, "stdlib.cai").unwrap();
     assert_eq!(told(&folder, "use stdlib.cai\nsay my own"), "Mine\n");
+}
+
+/// When a file was written, to know if it is again.
+fn written(path: &Path) -> std::time::SystemTime {
+    std::fs::metadata(path).unwrap().modified().unwrap()
+}
+
+#[test]
+fn an_image_is_only_made_again_for_a_change() {
+    let folder = folder("again");
+    std::fs::write(folder.join("mine.cai"), "use stdlib.cai\nsay \"Mine.\"\n").unwrap();
+    let image = folder.join("mine.image");
+    assert_eq!(make(&folder, "mine.cai"), Ok(Made::Written(image.clone())));
+    let first = written(&image);
+    assert_eq!(make(&folder, "mine.cai"), Ok(Made::Current(image.clone())));
+    // How its lines end is no change
+    std::fs::write(folder.join("mine.cai"), "use stdlib.cai\r\nsay \"Mine.\"\r\n").unwrap();
+    assert_eq!(told(&folder, "use mine.cai"), "Mine.\n");
+    assert_eq!(make(&folder, "mine.cai"), Ok(Made::Current(image.clone())));
+    assert_eq!(written(&image), first);
+    std::fs::write(folder.join("mine.cai"), "use stdlib.cai\nsay \"Yours.\"\n").unwrap();
+    assert_eq!(make(&folder, "mine.cai"), Ok(Made::Written(image)));
+    assert_eq!(told(&folder, "use mine.cai"), "Yours.\n");
+}
+
+#[test]
+fn an_unchanged_copy_of_the_library_needs_no_image() {
+    let folder = folder("copy");
+    write_library(&folder.join("lib")).unwrap();
+    let taken = |folder: &Path, file: &str| {
+        let (folder, source) = (folder.to_path_buf(), format!("use {file}\n"));
+        with_stack(move || {
+            let mut vm = calmadventure::vm::Vm::default();
+            vm.dir = folder;
+            vm.compile_text(&source, "test.cas").unwrap();
+            vm.world.library.is_some()
+        })
+    };
+    let lib = folder.join("lib");
+    for file in WHOLE {
+        assert_eq!(make(&lib, file), Ok(Made::Included));
+        assert!(taken(&lib, file) && taken(&folder, &format!("lib/{file}")));
+    }
+    assert!(!lib.join("stdlib.image").exists());
+    assert_eq!(told(&folder, "use lib/stdlib.cai\nsay \"Hi.\""), "Hi.\n");
+    std::fs::write(lib.join("kernel.cai"), format!("{}\ndef my own = \"Mine\"\n", library("kernel.cai"))).unwrap();
+    assert!(!taken(&lib, "stdlib.cai") && !taken(&folder, "lib/stdlib.cai"));
+    assert_eq!(make(&lib, "stdlib.cai"), Ok(Made::Written(lib.join("stdlib.image"))));
+    assert!(taken(&lib, "stdlib.cai"));
 }
 
 #[test]

@@ -27,6 +27,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Mutex;
 
 /// The files a story begins with. The others are only parts of these.
 pub const WHOLE: [&str; 2] = ["stdlib.cai", "ministdlib.cai"];
@@ -62,30 +63,79 @@ pub(crate) fn hash(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, byte| (hash ^ *byte as u64).wrapping_mul(0x0000_0100_0000_01b3))
 }
 
+/// The same for the text of a file, however its lines end.
+pub(crate) fn hash_text(text: &str) -> u64 {
+    hash(plain(text).as_bytes())
+}
+
+/// Text as it is read, without what an editor may have put in it.
+fn plain(text: &str) -> String {
+    text.strip_prefix('\u{feff}').unwrap_or(text).replace("\r\n", "\n")
+}
+
 /// What is in the file of an image, if it was made by this build from the
-/// files as they are now.
-fn current(bytes: &'static [u8], dir: &Path) -> Option<&'static [u8]> {
+/// files as they are now, which `read` gives.
+fn current<'a>(bytes: &'a [u8], dir: &Path, read: impl Fn(&Path) -> Option<String>) -> Option<&'a [u8]> {
     let (build, rest): (&str, _) = postcard::take_from_bytes(bytes.strip_prefix(MAGIC)?).ok()?;
     if Some(build) != BUILD {
         return None;
     }
     let (sources, image): (Vec<Source>, &[u8]) = postcard::from_bytes(rest).ok()?;
-    let is_same = |(name, was): &Source| std::fs::read(dir.join(name)).ok().map(|bytes| hash(&bytes)) == *was;
+    let is_same = |(name, was): &Source| read(&dir.join(name)).map(|text| hash_text(&text)) == *was;
     sources.iter().all(is_same).then_some(image)
 }
 
-/// Write the image of a library beside it, for stories that use it, and
-/// give where it is. The library can be the standard one, if some of its
-/// files in that folder are to be used in place of the usual ones.
-pub fn write_image(library: &Path) -> Result<PathBuf, String> {
-    let to = library.with_extension("image");
-    if std::fs::read(&to).is_ok_and(|bytes| !bytes.starts_with(MAGIC)) {
-        return Err(format!("{} is something else, so I won't write over it", to.display()));
+/// The files that an image was made from, and not those that weren't there.
+fn made_from(bytes: &[u8]) -> Option<Vec<String>> {
+    let (_, rest): (&str, _) = postcard::take_from_bytes(bytes.strip_prefix(MAGIC)?).ok()?;
+    let (sources, _): (Vec<Source>, _) = postcard::take_from_bytes(rest).ok()?;
+    Some(sources.into_iter().filter(|(_, hash)| hash.is_some()).map(|(name, _)| name).collect())
+}
+
+/// The file of an image. Each that is read stays, as a story can have it for
+/// as long as it likes, so one that is the same as before is the one there was.
+fn held(path: &Path) -> Option<&'static [u8]> {
+    static HELD: Mutex<BTreeMap<PathBuf, &'static [u8]>> = Mutex::new(BTreeMap::new());
+    let bytes = std::fs::read(path).ok().filter(|bytes| bytes.starts_with(MAGIC))?;
+    let mut all = HELD.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(known) = all.get(path).filter(|known| ***known == *bytes) {
+        return Some(known);
     }
+    let bytes: &'static [u8] = bytes.leak();
+    all.insert(path.to_path_buf(), bytes);
+    Some(bytes)
+}
+
+/// What came of asking for an image.
+#[derive(Debug, PartialEq)]
+pub enum Made {
+    Written(PathBuf),
+    /// Nothing has changed since this one was made.
+    Current(PathBuf),
+    /// It is one of the program's own libraries, whose image is in it.
+    Included,
+}
+
+/// Write the image of a library beside it, for stories that use it, if it
+/// needs one. The library can be the standard one, if some of its files in
+/// that folder are to be used in place of the usual ones.
+pub fn write_image(library: &Path) -> Result<Made, String> {
+    let to = library.with_extension("image");
     let dir = library.parent().map(Path::to_path_buf).unwrap_or_default();
     let file = library.file_name().ok_or("that isn't a file")?.to_string_lossy();
     let mut vm = Vm::default();
     vm.dir = dir.clone();
+    if vm.included(&file).is_some() {
+        return Ok(Made::Included);
+    }
+    if let Ok(bytes) = std::fs::read(&to) {
+        if !bytes.starts_with(MAGIC) {
+            return Err(format!("{} is something else, so I won't write over it", to.display()));
+        }
+        if current(&bytes, &dir, |path| vm.beside(path)).is_some() {
+            return Ok(Made::Current(to));
+        }
+    }
     vm.sources = Some(Vec::new());
     let image = make(&mut vm, &file)?;
     let sources = vm.sources.take().unwrap_or_default().into_iter();
@@ -100,7 +150,7 @@ pub fn write_image(library: &Path) -> Result<PathBuf, String> {
         std::fs::remove_file(&part).ok();
         return Err(format!("{}: {why}", to.display()));
     }
-    Ok(to)
+    Ok(Made::Written(to))
 }
 
 /// An image, as it is written. What seldom has to be read is left as bytes.
@@ -440,29 +490,62 @@ impl Vm {
         }
     }
 
+    /// The image in the program of what `use` would read, if that is one of
+    /// its own libraries. A folder can have its own version of any part of
+    /// one, but a copy that nobody has changed is no different.
+    fn included(&self, file: &str) -> Option<&'static [u8]> {
+        let path = self.dir.join(file);
+        let base = Path::new(file).file_name()?.to_string_lossy();
+        let image = find(&base)?;
+        // Only the name alone finds the program's own
+        if *base != *file && self.beside(&path).is_none() {
+            return None;
+        }
+        let dir = path.parent().unwrap_or(Path::new(""));
+        let is_usual = |(name, text): &(&str, &str)| self.beside(&dir.join(name)).is_none_or(|own| plain(&own) == plain(text));
+        LIBRARY.iter().all(is_usual).then_some(image)
+    }
+
     /// The image of what `use` would read, if it has one. That is the one in
     /// the program, or a file beside the source. If that file is out of date
     /// it is made again, as someone wanted there to be one.
     fn find_image(&mut self, file: &str) -> Option<&'static [u8]> {
-        let path = self.dir.join(file);
-        // A folder can have its own version of any part of the library
-        let has_own = || path.exists() || LIBRARY.iter().any(|(name, _)| self.dir.join(name).exists());
-        if let Some(image) = find(file).filter(|_| !has_own()) {
+        if let Some(image) = self.included(file) {
             return Some(image);
         }
-        let held = path.with_extension("image");
-        if let Some(known) = self.images.get(&held) {
+        let path = self.dir.join(file);
+        let to = path.with_extension("image");
+        if let Some(known) = self.images.get(&to) {
             return *known;
         }
         let dir = path.parent().unwrap_or(Path::new(""));
-        // A program compiles one story, or a few, so these can stay
-        let read = || Some(&*std::fs::read(&held).ok()?.leak()).filter(|bytes| bytes.starts_with(MAGIC));
-        let image = read().and_then(|bytes| {
-            // A mistake in the library is found by reading it from source
-            current(bytes, dir).or_else(|| current(write_image(&path).ok().and_then(|_| read())?, dir))
+        let is_current = |bytes| current(bytes, dir, |path| self.beside(path));
+        let image = held(&to).and_then(|bytes| {
+            // A mistake in the library is found by reading it from source,
+            // and so is what an editor has that isn't saved
+            is_current(bytes).or_else(|| is_current(write_image(&path).ok().and_then(|_| held(&to))?))
         });
-        self.images.insert(held, image);
+        self.images.insert(to, image);
         image
+    }
+
+    /// An editor wants the text of every file, which an image hasn't got. What
+    /// is the program's own it can find for itself.
+    fn read_beside(&mut self, file: &str) {
+        if self.read.is_none() || self.included(file).is_some() {
+            return;
+        }
+        let path = self.dir.join(file);
+        let dir = path.parent().unwrap_or(Path::new(""));
+        for source in held(&path.with_extension("image")).and_then(made_from).unwrap_or_default() {
+            let source = dir.join(source);
+            let Some(text) = self.beside(&source) else { continue };
+            let name = source.file_name().unwrap_or_default().to_string_lossy();
+            let read = self.read.get_or_insert_default();
+            if !read.iter().any(|(known, _)| **known == *name) {
+                read.push((name.into(), text.replace("\r\n", "\n").into()));
+            }
+        }
     }
 
     /// Take a library from its image, if there is one, and nothing has
@@ -487,6 +570,7 @@ impl Vm {
         self.world = world;
         self.next_cell = state.next_cell;
         self.out.push_str(&state.out);
+        self.read_beside(file);
         self.unfit.get_or_insert_default().extend(state.unfit);
         self.heads.clear();
         self.forget_gives();

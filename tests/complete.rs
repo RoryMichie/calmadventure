@@ -129,6 +129,31 @@ fn a_file_that_is_not_saved_is_read_from_the_editor() {
 }
 
 /// A story's own patterns, and what their code is told.
+/// Even if what is saved has an image, which hasn't what the editor has.
+#[test]
+fn an_image_is_not_used_for_what_is_not_saved() {
+    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("unsaved");
+    std::fs::create_dir_all(&folder).unwrap();
+    let (library, image) = (folder.join("mine.cai"), folder.join("mine.image"));
+    std::fs::remove_file(&image).ok();
+    std::fs::write(&library, "use stdlib.cai\nthe attic is a room\n").unwrap();
+    let path = library.clone();
+    with_stack(move || calmadventure::library::write_image(&path)).unwrap();
+    let before = std::fs::read(&image).unwrap();
+    let story = "use mine.cai\nthe hall is a room\n";
+    for (text, has_cellar) in [("use stdlib.cai\r\nthe attic is a room\r\n", false), ("use stdlib.cai\nthe cellar is a room\n", true)] {
+        let files = vec![
+            Unsaved { name: "a.cas".into(), path: None, text: story.into() },
+            Unsaved { name: "mine.cai".into(), path: Some(library.clone()), text: text.into() },
+        ];
+        let asked = Asked { files, folder: Some(folder.clone()), current: 0, at: story.len(), explain: false };
+        let items = with_stack(move || Completer::default().complete(&asked));
+        assert_eq!(items.iter().any(|item| item.name == "cellar"), has_cellar);
+        assert_eq!(items.iter().any(|item| item.name == "attic"), !has_cellar);
+    }
+    assert!(std::fs::read(&image).unwrap() == before);
+}
+
 #[test]
 fn a_story_can_offer_names_of_its_own() {
     let story = "use ministdlib.cai\n\

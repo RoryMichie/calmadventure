@@ -7,7 +7,7 @@
 
 use crate::heads::phrase;
 use crate::host::HostCall;
-use crate::library::hash;
+use crate::library::hash_text;
 use crate::matcher::*;
 use crate::modes::{single, Checker};
 use crate::pattern::*;
@@ -232,6 +232,7 @@ impl Vm {
     /// body is looked at until it is wanted.
     pub(crate) fn read_text(&mut self, text: &str, name: &str) {
         self.begin();
+        self.expect_library(text);
         self.run_source(text, name);
     }
 
@@ -316,17 +317,25 @@ impl Vm {
         stream
     }
 
+    /// The text of a file, as an editor has it if one does.
+    pub(crate) fn beside(&self, path: &Path) -> Option<String> {
+        // The program's own images have nothing in them from anywhere else
+        if self.only_library {
+            return None;
+        }
+        let unsaved = self.unsaved.get(&crate::complete::place(path)).cloned();
+        unsaved.or_else(|| std::fs::read_to_string(path).ok())
+    }
+
     pub fn use_file(&mut self, file: &str) -> Result<(), String> {
         if self.take_library(file) {
             return Ok(());
         }
         let path = self.dir.join(file);
         let base = Path::new(file).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        // The program's own images have nothing in them from anywhere else
-        let unsaved = self.unsaved.get(&crate::complete::place(&path)).cloned();
-        let beside = if self.only_library { None } else { unsaved.or_else(|| std::fs::read_to_string(&path).ok()) };
+        let beside = self.beside(&path);
         if let Some(sources) = &mut self.sources {
-            sources.push((path.clone(), beside.as_ref().map(|text| hash(text.as_bytes()))));
+            sources.push((path.clone(), beside.as_ref().map(|text| hash_text(text))));
         }
         let (text, dir) = match beside {
             Some(text) => (text, path.parent().map(Path::to_path_buf).unwrap_or_default()),

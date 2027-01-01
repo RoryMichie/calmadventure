@@ -2,6 +2,7 @@
 //! or by a program that has it as a library.
 
 use crate::file::{read_world, write_save, write_world};
+use crate::library::Made;
 use crate::pack::{pack, whole};
 use crate::vm::Vm;
 use crate::world::World;
@@ -71,8 +72,13 @@ pub fn run(args: &[&str], what_for: For, say: &mut dyn Write) -> Option<Result<(
         }),
         ["list", story] => list(Path::new(story), what_for, say),
         ["library", folder] => crate::source::write_library(Path::new(folder)).map_err(|e| format!("{folder}: {e}")),
-        ["image", library] => crate::library::write_image(Path::new(library)).map(|to| {
-            writeln!(say, "Wrote {}.", to.display()).ok();
+        ["image", library] => crate::library::write_image(Path::new(library)).map(|made| {
+            match made {
+                Made::Written(to) => writeln!(say, "Wrote {}.", to.display()),
+                Made::Current(to) => writeln!(say, "{} is already up to date.", to.display()),
+                Made::Included => writeln!(say, "{library} is the same as the one CalmAdventure comes with, which needs no image."),
+            }
+            .ok();
         }),
         ["version"] => {
             writeln!(say, "CalmAdventure {}", env!("CARGO_PKG_VERSION")).ok();
