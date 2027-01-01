@@ -1,0 +1,430 @@
+** Lists and Functional Programming
+A list is a number of values, in order. Lists have already turned up in every chapter: the choices of a scope, the entries in the Wren's log, and everything that `all ships` stands for. This chapter is about what can be done with one.
+
+Much of it comes from functional programming, which is a style more than a kind of language. A program in that style says what it wants, such as the crates that are heavy, or the total of their prices, and leaves out the business of counting through them one at a time. It makes new values and does not change old ones. And it treats a piece of code as a value too, which can be kept, or handed to a routine. CA is not a functional language, since a game is made of things that change, but all three ideas work well in it.
+
+** Lists
+A list is written in square brackets, with commas between the items. The items can be of any type, and `[1 to 5]` is short for the whole numbers from 1 to 5:
+```cas
+use stdlib.cai
+cargo is ["tea", "rope", "coffee"]
+say cargo
+say count of cargo
+say first of cargo
+say item 2 of cargo
+say last of cargo
+say cargo sorted
+say cargo reversed
+say cargo without "rope"
+say cargo joined to ["salt", "nails"]
+say [1 to 5]
+if cargo contains "tea", say "There is tea."
+```
+```says
+tea, rope, and coffee
+3
+tea
+rope
+coffee
+coffee, rope, and tea
+coffee, rope, and tea
+tea and coffee
+tea, rope, coffee, salt, and nails
+1, 2, 3, 4, and 5
+There is tea.
+```
+The empty list is `[]`, and `is empty` tests for it. Asking for an item that isn't there is not a mistake. The result is `nothing`, as it is for a property that has not been set:
+```cas
+use stdlib.cai
+cargo is []
+if cargo is empty, say "The hold is bare."
+if first of cargo is nothing, say "There is no first crate."
+```
+```says
+The hold is bare.
+There is no first crate.
+```
+
+*** Changing a list
+A few statements change a list that is kept in a variable or a property:
+```cas
+use stdlib.cai
+cargo is ["tea", "rope"]
+add "coffee" to cargo
+put "salt" at the front of cargo
+remove "rope" from cargo
+say cargo
+dealt is draw from cargo
+say dealt
+say cargo
+```
+```says
+salt, tea, and coffee
+salt
+tea and coffee
+```
+The words `draw from` remove the first item and return it, which is how to deal a card from a pile. There is also `shuffle`, which puts a list in a random order.
+
+*** Lists are values
+A list is a value in the same way that a number is. Giving it to a second variable gives that variable the list as it is at that moment, and nothing that happens to one variable afterwards affects the other:
+```cas
+use stdlib.cai
+cargo is ["tea", "rope"]
+manifest is cargo
+add "contraband" to cargo
+say cargo
+say manifest
+```
+```says
+tea, rope, and contraband
+tea and rope
+```
+In many languages, both lines would print the contraband, as both variables would be names for one list.
+
+The same goes for a routine. It can do what it likes with the list that it is given, as long as that is to make other lists out of it. It can't change the list in place:
+```cas
+use stdlib.cai
+def smuggle (hold) = add "contraband" to hold
+cargo is ["tea", "rope"]
+smuggle cargo
+```
+```fails
+"where" is a hole filled with a value, so it can't be changed
+```
+The message names `where`, which is the hole in the kernel's definition of `add` that says which list to change. A parameter is only a value, and there is nothing behind it to be changed. A routine that should add something returns a new list, and whoever called it decides what to do with the result:
+```cas
+use stdlib.cai
+def (hold) with contraband = hold joined to ["contraband"]
+cargo is ["tea", "rope"]
+say cargo with contraband
+say cargo
+cargo is cargo with contraband
+say cargo
+```
+```says
+tea, rope, and contraband
+tea and rope
+tea, rope, and contraband
+```
+
+** Working on a Whole List
+Most of what is done with a list comes down to three things: making something from each item, keeping some of the items, and reducing all of them to one value.
+
+*** Each item
+The words `each of` were used in the last chapter to print the log. They also return a list, of whatever the code made from each item:
+```cas
+use stdlib.cai
+def (x) doubled = x * 2
+prices is [3, 8, 5]
+say each of prices as price, price doubled
+say each of prices as price, "[price] credits"
+say prices
+```
+```says
+6, 16, and 10
+3 credits, 8 credits, and 5 credits
+3, 8, and 5
+```
+The name after `as` is whatever you like, and stands for one item at a time. The original list is left alone.
+
+*** Some of the items
+The word `where` keeps the items that a condition is true of. As in chapter 3, `it` is the item being considered:
+```cas
+use stdlib.cai
+def (x) is even = x mod 2 is 0
+say [1 to 10] where it > 7
+say [1 to 10] where it is even
+say [1 to 10] where it is not even
+say count of [1 to 10] where it is even
+```
+```says
+8, 9, and 10
+2, 4, 6, 8, and 10
+1, 3, 5, 7, and 9
+5
+```
+The second condition uses a routine of our own. A routine with `is` in its name reads well after `where`, and comes with its opposite for nothing.
+
+When one condition is inside another, two things would both be called `it`. The longer form, `those of`, gives the item a name:
+```cas
+use stdlib.cai
+wanted is [8, 2]
+say those of [1 to 10] where n, wanted contains n
+```
+```says
+2 and 8
+```
+
+*** All of the items
+The routines `count of`, `total of`, `highest of` and `lowest of` each take a list and return a single value. Since a list that has been cut down or made over is still a list, these can be put together, and brackets show what is done first:
+```cas
+use stdlib.cai
+prices is [3, 8, 5]
+say total of prices
+say highest of prices
+say total of prices where it > 4
+say total of (each of prices as price, price * 2) where it > 9
+say (each of prices sorted as price, "[price] credits") joined by ", then "
+```
+```says
+16
+8
+13
+26
+3 credits, then 5 credits, then 8 credits
+```
+Read a line like this from the inside outwards. The fourth doubles every price, keeps the results that are over 9, and adds them up.
+
+There are no variables in it that count or collect, and so nothing to set to zero first, and no way to forget to.
+
+*** Lists of objects
+Everything above works on objects, which have properties to be chosen and sorted by. The words `all crates` are a list like any other:
+```cas
+use stdlib.cai
+The hold is a room
+play begins here
+crate is a subclass of item
+mass and price are properties of crates
+The tea is a crate in the hold
+the tea's mass is 20
+the tea's price is 50
+The rope is a crate in the hold
+the rope's mass is 35
+the rope's price is 10
+The spice is a crate in the hold
+the spice's mass is 5
+the spice's price is 90
+
+say all crates sorted by price
+say all crates whose mass < 30
+say total mass of all crates
+say total price of (all crates whose mass < 30)
+say highest price of all crates
+say each of all crates as c, c's mass
+```
+```says
+rope, tea, and spice
+tea and spice
+60
+140
+90
+20, 35, and 5
+```
+With a property's name in front of them, `total`, `highest` and `lowest` look at that property of each object, and `sorted by` puts the objects in order of it.
+
+** Routines That Call Themselves
+The routines above go through a list for you. When none of them does what is wanted, there are two choices. One is a loop with a variable, which is how the kernel itself adds up a list:
+```from stdlib/kernel.cai
+def total of (items) {
+  let sum be 0
+  each of items as one, sum += one
+  sum
+}
+```
+This is perfectly good. The variable belongs to the routine, and nothing outside it can tell that anything changed.
+
+The other choice is recursion, in which a routine is defined in terms of itself. The total of a list is its first item plus the total of the rest, and the total of nothing is 0. That can be written down almost as it was said, once there is a routine for the rest of a list:
+```cas
+use stdlib.cai
+def rest of (items) = @slice-from(items, 2)
+def sum of (items) {
+  if items is empty, return 0
+  first of items + sum of rest of items
+}
+say sum of [3, 8, 5]
+```
+```says
+16
+```
+The opcode `@slice-from` returns the part of a list that begins at a given place.
+
+Recursion is at its most useful when there are lists inside lists, and nobody knows how deep they go. The Wren's hold has boxes, and some of the boxes have boxes in them. Two versions of one routine cover every case:
+```cas
+use stdlib.cai
+def size of (x) = 1
+def size of (x) when x is a list = total of each of x as part, size of part
+
+hold is ["tea", ["rope", "nails"], ["salt", ["spice", "coffee"]]]
+say count of hold
+say size of hold
+```
+```says
+3
+6
+```
+Anything is of size 1, except a list, whose size is the sizes of its parts added together. The hold has three things in it, and six things in all.
+
+A routine that calls itself has to have a case in which it doesn't, or it will go on until CAVM gives up, and says that something is probably calling itself for ever.
+
+** Code as a Value
+Braces make a piece of code into a value, which can be kept and run later. This is called a closure. A closure can leave something to be filled in when it runs, by calling it `it`:
+```cas
+use stdlib.cai
+def apply (f: closure) to (x) = @with-it(x, {run f})
+
+say apply {it * 3} to 5
+markup is {it + 10}
+say apply markup to 5
+```
+```says
+15
+15
+```
+The closure `{it * 3}` is a small routine with no name, and `apply` runs it on a value. Two things make the definition work:
+* The hole is of the kind `closure`. Naming a variable that holds code runs the code, so `markup` in a hole that took a value would run at once, before there was any `it`. A closure hole hands over the word `markup` unrun.
+* The opcode `@with-it` runs some code with a value as `it`, and here the code is `run f`.
+
+Once code can be handed to a routine, routines can be built out of other routines:
+```cas more
+def twice (f: closure) on (x) = apply f to (apply f to x)
+say twice {it * 3} on 5
+say twice markup on 5
+
+def apply all (steps) to (x) {
+  let result be x
+  each of steps as step, result = apply step to result
+  result
+}
+recipe is @list({it + 1}, {it * 10})
+say apply all recipe to 4
+```
+```says
+15
+15
+45
+25
+50
+```
+The last one keeps its closures in a list. A list in square brackets works out its items as it is made, which would run them, so this one is made with the opcode `@list`.
+
+A closure also remembers the values that were around it when it was made. This routine returns a new closure each time, and each one keeps its own `amount`:
+```cas more
+def markup of (amount) = {it + amount}
+small is markup of 2
+large is markup of 100
+say apply small to 5
+say apply large to 5
+```
+```says
+15
+15
+45
+25
+50
+7
+105
+```
+
+** Names of Your Own
+A closure that uses `it` is short, but `it` can only stand for one thing. The routines `each of` and `those of` let the caller choose a name, and a routine of your own can do the same. The pattern needs two holes: one of the kind `fresh`, for the name, and one for the code, with `using` to say that the code may use it:
+```cas
+use stdlib.cai
+def keep (x: fresh) from (items) if (test: closure question using x) = @filter(items, x, test)
+def change (x: fresh) in (items) (body: tail using x) = @map(items, x, body)
+
+say keep n from [1 to 6] if n > 3
+say change price in [3, 8, 5], price + 1
+```
+```says
+4, 5, and 6
+4, 9, and 6
+```
+These are `those of` and `each of` under other names, and the opcodes `@filter` and `@map` are what those are made from. The first thing that each opcode needs is a list, the second is the name, and the third is the code to run with that name standing for each item.
+
+*** Folding
+Adding up a list, finding its largest item and joining its words are all the same job with different details. Each begins with some value, and goes through the list, making a new value from the old one and the next item. In functional programming this is called a fold. The standard library has no routine for it, but a game can add one:
+```cas
+use stdlib.cai
+def fold (items) from (start) as (x: fresh) (step: tail using x) {
+  let sofar be start
+  each of items as one, sofar = first of @with-it(sofar, {@map(@list(one), x, step)})
+  sofar
+}
+
+prices is [3, 8, 5]
+say fold prices from 0 as price, it + price
+say fold prices from 1 as price, it * price
+say fold prices from 0 as price, larger of it and price
+say fold ["tea", "rope", "salt"] from "the end" as word, text of "[word], then [it]"
+say fold prices from [] as price, [price] joined to it
+```
+```says
+16
+120
+8
+salt, then rope, then tea, then the end
+5, 8, and 3
+```
+The caller says what the new value is. In the code, the name stands for the next item, and `it` is the value so far. The line in the middle of the definition looks odd, because it has to supply both at once: `@with-it` provides `it`, and `@map`, working on a list of one item, provides the name.
+
+The fourth one builds text, and needs `text of`. A quote with code in it is a template, as the last chapter described, and would not run the code until it was printed, by which time `word` and `it` would no longer mean what they did. The routine `text of` runs it at once.
+
+** In a Game
+Here is the Wren taking on cargo. The hold has limited room, and the captain wants the most valuable load that fits:
+```cas
+use stdlib.cai
+story title is "The Wren"
+The hold is a room
+play begins here
+
+crate is a subclass of item
+mass and price are properties of crates
+The tea is a crate in the hold
+the tea's mass is 20
+the tea's price is 50
+The rope is a crate in the hold
+the rope's mass is 35
+the rope's price is 10
+The spice is a crate in the hold
+the spice's mass is 5
+the spice's price is 90
+The salt is a crate in the hold
+the salt's mass is 30
+the salt's price is 40
+
+space is 60
+
+def load from (crates) into (room) {
+  let chosen be []
+  let left be room
+  each of crates as c {
+    if c's mass <= left {
+      add c to chosen
+      left -= c's mass
+    }
+  }
+  chosen
+}
+
+def in always: plan {
+  let best be load from (all crates in the hold sorted by price reversed) into space
+  say "Take [best]."
+  say "That is [total mass of best] tonnes, worth [total price of best] credits."
+}
+when typing "jettison [x: reachable]" {
+  remove x from play
+  say "Out of the airlock [the x goes]."
+}
+```
+```play
+>plan
+Take spice, tea, and salt.
+That is 55 tonnes, worth 180 credits.
+>jettison spice
+Out of the airlock the spice goes.
+>plan
+Take tea and salt.
+That is 50 tonnes, worth 90 credits.
+>undo
+Undone.
+>plan
+Take spice, tea, and salt.
+That is 55 tonnes, worth 180 credits.
+```
+Making a plan changes nothing, so it is in the group `always` and does not take a turn. The "undo" takes back the jettisoning.
+
+The routine `load from` has a loop and two variables in it, because each choice depends on the ones before. It is still functional from the outside: it is given a list and a number, returns a new list, and changes nothing in the game. Everything that the command needs to know about the result, it then asks of the list.
+
+This is a good arrangement to aim for. Let routines work things out and return them, and let commands and rules make the changes. A routine that changes nothing can be called as often as you like, from anywhere, and tried in the debugger without consequences.
+
+There is no need to be strict about it. A game is a world that the player changes, and `for each` with a statement that moves something is often the clearest way to say what happens. Nor is there any need to keep old values for the sake of undoing. CAVM takes care of that, as the next chapter describes.

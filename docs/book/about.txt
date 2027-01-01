@@ -13,7 +13,7 @@ There are three kinds of file that you're likely to come across when using CA, o
 
 There are two standard libraries. The full one, stdlib.cai, has everything for a game that is set in a world of rooms and objects. The mini standard library, ministdlib.cai, is a part of the full one, and leaves the rooms out. It is best for weirder games, which might not take place anywhere, but in which the player still types commands and reads the replies. Both have commands such as quit, save, undo, and restart.
 
-Chapter 5 is about CAVM itself. A complete specification, with every opcode, is in the file docs/cavm.md of CA's repository:
+Chapter 6 is about CAVM itself. A complete specification, with every opcode, is in the file docs/cavm.md of CA's repository:
 https://github.com/RoryMichie/calmadventure
 
 I must give particular thanks to the developers of Inform 6 and 7, in whose footsteps I have often followed while creating CA.

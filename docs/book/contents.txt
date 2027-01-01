@@ -3,4 +3,5 @@ about.txt
 initial-state.txt
 objects.txt
 text.txt
+lists.txt
 machine.txt
