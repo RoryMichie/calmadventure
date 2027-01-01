@@ -21,7 +21,7 @@ const NAME: &[u8] = b"CalmAdventure ";
 /// The number goes up when anything about a file changes. That includes the
 /// types in a `World`, the instructions below `HOST`, and whether a host
 /// call is a form, but not adding a host call or moving one.
-const MAGIC: &[u8] = b"CalmAdventure 29\n";
+const MAGIC: &[u8] = b"CalmAdventure 30\n";
 
 #[derive(Default)]
 struct Tables {

@@ -223,6 +223,25 @@ A property is looked for on the object, then on its class, then on that class's 
 
 `the legs of Rex` and `Rex.legs` are other ways to write `Rex's legs`. The first gives way to a routine with the same words, such as `count of`, and is only for a property that something else has declared. `Rex's legs is 4` declares one, but `the legs of Rex is 4` would make a variable. As for the dot, `Tom.wild` is true if Tom is wild. If the word is also an action, it is the action: `box.open` makes the box open something, so to test whether it is open, write `if the box is open`.
 
+A routine can go between whoever has a property and its name. `Rex's lowercase name` is `lowercase (Rex's name)`:
+
+```cas
+Rex is an item
+The Red Ball is an item
+def shouted (x) = "[x]!"
+
+say Rex's shouted uppercase name
+say all items whose lowercase name is "red ball"
+say [Rex, Red Ball] sorted by lowercase name
+```
+```says
+REX!
+Red Ball
+Red Ball and Rex
+```
+
+This works for any routine that is some words and then one hole, your own included, and for several in a row. They can go after `its`, `whose`, `each item's` and `sorted by` too. You can't set a property this way.
+
 A class has one parent, or none if it `is a class`. For something that cuts across classes, use an adjective, which any object can have.
 
 ```cas

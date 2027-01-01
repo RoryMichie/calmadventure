@@ -3757,7 +3757,7 @@ Lazy host calls have a byte length before each operand, so that operands can be 
 
 Story files (`.cax`) and saves are the same:
 
-1. The bytes `CalmAdventure 29`, then a newline. The number is the format. Readers must reject any other.
+1. The bytes `CalmAdventure 30`, then a newline. The number is the format. Readers must reject any other.
 2. A Brotli stream.
 
 The decompressed data is a [postcard](https://postcard.jamesmunns.com/wire-format) tuple:

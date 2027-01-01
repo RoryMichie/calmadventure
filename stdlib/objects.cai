@@ -228,6 +228,11 @@ def cost of (how) from (here) to (there) for (who) {
 
 def it = @it()
 def at postfix: (owner)'s (name: property) = @peek(@property-address(owner, name))
+// The den's lowercase name is that routine with the den's name. Any that is
+// words and then one hole can be put there, or several of them, and it counts
+// as a property does in all that follows.
+def at postfix: (owner)'s (what: prefixed) = @with-it(owner, what)
+def its (what: prefixed) = @run(what)
 // The article of a starship. A routine goes before this, even if a property is
 // called count or location, because the group makes this one pattern more. It
 // doesn't declare the property, as "the king of spades is 10" could as well be
@@ -345,3 +350,4 @@ def at call: total (name: property) of (items) = total of (each of items as one,
 def at call: highest (name: property) of (items) = highest of (each of items as one, @peek(@property-address(one, name)))
 def at call: lowest (name: property) of (items) = lowest of (each of items as one, @peek(@property-address(one, name)))
 def at infix: (items: list) sorted by (name: property) = @sort(members of items, each of members of items as one, @peek(@property-address(one, name)))
+def at infix: (items: list) sorted by (how: prefixed) = @sort(members of items, each of members of items as one, @with-it(one, how))

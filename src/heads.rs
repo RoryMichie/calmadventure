@@ -105,7 +105,7 @@ impl First {
                     return First::of_group(vm, group, inside);
                 }
                 Kind::Doing | Kind::Does | Kind::Do | Kind::Done | Kind::Word | Kind::Naming | Kind::Fresh => first.word = true,
-                Kind::Variable | Kind::Property | Kind::Class => first.word = true,
+                Kind::Variable | Kind::Property | Kind::Class | Kind::Prefixed => first.word = true,
                 Kind::Digits => first.digit = true,
                 Kind::Symbol => first.meta = true,
                 // Some of these can be nothing at all

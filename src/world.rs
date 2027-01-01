@@ -306,6 +306,9 @@ pub enum Kind {
     Declarations,
     Variable,
     Property,
+    /// Words of routines before the name of a property, which are about what
+    /// it is of `it`: `lowercase name`, as in the den's lowercase name.
+    Prefixed,
     /// The name of a class, or its plural.
     Class,
     /// A value standing in the stream as one symbol.

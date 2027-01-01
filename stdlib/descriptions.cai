@@ -155,6 +155,7 @@ def at call: lowest (which: property) of (what: each-of question) = lowest of (e
 // What each of them has: each lamp's worth. With more after it, it is a fact
 // about each: each lamp's worth is 3.
 def at call: each/every (what: closure once described)'s (which: property) = each of (whatever fits what) as one, @peek(@property-address(one, which))
+def at call: each/every (what: closure once described)'s (how: prefixed) = each of (whatever fits what) as one, @with-it(one, how)
 def at comparison: each/every (what: closure once described)'s (fact: closure whose phrase) = @with-it(@item(), fact) is so of (whatever fits what)
 
 def at statement: for each/every (what: each-of) (body: tail) = @map(what, body)

@@ -124,6 +124,7 @@ A hole is `(name)`, or `(name: kind)`. The kinds:
 * `exit`: no words. It holds where the routine or rule that uses the pattern ends, for `@return(value, exit)`. It is an error outside one.
 * `returning tail`: a body with an end of its own for `return`, as a rule's is. The body of a `def` always has one. A loop's doesn't, so `return` in a loop ends the routine around it. See `leaving.rs` for how.
 * `class`: the name of a class or its plural, where nothing nearer has that name.
+* `prefixed`: the words of one or more routines and then a property, as in `lowercase name`. It is code that gives what they make of that property of `it`. Any `call` pattern that is words and then one hole will do, if it has no guard. `(owner)'s (what: prefixed)` runs it with the owner as `it`, and `whose` needs nothing of its own, since it reads `its`.
 * `block`, `declarations`, `variable`, `property`, `symbol`: as the kernel uses them.
 
 A `many` hole matches its group over and over, each straight after the last, until it doesn't match; none at all is allowed. Each time it takes the longest match, and it never goes back to try a shorter one. Its value is a list of theirs. It stops early at anything in the group with `-end` after its name, if there is one: `text-part-end` is how `[or]` ends a choice.

@@ -953,6 +953,23 @@ fn a_routine_takes_more_if_it_could_not_take_less() {
 }
 
 #[test]
+fn a_routine_can_go_before_a_property_that_something_has() {
+    let things = "The Red Lamp is an item\nThe coin is an item\nThe Axe is an item\nheavy is an adjective\nthe coin is heavy\nnote is a property\nthe coin's note is \"  Old. \"\nLamps is [Red Lamp, coin, Axe]\n\
+        def shouted (x) = \"[x]!\"\n";
+    let told = |source: &str| says(&format!("{things}{source}"));
+    assert_eq!(told("say the Red Lamp's lowercase name\nsay the coin's shouted trimmed uppercase note"), "red lamp\nOLD.!\n");
+    assert_eq!(told("say \"[the coin's uppercase name] and [all items whose lowercase name is \"red lamp\"]\""), "COIN and Red Lamp\n");
+    // It is the same wherever a property could be
+    for condition in ["whose lowercase name is \"coin\"", "where its lowercase name is \"coin\"", "whose lowercase name is \"coin\" and heavy", "whose uppercase name is \"COIN\" and whose lowercase name is \"coin\""] {
+        assert_eq!(told(&format!("say all items {condition}\nif there is an item {condition}, say \"yes\"\nsay count of Lamps {condition}")), "coin\nyes\n1\n", "{condition}");
+    }
+    assert_eq!(told("say Lamps sorted by lowercase name\ngem is a subclass of item\nRuby is a gem\nOpal is a gem\nsay each gem's uppercase name"), "Axe, coin, and Red Lamp\nRUBY and OPAL\n");
+    // One with those very words comes first
+    assert_eq!(told("def (x)'s lowercase name = 6\nsay the coin's lowercase name"), "6\n");
+    assert!(error(&format!("{things}the coin's lowercase name is \"x\"")).contains("can be read, but not changed"));
+}
+
+#[test]
 fn nouns_and_verbs_go_with_the_last_number() {
     let source = "the plural of cherub is cherubim\nthe plural of man at arms is men at arms\ncoins is 0\ndef gauge = \"[coins] coin[s]\"\n\
         def tally (n) {\n  coins is n\n  say \"[gauge] [is] here, [coins] box[s] [are] and [coins] lady[s] [is/are]. [coins] cherub[s] [haven't] sung to [coins] man at arms[s].\"\n  \

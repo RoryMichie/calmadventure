@@ -1351,6 +1351,7 @@ impl Matcher {
                 }
                 found
             }
+            Kind::Prefixed => self.prefixed(vm, pos, locals),
             // Only those said to be classes, so that a list can be gone
             // through by a name that isn't one
             Kind::Class => {
@@ -1408,6 +1409,60 @@ impl Matcher {
             }
         }
         None
+    }
+
+    /// Match the words of some routines and then a property, as what they give
+    /// for that property of `it`. A routine can be used so if it is some words
+    /// and then one hole, whatever it is for.
+    fn prefixed(&mut self, vm: &mut Vm, pos: usize, locals: usize) -> Vec<(usize, Arg, Score)> {
+        let heads = vm.heads(phrase());
+        let plain = heads.starting(self.at(pos).unwrap_or(END));
+        let mut found = Vec::new();
+        for head in plain.iter().filter(|head| head.def.level == CALL_LEVEL && head.def.guard.is_none()) {
+            let elems = &head.def.elems;
+            let [words @ .., Elem::Space, Elem::Hole { name, kind: Kind::Group { group, unrun, many: false, each: false, question: false, knowing: None, .. } }] = &elems[..] else { continue };
+            if group != phrase() {
+                continue;
+            }
+            // Where its words could end, and how many letters they have
+            let mut ends = vec![(pos, 0)];
+            for elem in words {
+                let mut next = Vec::new();
+                for (at, count) in ends {
+                    match elem {
+                        Elem::Literal(text) if self.literal(at, text) => next.push((at + text.len(), count + text.len())),
+                        Elem::Either(choices) => {
+                            let fit = choices.iter().filter(|text| self.literal(at, text) && !self.joined(at + text.len()));
+                            next.extend(fit.map(|text| (at + text.len(), count + text.len())));
+                        }
+                        Elem::Space if self.skip_blank(vm, at) > at => next.push((self.skip_blank(vm, at), count)),
+                        _ => {}
+                    }
+                }
+                ends = next;
+            }
+            for (at, count) in ends {
+                let from = self.skip_blank(vm, at);
+                if from == at {
+                    continue;
+                }
+                let mut inner = self.prefixed(vm, from, locals);
+                for (end, arg, score) in self.hole(vm, &Kind::Property, elems, elems.len() - 1, from, locals, &[], Level::MAX, from) {
+                    let (Arg::Run(property) | Arg::Unrun(property)) = arg;
+                    let address = Node::Host { name: HostCall::PropertyAddress, args: vec![Rc::new(Node::Host { name: HostCall::It, args: Vec::new() }), property] };
+                    inner.push((end, Arg::Run(Rc::new(Node::Host { name: HostCall::Peek, args: vec![Rc::new(address)] })), score));
+                }
+                for (end, arg, score) in inner {
+                    let (Arg::Run(node) | Arg::Unrun(node)) = arg;
+                    let args = vec![(*name, if *unrun { Arg::Unrun(node) } else { Arg::Run(node) })];
+                    if vm.unsuited(head.index, &args).is_none() {
+                        let score = score.plus(Score { patterns: 1, ..Score::literal(count) });
+                        found.push((end, Arg::Unrun(Rc::new(Node::Call { def: head.index, args })), score));
+                    }
+                }
+            }
+        }
+        found
     }
 
     /// Match a group as if some of the words were others: with `@item()` or

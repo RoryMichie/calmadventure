@@ -212,7 +212,7 @@ impl Reach<'_> {
                 }
             }
             // These look through all the phrases there are
-            Kind::Quality | Kind::Fresh | Kind::Block | Kind::Declarations => self.everything = true,
+            Kind::Quality | Kind::Prefixed | Kind::Fresh | Kind::Block | Kind::Declarations => self.everything = true,
             Kind::Variable | Kind::Property | Kind::Class => self.names = true,
             _ => {}
         }
