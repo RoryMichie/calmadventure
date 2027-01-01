@@ -1235,7 +1235,7 @@ impl Debugger {
             if let Some(reading) = whole {
                 fit.push((index, reading));
             } else if reached > 1 {
-                near.push((reached, index, matcher.far.wanted));
+                near.push((reached, index, matcher.far.wanted.into_iter().map(|w| w.text).collect::<Vec<_>>()));
             }
         }
         near.sort_by_key(|(reached, ..)| std::cmp::Reverse(*reached));

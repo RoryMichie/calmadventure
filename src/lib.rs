@@ -12,6 +12,7 @@ pub mod file;
 mod gives;
 pub mod glk;
 mod heads;
+pub mod hints;
 pub mod host;
 mod inline;
 pub mod library;

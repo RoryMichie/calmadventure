@@ -19,6 +19,8 @@ mod file;
 mod gives;
 #[path = "src/heads.rs"]
 mod heads;
+#[path = "src/hints.rs"]
+mod hints;
 #[path = "src/host.rs"]
 mod host;
 #[path = "src/inline.rs"]

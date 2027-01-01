@@ -211,6 +211,12 @@ The compiler passes over patterns that couldn't match where it is (`heads.rs`). 
 cargo run --release --example differ -- old/ca.exe new/ca.exe games/bedroom.cas games/house.cas
 ```
 
+What is said of a line that can't be read is worked out by trying guesses (`hints.rs`): a word that could have been misspelt, and then each word that could have come next. `hints` leaves out or misspells words of stories, and counts how often each of two builds says the right one:
+
+```
+cargo run --release --example hints -- old/ca.exe new/ca.exe games/house.cas games/blackjack.cas
+```
+
 The standard library isn't compiled with each story. `build.rs` does it once, when `ca` is built, and puts an image of the result in the program (`library.rs`): the world as it is after `use stdlib.cai` or `use ministdlib.cai`, and what each definition's body comes to. Without the image, one room takes 85 ms.
 
 * The image is only used if the `use` is the first thing in the story, and none of the library's files is beside it. Otherwise the source is read.

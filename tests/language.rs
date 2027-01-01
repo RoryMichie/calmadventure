@@ -3109,6 +3109,31 @@ fn text_can_be_split_and_replaced() {
 }
 
 #[test]
+fn a_mistake_is_told_by_what_would_mend_it() {
+    let start = "The den is a room\nThe lamp is an item in the den\ngold is 5\n";
+    for (line, hint) in [
+        ("if gold iz 5, say 1", "Did you mean \"is\"?"),
+        ("if the lmap is in the den, say 1", "Did you mean \"lamp\"?"),
+        ("when typing \"go\" {\n  sya 1\n  say 2\n}", "Did you mean \"say\"?"),
+        // Each line of a block by itself, though there is another mistake
+        ("when typing \"go\" {\n  sya 1\n  gold is\n}", "Did you mean \"say\"?"),
+        // In a quote, and not the one that is wrong
+        ("if \"lmap\" iz 5, say 1", "Did you mean \"is\"?"),
+        ("if gold 5, say 1", "Expected is, or "),
+        ("if gold is 5 say 1", "Expected a comma."),
+        ("move lamp den", "Expected to."),
+        ("gold is", "Expected a value."),
+        ("say 1 +", "Expected a value."),
+        ("wibble the wobble", "Expected a statement."),
+        ("say \"a\" \"b\"", "Expected the end of the line, or "),
+        ("when typing \"go\" {\n  say 1", "Expected }."),
+    ] {
+        let message = error(&format!("{start}{line}"));
+        assert!(message.contains(hint), "{line}: {message}");
+    }
+}
+
+#[test]
 fn a_number_can_be_looked_for_in_text() {
     let source = "gold is 5\nfor each n in [\" 42 \", \"-7\", \"0\", \"1[gold]\", 8, \"ten\", \"\", \"4 2\", \"1.5\", \"99999999999999999999\"] {\n  let found be number from n\n  say if found is nothing {\"none\"} else {found + 1}\n}";
     assert_eq!(says(source), "43\n-6\n1\n16\n9\nnone\nnone\nnone\nnone\nnone\n");

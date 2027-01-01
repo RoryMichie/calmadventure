@@ -6,6 +6,7 @@
 use crate::depends::Depends;
 use crate::english;
 use crate::gives::{Gives, Takes};
+use crate::hints::{Hinted, Stuck};
 use crate::host::{Args, HostCall};
 use crate::logic::Term;
 use crate::matcher::*;
@@ -122,6 +123,9 @@ pub struct Vm {
     /// The last line the player typed. The stream may be another by the
     /// time it is asked for, as when it is a report that it can't be read.
     pub(crate) typed: String,
+    /// The last hint, as a routine with a mistake in it is read again for
+    /// each thing that uses it.
+    pub(crate) hinted: Option<Hinted>,
     misunderstanding: bool,
     /// The guards now being compiled, whose patterns can't be used yet.
     pub(crate) guarding: Vec<usize>,
@@ -213,6 +217,7 @@ impl Vm {
             matching: 0,
             stream: Rc::new(Vec::new()),
             typed: String::new(),
+            hinted: None,
             misunderstanding: false,
             guarding: Vec::new(),
             scoping: Vec::new(),
@@ -701,8 +706,6 @@ impl Vm {
             let at = matcher.skip_blank(self, matcher.far.at.max(reached));
             // What did get this far, but made no sense
             let unsuited = matcher.far.unsuited.clone().filter(|(end, _)| matcher.skip_blank(self, *end) >= at);
-            let mut wanted = if matcher.far.at >= at { matcher.far.wanted.clone() } else { vec!["the end of the line".into()] };
-            wanted.truncate(8);
             let rest = |m: &Matcher, from: usize| {
                 let end = (from..m.input.len()).find(|p| m.input[*p] == '\n' as Sym).unwrap_or(m.input.len());
                 show(&self.world, &m.input[from.min(end)..end])
@@ -718,8 +721,16 @@ impl Vm {
                     rest(matcher, start)
                 ));
             }
-            let why = unsuited.map_or_else(|| format!("Expected {}", wanted.join(", or ")), |(_, why)| why);
-            return Err(format!("{file}:{}: I can't read this {stuck}. {why}.\n  {}", line_at(matcher, at), rest(matcher, start)));
+            let (line, rest) = (line_at(matcher, at), rest(matcher, start));
+            let why = match unsuited {
+                Some((_, why)) => format!("{why}."),
+                None => {
+                    let wanted = if matcher.far.at >= at { matcher.far.wanted.clone() } else { Vec::new() };
+                    let could_end = found.iter().any(|reading| matcher.skip_blank(self, reading.end) == at);
+                    self.hint(matcher, &Stuck { start, group, locals, at, could_end }, wanted)
+                }
+            };
+            return Err(format!("{file}:{line}: I can't read this {stuck}. {why}\n  {rest}"));
         };
         // In play the newest pattern goes first, as `execute` has it
         let node = if matcher.runs_now { settled(&self.world, &reading.node) } else { reading.node.clone() };

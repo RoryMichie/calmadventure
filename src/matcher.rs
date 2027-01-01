@@ -16,6 +16,7 @@
 //! what. Matching reads the world and never changes it.
 
 use crate::heads::{letters, phrase, Head, QuickMap, QuickSet, END};
+use crate::hints::{Sort, Wanted, CODE, CONDITION, VALUE};
 use crate::host::HostCall;
 use crate::leaving::{catching, exit, to_exit};
 use crate::pattern::*;
@@ -122,7 +123,7 @@ pub fn plural_of(verb: &[Sym]) -> Option<&'static str> {
 #[derive(Debug, Clone, Default)]
 pub struct Far {
     pub at: usize,
-    pub wanted: Vec<String>,
+    pub wanted: Vec<Wanted>,
     /// The scope that had nothing to match, if that is what stopped it.
     pub scope: Option<Name>,
     /// Whether it was given `all` where only one thing can go.
@@ -132,7 +133,7 @@ pub struct Far {
     pub unsuited: Option<(usize, String)>,
 }
 
-const ARTICLES: &[&str] = &["the", "a", "an", "some"];
+pub const ARTICLES: &[&str] = &["the", "a", "an", "some"];
 const MAX_NAME_WORDS: usize = 8;
 
 /// A position, a group, and which locals are in force.
@@ -310,6 +311,18 @@ impl Matcher {
         other
     }
 
+    /// Another for a stream that is this one with something changed in it.
+    pub fn changed(&self, input: Vec<Sym>) -> Matcher {
+        let mut other = Matcher::new(Rc::new(input), self.locals[1].clone());
+        other.runs_now = self.runs_now;
+        other
+    }
+
+    /// The names of the holes around a statement.
+    pub fn names_in_force(&self, locals: usize) -> &[Name] {
+        &self.locals[locals]
+    }
+
     pub fn is_thorough(&self) -> bool {
         self.thorough
     }
@@ -338,14 +351,17 @@ impl Matcher {
             || (self.is(pos, '-') && self.at(pos + 1).and_then(char_of).is_some_and(|c| c.is_alphabetic()))
     }
 
-    fn note(&mut self, pos: usize, wanted: impl FnOnce() -> String, scope: Option<&Name>) {
+    fn note(&mut self, pos: usize, wanted: impl FnOnce() -> Wanted, scope: Option<&Name>) {
         if pos > self.far.at {
             self.far = Far { at: pos, unsuited: self.far.unsuited.take(), ..Far::default() };
         }
         if pos == self.far.at {
             let wanted = wanted();
-            if !self.far.wanted.contains(&wanted) {
-                self.far.wanted.push(wanted);
+            match self.far.wanted.iter_mut().find(|old| old.text == wanted.text) {
+                // The likeliest reason to want it is the one that counts
+                Some(old) if old.sort == Sort::Opening || old.matched < wanted.matched => *old = wanted,
+                Some(_) => {}
+                None => self.far.wanted.push(wanted),
             }
             if let Some(scope) = scope {
                 self.far.scope = Some(scope.clone());
@@ -748,7 +764,7 @@ impl Matcher {
                     // does say "are" goes before this
                     next(self, vm, pos + plural.len(), Score::literal(text.len()), args);
                 } else {
-                    self.note(pos, || text.iter().filter_map(|c| char_of(*c)).collect(), None);
+                    self.note(pos, || Wanted::word(text.iter().filter_map(|c| char_of(*c)).collect(), &elems[..i], group == phrase()), None);
                 }
             }
             Elem::Either(choices) => {
@@ -756,7 +772,7 @@ impl Matcher {
                     if self.literal(pos, text) && !self.joined(pos + text.len()) {
                         next(self, vm, pos + text.len(), Score::literal(text.len()), args);
                     } else {
-                        self.note(pos, || text.iter().filter_map(|c| char_of(*c)).collect(), None);
+                        self.note(pos, || Wanted::word(text.iter().filter_map(|c| char_of(*c)).collect(), &elems[..i], group == phrase()), None);
                     }
                 }
             }
@@ -764,7 +780,7 @@ impl Matcher {
                 if self.at(pos) == Some(*sym) {
                     next(self, vm, pos + 1, Score::literal(1), args);
                 } else {
-                    self.note(pos, || show(&vm.world, &[*sym]), None);
+                    self.note(pos, || Wanted::word(show(&vm.world, &[*sym]), &elems[..i], false), None);
                 }
             }
             Elem::Space => {
@@ -877,18 +893,15 @@ impl Matcher {
                     Arg::Run(node) | Arg::Unrun(node) => vm.settled(node, false, 0),
                 }));
         if !known {
-            let before = self.far.wanted.len();
-            self.note(end, || format!("something already known, for \"{}\"", def.head), None);
             // This says more than the rest of what could have come here
-            if self.far.at == end && self.far.wanted.len() > before {
-                self.far.wanted.rotate_right(1);
-            }
+            let known = || Wanted { matched: usize::MAX, ..Wanted::described(format!("something already known, for \"{}\"", def.head), &[]) };
+            self.note(end, known, None);
             return None;
         }
         match vm.passes(guard, &args) {
             Ok(true) => Some(args),
             Ok(false) => {
-                self.note(start, || def.head.clone(), None);
+                self.note(start, || Wanted::described(def.head.clone(), &[]), None);
                 None
             }
             Err(signal) => {
@@ -951,13 +964,20 @@ impl Matcher {
                 }
                 if vm.world.scopes.contains_key(group) {
                     if found.is_empty() {
-                        self.note(pos, || format!("something in {group}"), Some(group));
+                        self.note(pos, || Wanted::described(format!("something in {group}"), &elems[..i]), Some(group));
                         if self.far.at == pos && !self.words_of(vm, "everything", pos).is_empty() {
                             self.far.all = true;
                         }
                     }
                 } else if found.is_empty() && &**group == "phrase" {
-                    self.note(pos, || "some code".into(), None);
+                    self.note(pos, || {
+                        let what = match kind {
+                            Kind::Group { question: true, .. } => CONDITION,
+                            Kind::Group { unrun: true, .. } => CODE,
+                            _ => VALUE,
+                        };
+                        Wanted::described(what, &elems[..i])
+                    }, None);
                 }
                 let arg = |node: &Rc<Node>| match (*unrun, named.is_empty()) {
                     (true, true) => Arg::Unrun(node.clone()),
@@ -1048,14 +1068,14 @@ impl Matcher {
                     found.push((end, Arg::Unrun(node), Score { literal: literal as u32, patterns: 1, ..none }));
                 }
                 if found.is_empty() {
-                    self.note(pos, || "a quality".into(), None);
+                    self.note(pos, || Wanted::described("a quality", &[]), None);
                 }
                 found
             }
             Kind::Word => {
                 let word = self.words(pos).first().cloned();
                 if word.is_none() {
-                    self.note(pos, || "a word".into(), None);
+                    self.note(pos, || Wanted::described("a word", &[]), None);
                 }
                 word.map(|(end, _)| (end, text(self, end), none)).into_iter().collect()
             }
@@ -1065,7 +1085,7 @@ impl Matcher {
                     end += 1;
                 }
                 if end == pos || self.joined(end) || self.joined(pos) {
-                    self.note(pos, || "a number".into(), None);
+                    self.note(pos, || Wanted::described("a number", &[]), None);
                     return Vec::new();
                 }
                 vec![(end, text(self, end), Score::literal(end - pos))]
@@ -1084,7 +1104,7 @@ impl Matcher {
                 self.fresh[&pos].iter().map(|end| (*end, text(self, *end), none)).collect()
             }
             Kind::Local if self.statement != Some(start) => {
-                self.note(pos, || "this to be a line of a block".into(), None);
+                self.note(pos, || Wanted::described("this to be a line of a block", &[]), None);
                 Vec::new()
             }
             Kind::Naming | Kind::Local => self.words(pos).iter().map(|(end, _)| (*end, text(self, *end), none)).collect(),
@@ -1109,7 +1129,7 @@ impl Matcher {
                     }
                 }
                 if found.is_empty() {
-                    self.note(pos, || "an action".into(), None);
+                    self.note(pos, || Wanted::described("an action", &[]), None);
                 }
                 found
             }
@@ -1142,7 +1162,7 @@ impl Matcher {
                         vec![(end, text(self, end), score)]
                     }
                     _ => {
-                        self.note(pos, || "a verb, such as takes".into(), None);
+                        self.note(pos, || Wanted::described("a verb, such as takes", &[]), None);
                         Vec::new()
                     }
                 }
@@ -1207,9 +1227,9 @@ impl Matcher {
                         }
                     }
                     let Some(best) = best(at, &whole) else {
-                        self.note(at, || "a statement".into(), None);
+                        self.note(at, || Wanted::described("a statement", &[]), None);
                         for reading in found.iter() {
-                            self.note(reading.end, || "the end of the line".into(), None);
+                            self.note(reading.end, || Wanted::described("the end of the line", &[]), None);
                         }
                         return Vec::new();
                     };
@@ -1265,7 +1285,7 @@ impl Matcher {
                     }
                 }
                 if found.is_empty() {
-                    self.note(pos, || if want_variable { "a variable" } else { "a property" }.into(), None);
+                    self.note(pos, || Wanted::described(if want_variable { "a variable" } else { "a property" }, &[]), None);
                 }
                 found
             }
@@ -1283,7 +1303,7 @@ impl Matcher {
                     }
                 }
                 if found.is_empty() {
-                    self.note(pos, || "a class".into(), None);
+                    self.note(pos, || Wanted::described("a class", &[]), None);
                 }
                 found
             }
@@ -1502,7 +1522,7 @@ impl Matcher {
         }
         let call = HostCall::of(&name);
         if name != "closure" && call.is_none() {
-            self.note(pos + 1, || format!("the name of a host call, which {name} isn't"), None);
+            self.note(pos + 1, || Wanted::described(format!("the name of a host call, which {name} isn't"), &[]), None);
             return;
         }
         at += 1;
@@ -1517,7 +1537,7 @@ impl Matcher {
                     node: Rc::new(Node::Packet(words.as_str().into())),
                     verb: pos,
                 }),
-                None => self.note(at, || "the name of a hole".into(), None),
+                None => self.note(at, || Wanted::described("the name of a hole", &[]), None),
             }
             return;
         }
@@ -1533,7 +1553,7 @@ impl Matcher {
                 if self.is(end, ',') || self.is(end, ')') {
                     whole.push(Reading { end, ..reading.clone() });
                 } else {
-                    self.note(end, || ")".into(), None);
+                    self.note(end, || Wanted::described(")", &[]), None);
                 }
             }
             let Some(best) = best(at, &whole) else { return };
@@ -1572,7 +1592,7 @@ impl Matcher {
             let readings = self.group(vm, from, phrase(), locals);
             let whole: Vec<Reading> = readings.iter().filter(|r| self.skip_blank(vm, r.end) >= to && r.end <= to).cloned().collect();
             let Some(best) = best(from, &whole) else {
-                self.note(from, || "a test".into(), None);
+                self.note(from, || Wanted::described("a test", &[]), None);
                 return Ok(());
             };
             test = packed(best.node);
@@ -1657,7 +1677,7 @@ impl Matcher {
     fn listed(&mut self, vm: &mut Vm, pos: usize, scope: &Name, locals: usize) -> Vec<(usize, Vec<Rc<Node>>, Score)> {
         let first = self.group(vm, pos, scope, locals);
         if first.is_empty() {
-            self.note(pos, || format!("something in {scope}"), Some(scope));
+            self.note(pos, || Wanted::described(format!("something in {scope}"), &[]), Some(scope));
         }
         let mut found = Vec::new();
         for reading in first.iter() {
